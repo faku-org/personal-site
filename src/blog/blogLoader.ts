@@ -49,12 +49,7 @@ function computeReadingTime(text: string): string {
 }
 
 function slugFromPath(filePath: string): string {
-  return filePath
-    .split('/')
-    .pop()!
-    .replace(/\.md$/, '')
-    .toLowerCase()
-    .replace(/\s+/g, '-')
+  return filePath.split('/').pop()!.replace(/\.md$/, '').toLowerCase().replace(/\s+/g, '-')
 }
 
 /* ─── Parse & Build Posts ─── */
@@ -72,9 +67,7 @@ for (const [filePath, raw] of Object.entries(modules)) {
   if (!data.author) missing.push('author')
 
   if (missing.length > 0) {
-    console.warn(
-      `[blog] Skipping "${filePath}": missing required fields: ${missing.join(', ')}`
-    )
+    console.warn(`[blog] Skipping "${filePath}": missing required fields: ${missing.join(', ')}`)
     continue
   }
 

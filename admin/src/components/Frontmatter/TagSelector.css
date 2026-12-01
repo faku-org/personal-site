@@ -30,12 +30,14 @@
   font-family: var(--font-stack);
   font-size: 12px;
   font-weight: 500;
-  color: #38BDF8;
+  color: #38bdf8;
   background: rgba(14, 165, 233, 0.1);
   border: 1px solid rgba(14, 165, 233, 0.2);
   border-radius: 4px;
   cursor: pointer;
-  transition: background 0.2s ease, border-color 0.2s ease;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease;
   line-height: 1.6;
 }
 
@@ -46,14 +48,14 @@
 
 .tag-pill--active {
   background: rgba(14, 165, 233, 0.2);
-  color: #38BDF8;
+  color: #38bdf8;
   border-color: rgba(14, 165, 233, 0.4);
   font-weight: 600;
 }
 
 .tag-selector__warning {
   font-size: 0.72rem;
-  color: #FBBF24;
+  color: #fbbf24;
   font-weight: 500;
 }
 
@@ -68,7 +70,7 @@
   padding: 0.4rem 0.75rem;
   font-family: var(--font-stack);
   font-size: 0.82rem;
-  color: #E8F4F8;
+  color: #e8f4f8;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 8px;
@@ -90,7 +92,7 @@
   font-size: 0.78rem;
   font-weight: 600;
   color: #fff;
-  background: linear-gradient(135deg, #0EA5E9, #0284C7);
+  background: linear-gradient(135deg, #0ea5e9, #0284c7);
   border: none;
   border-radius: 8px;
   cursor: pointer;

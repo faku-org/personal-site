@@ -562,7 +562,7 @@ export const projects: readonly Project[] = [
     tags: ['Browser-only', 'No account', 'React 19', 'Suite'],
     description: {
       en: 'Eternum’s tool suite — small, focused, browser-only apps: mail, docs, grids, forms, charts, gantt and diagrams.',
-      es: 'La suite de herramientas de Eternum — apps chicas y enfocadas que corren solo en el navegador: mail, documentos, grillas, formularios, gráficos, gantt y diagramas.'
+      es: 'La suite de herramientas de Eternum — apps chicas y enfocadas que corren solo en el navegador: mail, documentos, grillas, formularios, gráficos, gantt y diagramas.',
     },
     role: { en: 'Sole developer', es: 'Desarrollador único' },
     stack: ['React 19', 'TypeScript', 'Vite'],
@@ -619,7 +619,16 @@ export const projects: readonly Project[] = [
       es: 'SGRSI — gestión de recursos y servicios informáticos para UTU. Equipamiento, tickets, préstamos y solicitudes en cuatro roles.',
     },
     role: { en: 'Sole developer', es: 'Desarrollador único' },
-    stack: ['Bun', 'Vite', 'React 19', 'TypeScript', 'TailwindCSS v4', 'Radix UI', 'Recharts', 'MSW'],
+    stack: [
+      'Bun',
+      'Vite',
+      'React 19',
+      'TypeScript',
+      'TailwindCSS v4',
+      'Radix UI',
+      'Recharts',
+      'MSW',
+    ],
     story: {
       en: [
         'Sistema de Gestión de Recursos y Servicios Informáticos: a platform that centralises how a technical school administers its computer equipment, support tickets, equipment loans and service requests.',

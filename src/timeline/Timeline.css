@@ -90,7 +90,9 @@
   gap: 0.4rem var(--gutter);
   padding: 1.6rem 0;
   text-align: left;
-  transition: background-color 0.15s linear, padding-left 0.15s linear;
+  transition:
+    background-color 0.15s linear,
+    padding-left 0.15s linear;
 }
 
 .timeline-card:hover,
@@ -221,7 +223,9 @@
 [data-reveal] {
   opacity: 0;
   transform: translateY(14px);
-  transition: opacity 0.5s ease, transform 0.5s ease;
+  transition:
+    opacity 0.5s ease,
+    transform 0.5s ease;
 }
 
 [data-reveal].is-visible {

@@ -9,7 +9,7 @@
   height: 100%;
   width: var(--sidebar-width);
   min-width: 220px;
-  background: #001C30;
+  background: #001c30;
   border-right: 1px solid rgba(255, 255, 255, 0.06);
   flex-shrink: 0;
 }
@@ -26,7 +26,7 @@
 .draft-list__title {
   font-size: 0.85rem;
   font-weight: 700;
-  color: #E8F4F8;
+  color: #e8f4f8;
   letter-spacing: 0.02em;
 }
 
@@ -55,7 +55,7 @@
 
 .draft-list__confirm-text {
   font-size: 0.9rem;
-  color: #E8F4F8;
+  color: #e8f4f8;
   line-height: 1.5;
 }
 

@@ -14,22 +14,22 @@
      ───────────────────────────────────────────────────────────────────── */
 
   /* Surface & ink */
-  --paper: #F7FAFD;
-  --paper-raised: #E3F2FD;   /* the light blue, used as the hover tint */
-  --ink: #0A0F14;            /* near-black */
-  --ink-muted: #5A646E;      /* 5.7:1 on paper */
+  --paper: #f7fafd;
+  --paper-raised: #e3f2fd; /* the light blue, used as the hover tint */
+  --ink: #0a0f14; /* near-black */
+  --ink-muted: #5a646e; /* 5.7:1 on paper */
 
   /* Accent — #2196F3 for graphics only (2.7:1 as text on paper).
      Text and fills step down to #1565C0, which clears 5.0:1. */
-  --accent: #2196F3;
-  --accent-text: #1565C0;
-  --accent-fill: #1565C0;
-  --accent-fill-ink: #FFFFFF;
+  --accent: #2196f3;
+  --accent-text: #1565c0;
+  --accent-fill: #1565c0;
+  --accent-fill-ink: #ffffff;
 
   /* Rules — the whole layout is built from these */
   --rule: rgba(10, 15, 20, 0.16);
-  --rule-soft: #90CAF9;
-  --rule-strong: #0A0F14;
+  --rule-soft: #90caf9;
+  --rule-strong: #0a0f14;
   --rule-hairline: 1px;
   --rule-heavy: 3px;
 
@@ -94,19 +94,19 @@
 
 /* ─── Dark: black paper, the blues brighten to carry the contrast ─── */
 [data-theme='dark'] {
-  --paper: #0A0F14;
-  --paper-raised: #141C24;
-  --ink: #E3F2FD;
-  --ink-muted: #90A0B0;
+  --paper: #0a0f14;
+  --paper-raised: #141c24;
+  --ink: #e3f2fd;
+  --ink-muted: #90a0b0;
 
-  --accent: #2196F3;
-  --accent-text: #90CAF9;    /* 11:1 on the black paper */
-  --accent-fill: #2196F3;
-  --accent-fill-ink: #0A0F14;
+  --accent: #2196f3;
+  --accent-text: #90caf9; /* 11:1 on the black paper */
+  --accent-fill: #2196f3;
+  --accent-fill-ink: #0a0f14;
 
   --rule: rgba(227, 242, 253, 0.22);
   --rule-soft: rgba(144, 202, 249, 0.4);
-  --rule-strong: #E3F2FD;
+  --rule-strong: #e3f2fd;
 
   --backdrop: rgba(5, 8, 11, 0.9);
 
@@ -131,7 +131,9 @@ body {
      Only engages at large text-scale settings or very narrow screens, which is
      exactly where horizontal scrolling would otherwise appear. */
   overflow-wrap: break-word;
-  transition: background-color 0.25s linear, color 0.25s linear;
+  transition:
+    background-color 0.25s linear,
+    color 0.25s linear;
 }
 
 /* ─── Typographic primitives ─── */

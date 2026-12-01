@@ -12,19 +12,15 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   error?: string
 }
 
-export default function Input({
-  label,
-  error,
-  className = '',
-  id,
-  ...props
-}: InputProps) {
+export default function Input({ label, error, className = '', id, ...props }: InputProps) {
   const inputId = id || label?.toLowerCase().replace(/\s+/g, '-')
 
   return (
     <div className={`input-group ${error ? 'input-group--error' : ''} ${className}`.trim()}>
       {label && (
-        <label className="input-group__label" htmlFor={inputId}>{label}</label>
+        <label className="input-group__label" htmlFor={inputId}>
+          {label}
+        </label>
       )}
       <input className="input-group__input" id={inputId} {...props} />
       {error && <span className="input-group__error">{error}</span>}

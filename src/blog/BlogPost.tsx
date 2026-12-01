@@ -40,7 +40,7 @@ export default function BlogPost() {
     if (!post) return { prev: undefined, next: undefined }
     const idx = posts.findIndex((p) => p.slug === post.slug)
     return {
-      next: idx > 0 ? posts[idx - 1] : undefined,         // newer post
+      next: idx > 0 ? posts[idx - 1] : undefined, // newer post
       prev: idx < posts.length - 1 ? posts[idx + 1] : undefined, // older post
     }
   }, [post, posts])
@@ -74,7 +74,9 @@ export default function BlogPost() {
   if (!post) {
     return (
       <section className="blog-post blog-post--404">
-        <Link to="/blog" className="blog-post__back">← Back to Blog</Link>
+        <Link to="/blog" className="blog-post__back">
+          ← Back to Blog
+        </Link>
         <div className="blog-post__404-content">
           <h1 className="blog-post__404-title">404</h1>
           <p className="blog-post__404-text">
@@ -90,7 +92,9 @@ export default function BlogPost() {
 
   return (
     <article className="blog-post">
-      <Link to="/blog" className="blog-post__back">← Back to Blog</Link>
+      <Link to="/blog" className="blog-post__back">
+        ← Back to Blog
+      </Link>
 
       {/* ─── Cover ─── */}
       {post.cover && (
@@ -111,22 +115,19 @@ export default function BlogPost() {
         </div>
         <div className="blog-post__tags">
           {post.tags.map((t) => (
-            <span key={t} className="tag-pill tag-pill--small">{t}</span>
+            <span key={t} className="tag-pill tag-pill--small">
+              {t}
+            </span>
           ))}
         </div>
         {post.series && (
-          <span className="blog-post__series-badge">
-            Part of series: {post.series}
-          </span>
+          <span className="blog-post__series-badge">Part of series: {post.series}</span>
         )}
       </header>
 
       {/* ─── Markdown Body ─── */}
       {/* Content is author-controlled (stored in repo), safe for dangerouslySetInnerHTML */}
-      <div
-        className="prose"
-        dangerouslySetInnerHTML={{ __html: htmlContent }}
-      />
+      <div className="prose" dangerouslySetInnerHTML={{ __html: htmlContent }} />
 
       {/* ─── Prev / Next Navigation ─── */}
       <nav className="blog-post__nav" aria-label="Post navigation">

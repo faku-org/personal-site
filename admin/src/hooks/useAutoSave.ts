@@ -12,11 +12,7 @@ import type { UpdateDraftDTO } from '../types'
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
-export function useAutoSave(
-  draftId: string | null,
-  dto: UpdateDraftDTO,
-  enabled: boolean,
-) {
+export function useAutoSave(draftId: string | null, dto: UpdateDraftDTO, enabled: boolean) {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const dtoRef = useRef(dto)

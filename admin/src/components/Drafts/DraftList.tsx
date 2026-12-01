@@ -50,11 +50,13 @@ export default function DraftList({
     <aside className="draft-list">
       <div className="draft-list__header">
         <h2 className="draft-list__title">Drafts</h2>
-        <Button size="sm" onClick={() => setShowCreate(true)}>+ New</Button>
+        <Button size="sm" onClick={() => setShowCreate(true)}>
+          + New
+        </Button>
       </div>
 
       <div className="draft-list__items">
-        {drafts.map(d => (
+        {drafts.map((d) => (
           <DraftCard
             key={d.id}
             name={d.name}
@@ -65,9 +67,7 @@ export default function DraftList({
             onDelete={() => setDeleteId(d.id)}
           />
         ))}
-        {drafts.length === 0 && (
-          <p className="draft-list__empty">No drafts yet. Create one!</p>
-        )}
+        {drafts.length === 0 && <p className="draft-list__empty">No drafts yet. Create one!</p>}
       </div>
 
       {/* Create modal */}
@@ -75,13 +75,17 @@ export default function DraftList({
         <Input
           label="Draft Name"
           value={newName}
-          onChange={e => setNewName(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') handleCreate() }}
+          onChange={(e) => setNewName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') handleCreate()
+          }}
           placeholder="My new post…"
           autoFocus
         />
         <div className="draft-list__modal-actions">
-          <Button variant="ghost" onClick={() => setShowCreate(false)}>Cancel</Button>
+          <Button variant="ghost" onClick={() => setShowCreate(false)}>
+            Cancel
+          </Button>
           <Button onClick={handleCreate}>Create</Button>
         </div>
       </Modal>
@@ -92,8 +96,12 @@ export default function DraftList({
           Are you sure you want to delete this draft? This action cannot be undone.
         </p>
         <div className="draft-list__modal-actions">
-          <Button variant="ghost" onClick={() => setDeleteId(null)}>Cancel</Button>
-          <Button variant="danger" onClick={handleDelete}>Delete</Button>
+          <Button variant="ghost" onClick={() => setDeleteId(null)}>
+            Cancel
+          </Button>
+          <Button variant="danger" onClick={handleDelete}>
+            Delete
+          </Button>
         </div>
       </Modal>
     </aside>

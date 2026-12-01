@@ -23,9 +23,9 @@ export class PostsService {
 
     // Validate required fields
     const errors: string[] = []
-    if (!draft.title.trim())       errors.push('title is required')
-    if (!draft.author.trim())      errors.push('author is required')
-    if (!draft.tags.length)        errors.push('at least one tag is required')
+    if (!draft.title.trim()) errors.push('title is required')
+    if (!draft.author.trim()) errors.push('author is required')
+    if (!draft.tags.length) errors.push('at least one tag is required')
     if (!draft.description.trim()) errors.push('description is required')
     if (errors.length > 0) {
       throw new Error(`Cannot publish: ${errors.join(', ')}`)
@@ -45,7 +45,7 @@ export class PostsService {
   listPublished(): string[] {
     try {
       return readdirSync(this.postsDir)
-        .filter(f => f.endsWith('.md'))
+        .filter((f) => f.endsWith('.md'))
         .sort()
     } catch {
       return []

@@ -32,12 +32,14 @@
   border: 1px solid transparent;
   border-radius: 6px;
   cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
 }
 
 .toolbar__btn:hover {
   background: rgba(255, 255, 255, 0.05);
-  color: #E8F4F8;
+  color: #e8f4f8;
 }
 
 .toolbar__btn:active {

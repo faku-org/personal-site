@@ -1,13 +1,13 @@
 ---
-title: "Building Resilient Systems: Lessons from Distributed Architecture"
-date: "2026-02-20"
-author: "Faku"
-tags: ["architecture", "distributed-systems", "engineering", "resilience"]
-description: "A deep dive into the principles behind building fault-tolerant distributed systems, drawing from real-world patterns and hard-won lessons."
-cover: ""
-series: "Systems Design"
-seoTitle: "Building Resilient Distributed Systems — Lessons & Patterns"
-seoDescription: "Learn the core principles of fault-tolerant distributed architecture: circuit breakers, bulkheads, backpressure, and more."
+title: 'Building Resilient Systems: Lessons from Distributed Architecture'
+date: '2026-02-20'
+author: 'Faku'
+tags: ['architecture', 'distributed-systems', 'engineering', 'resilience']
+description: 'A deep dive into the principles behind building fault-tolerant distributed systems, drawing from real-world patterns and hard-won lessons.'
+cover: ''
+series: 'Systems Design'
+seoTitle: 'Building Resilient Distributed Systems — Lessons & Patterns'
+seoDescription: 'Learn the core principles of fault-tolerant distributed architecture: circuit breakers, bulkheads, backpressure, and more.'
 ---
 
 # Building Resilient Systems: Lessons from Distributed Architecture
@@ -39,7 +39,7 @@ class CircuitBreaker {
 
   constructor(
     private threshold: number = 5,
-    private resetTimeout: number = 30_000
+    private resetTimeout: number = 30_000,
   ) {}
 
   async call<T>(fn: () => Promise<T>): Promise<T> {
@@ -125,11 +125,11 @@ Common strategies:
 
 You can't build resilient systems without seeing what's happening inside them. The three pillars:
 
-| Pillar       | Purpose                              | Tool Examples              |
-|-------------|--------------------------------------|---------------------------|
-| **Logs**    | Event-level detail for debugging     | ELK stack, Loki           |
-| **Metrics** | Aggregate numerical trends           | Prometheus, Datadog       |
-| **Traces**  | Request flow across service boundaries| Jaeger, OpenTelemetry     |
+| Pillar      | Purpose                                | Tool Examples         |
+| ----------- | -------------------------------------- | --------------------- |
+| **Logs**    | Event-level detail for debugging       | ELK stack, Loki       |
+| **Metrics** | Aggregate numerical trends             | Prometheus, Datadog   |
+| **Traces**  | Request flow across service boundaries | Jaeger, OpenTelemetry |
 
 Structured logging is non-negotiable. Every log line should include:
 
@@ -168,7 +168,7 @@ You wouldn't ship code without unit tests. Don't ship infrastructure without fai
 Resilience isn't just technical. It's organizational:
 
 - **Runbooks**: documented step-by-step procedures for known failure scenarios
-- **Blameless postmortems**: after every incident, focus on *what* broke and *how* to prevent it — never *who* caused it
+- **Blameless postmortems**: after every incident, focus on _what_ broke and _how_ to prevent it — never _who_ caused it
 - **On-call rotations**: distribute the burden and ensure knowledge sharing
 - **Error budgets**: agree on acceptable failure rates (e.g., 99.9% uptime = ~8.7 hours/year of downtime) and use them to balance velocity vs. stability
 
@@ -186,4 +186,4 @@ The goal isn't perfection. It's **graceful degradation** — ensuring that when 
 
 ---
 
-*Got questions or want to share your own resilience patterns? Reach out — I'd love to hear what's worked for your team.*
+_Got questions or want to share your own resilience patterns? Reach out — I'd love to hear what's worked for your team._

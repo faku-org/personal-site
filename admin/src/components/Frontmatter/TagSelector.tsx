@@ -20,12 +20,15 @@ export default function TagSelector({ selectedTags, onTagsChange }: TagSelectorP
   const [newTag, setNewTag] = useState('')
 
   useEffect(() => {
-    api.tags.list().then(setKnownTags).catch(() => {})
+    api.tags
+      .list()
+      .then(setKnownTags)
+      .catch(() => {})
   }, [])
 
   const toggleTag = (tag: string) => {
     if (selectedTags.includes(tag)) {
-      onTagsChange(selectedTags.filter(t => t !== tag))
+      onTagsChange(selectedTags.filter((t) => t !== tag))
     } else {
       if (selectedTags.length >= 8) return
       onTagsChange([...selectedTags, tag])
@@ -37,7 +40,7 @@ export default function TagSelector({ selectedTags, onTagsChange }: TagSelectorP
     if (!tag || knownTags.includes(tag)) return
     try {
       await api.tags.create(tag)
-      setKnownTags(prev => [...prev, tag].sort())
+      setKnownTags((prev) => [...prev, tag].sort())
       if (selectedTags.length < 8) {
         onTagsChange([...selectedTags, tag])
       }
@@ -59,7 +62,7 @@ export default function TagSelector({ selectedTags, onTagsChange }: TagSelectorP
       <label className="tag-selector__label">Tags</label>
 
       <div className="tag-selector__pills">
-        {knownTags.map(tag => (
+        {knownTags.map((tag) => (
           <button
             key={tag}
             type="button"
@@ -80,7 +83,7 @@ export default function TagSelector({ selectedTags, onTagsChange }: TagSelectorP
           type="text"
           className="tag-selector__input"
           value={newTag}
-          onChange={e => setNewTag(e.target.value)}
+          onChange={(e) => setNewTag(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder="Add new tag…"
         />

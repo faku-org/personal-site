@@ -37,43 +37,51 @@ export default function App() {
 
   /* ─── Auto-save ─── */
   const updateDTO = useMemo(() => editor.getUpdateDTO(), [editor.getUpdateDTO])
-  const { saveStatus, triggerSave } = useAutoSave(
-    drafts.activeDraftId,
-    updateDTO,
-    editor.isDirty,
-  )
+  const { saveStatus, triggerSave } = useAutoSave(drafts.activeDraftId, updateDTO, editor.isDirty)
 
   /* ─── Load drafts on mount ─── */
-  useEffect(() => { drafts.loadDrafts() }, [drafts.loadDrafts])
+  useEffect(() => {
+    drafts.loadDrafts()
+  }, [drafts.loadDrafts])
 
   /* ─── Load selected draft ─── */
   useEffect(() => {
     if (!drafts.activeDraftId) return
-    api.drafts.get(drafts.activeDraftId)
-      .then(draft => editor.loadDraft(draft))
+    api.drafts
+      .get(drafts.activeDraftId)
+      .then((draft) => editor.loadDraft(draft))
       .catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drafts.activeDraftId])
 
   /* ─── Handlers ─── */
 
-  const handleCreateDraft = useCallback(async (name: string) => {
-    try {
-      await drafts.createDraft({ name })
-    } catch {
-      /* error state handled in useDrafts */
-    }
-  }, [drafts])
+  const handleCreateDraft = useCallback(
+    async (name: string) => {
+      try {
+        await drafts.createDraft({ name })
+      } catch {
+        /* error state handled in useDrafts */
+      }
+    },
+    [drafts],
+  )
 
-  const handleDeleteDraft = useCallback(async (id: string) => {
-    await drafts.deleteDraft(id)
-    if (drafts.activeDraftId === id) editor.resetEditor()
-  }, [drafts, editor])
+  const handleDeleteDraft = useCallback(
+    async (id: string) => {
+      await drafts.deleteDraft(id)
+      if (drafts.activeDraftId === id) editor.resetEditor()
+    },
+    [drafts, editor],
+  )
 
-  const handleSelectDraft = useCallback((id: string) => {
-    drafts.selectDraft(id)
-    setSidebarOpen(false)
-  }, [drafts])
+  const handleSelectDraft = useCallback(
+    (id: string) => {
+      drafts.selectDraft(id)
+      setSidebarOpen(false)
+    },
+    [drafts],
+  )
 
   /* ─── Publish flow ─── */
 
@@ -132,11 +140,7 @@ export default function App() {
             </span>
           )}
           {toast && <span className="admin-header__toast">{toast}</span>}
-          <Button
-            size="sm"
-            disabled={!drafts.activeDraftId}
-            onClick={openPublishModal}
-          >
+          <Button size="sm" disabled={!drafts.activeDraftId} onClick={openPublishModal}>
             Publish
           </Button>
         </div>
@@ -186,10 +190,7 @@ export default function App() {
             <span className="admin-frontmatter__title">Metadata</span>
           </div>
           {drafts.activeDraftId ? (
-            <FrontmatterForm
-              frontmatter={editor.frontmatter}
-              onUpdate={editor.updateFrontmatter}
-            />
+            <FrontmatterForm frontmatter={editor.frontmatter} onUpdate={editor.updateFrontmatter} />
           ) : (
             <div className="admin-frontmatter__empty">
               <p>Select a draft to edit metadata.</p>
@@ -199,9 +200,7 @@ export default function App() {
       </div>
 
       {/* ─── Error display ─── */}
-      {drafts.error && (
-        <div className="admin-error">{drafts.error}</div>
-      )}
+      {drafts.error && <div className="admin-error">{drafts.error}</div>}
 
       {/* ─── Publish Modal ─── */}
       <Modal open={publishModal} onClose={() => setPublishModal(false)} title="Publish Post">
@@ -209,19 +208,31 @@ export default function App() {
           <div className="admin-publish__errors">
             <p className="admin-publish__error-title">Cannot publish:</p>
             <ul>
-              {publishErrors.map((err, i) => <li key={i}>{err}</li>)}
+              {publishErrors.map((err, i) => (
+                <li key={i}>{err}</li>
+              ))}
             </ul>
           </div>
         ) : (
           <div className="admin-publish__preview">
-            <p><strong>Title:</strong> {editor.frontmatter.title}</p>
-            <p><strong>Slug:</strong> {slugPreview || '—'}</p>
-            <p><strong>Tags:</strong> {editor.frontmatter.tags?.join(', ') || '—'}</p>
-            <p><strong>Reading time:</strong> {editor.readingTime} min</p>
+            <p>
+              <strong>Title:</strong> {editor.frontmatter.title}
+            </p>
+            <p>
+              <strong>Slug:</strong> {slugPreview || '—'}
+            </p>
+            <p>
+              <strong>Tags:</strong> {editor.frontmatter.tags?.join(', ') || '—'}
+            </p>
+            <p>
+              <strong>Reading time:</strong> {editor.readingTime} min
+            </p>
           </div>
         )}
         <div className="admin-publish__actions">
-          <Button variant="ghost" onClick={() => setPublishModal(false)}>Cancel</Button>
+          <Button variant="ghost" onClick={() => setPublishModal(false)}>
+            Cancel
+          </Button>
           <Button disabled={publishErrors.length > 0} onClick={confirmPublish}>
             Confirm Publish
           </Button>

@@ -66,7 +66,9 @@
   color: var(--accent-text);
   opacity: 0;
   transform: translateX(-6px);
-  transition: opacity 0.15s linear, transform 0.15s linear;
+  transition:
+    opacity 0.15s linear,
+    transform 0.15s linear;
 }
 
 .orgs__arrow svg {

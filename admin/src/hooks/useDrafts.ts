@@ -35,7 +35,7 @@ export function useDrafts() {
   const createDraft = useCallback(async (dto: CreateDraftDTO): Promise<Draft> => {
     setError(null)
     const draft = await api.drafts.create(dto)
-    setDrafts(prev => [draft, ...prev])
+    setDrafts((prev) => [draft, ...prev])
     setActiveDraftId(draft.id)
     return draft
   }, [])
@@ -44,8 +44,8 @@ export function useDrafts() {
     setError(null)
     try {
       await api.drafts.delete(id)
-      setDrafts(prev => prev.filter(d => d.id !== id))
-      setActiveDraftId(prev => prev === id ? null : prev)
+      setDrafts((prev) => prev.filter((d) => d.id !== id))
+      setActiveDraftId((prev) => (prev === id ? null : prev))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to delete draft')
     }
@@ -54,9 +54,7 @@ export function useDrafts() {
   const publishDraft = useCallback(async (id: string): Promise<{ slug: string }> => {
     setError(null)
     const result = await api.posts.publish(id)
-    setDrafts(prev =>
-      prev.map(d => d.id === id ? { ...d, status: 'published' as const } : d)
-    )
+    setDrafts((prev) => prev.map((d) => (d.id === id ? { ...d, status: 'published' as const } : d)))
     return result
   }, [])
 

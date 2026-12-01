@@ -28,14 +28,23 @@ function relativeTime(iso: string): string {
   return new Date(iso).toLocaleDateString()
 }
 
-export default function DraftCard({ name, status, updatedAt, active, onClick, onDelete }: DraftCardProps) {
+export default function DraftCard({
+  name,
+  status,
+  updatedAt,
+  active,
+  onClick,
+  onDelete,
+}: DraftCardProps) {
   return (
     <div
       className={`draft-card ${active ? 'draft-card--active' : ''}`}
       onClick={onClick}
       role="button"
       tabIndex={0}
-      onKeyDown={e => { if (e.key === 'Enter') onClick() }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') onClick()
+      }}
     >
       <div className="draft-card__info">
         <span className="draft-card__name">{name}</span>
@@ -45,7 +54,10 @@ export default function DraftCard({ name, status, updatedAt, active, onClick, on
         <span className="draft-card__time">{relativeTime(updatedAt)}</span>
         <button
           className="draft-card__delete"
-          onClick={e => { e.stopPropagation(); onDelete() }}
+          onClick={(e) => {
+            e.stopPropagation()
+            onDelete()
+          }}
           aria-label="Delete draft"
         >
           ×

@@ -20,7 +20,7 @@ export function useEditor() {
   }, [])
 
   const updateFrontmatter = useCallback((updates: Partial<Draft>) => {
-    setFrontmatter(prev => ({ ...prev, ...updates }))
+    setFrontmatter((prev) => ({ ...prev, ...updates }))
     setIsDirty(true)
   }, [])
 
@@ -55,17 +55,20 @@ export function useEditor() {
 
   const charCount = content.length
 
-  const getUpdateDTO = useCallback((): UpdateDraftDTO => ({
-    content,
-    title: frontmatter.title,
-    author: frontmatter.author,
-    tags: frontmatter.tags,
-    description: frontmatter.description,
-    cover: frontmatter.cover,
-    series: frontmatter.series,
-    seoTitle: frontmatter.seoTitle,
-    seoDescription: frontmatter.seoDescription,
-  }), [content, frontmatter])
+  const getUpdateDTO = useCallback(
+    (): UpdateDraftDTO => ({
+      content,
+      title: frontmatter.title,
+      author: frontmatter.author,
+      tags: frontmatter.tags,
+      description: frontmatter.description,
+      cover: frontmatter.cover,
+      series: frontmatter.series,
+      seoTitle: frontmatter.seoTitle,
+      seoDescription: frontmatter.seoDescription,
+    }),
+    [content, frontmatter],
+  )
 
   return {
     content,

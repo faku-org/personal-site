@@ -93,14 +93,16 @@ export default function MarkdownEditor({ content, onContentChange, onSave }: Mar
         <div className="markdown-editor__write">
           <div className="markdown-editor__gutter" ref={gutterRef}>
             {Array.from({ length: lineCount }, (_, i) => (
-              <span key={i + 1} className="markdown-editor__line-num">{i + 1}</span>
+              <span key={i + 1} className="markdown-editor__line-num">
+                {i + 1}
+              </span>
             ))}
           </div>
           <textarea
             ref={textareaRef}
             className="markdown-editor__textarea"
             value={content}
-            onChange={e => onContentChange(e.target.value)}
+            onChange={(e) => onContentChange(e.target.value)}
             onKeyDown={handleKeyDown}
             onScroll={handleScroll}
             spellCheck={false}

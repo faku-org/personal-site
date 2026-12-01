@@ -10,7 +10,8 @@
 }
 
 .plus-jakarta-sans {
-  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family:
+    'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 .ibm-plex-serif {
@@ -18,20 +19,17 @@
 }
 
 :root {
-
-
-
   /* Backgrounds */
-  --bg-color: #001C30;
-  --bg-deep: #001C30;
+  --bg-color: #001c30;
+  --bg-deep: #001c30;
 
   /* Brand */
-  --accent: #0EA5E9;
-  --accent-hover: #0284C7;
-  --primary: #0EA5E9;
+  --accent: #0ea5e9;
+  --accent-hover: #0284c7;
+  --primary: #0ea5e9;
 
   /* Text */
-  --text-dark: #E8F4F8;
+  --text-dark: #e8f4f8;
   --text-muted: rgba(232, 244, 248, 0.45);
 
   /* Shadows & glass */
@@ -46,7 +44,8 @@
   --grid-size: 24px;
 
   /* Layout */
-  --font-stack: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-stack:
+    'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-serif: 'IBM Plex Serif', 'Georgia', serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
 }
