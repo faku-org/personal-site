@@ -14,7 +14,11 @@ export interface HeadMeta {
 
 type Restore = () => void
 
-function upsert(selector: string, create: () => HTMLElement, write: (el: HTMLElement) => void): Restore {
+function upsert(
+  selector: string,
+  create: () => HTMLElement,
+  write: (el: HTMLElement) => void,
+): Restore {
   let el = document.head.querySelector<HTMLElement>(selector)
   if (!el) {
     el = create()
@@ -62,7 +66,14 @@ function canonical(href: string): Restore {
  * reader moves between routes inside the SPA. Every value it sets is restored
  * on unmount, which hands the head back to whatever the previous route had.
  */
-export function useHead({ title, description, path, type = 'website', image, noindex = false }: HeadMeta) {
+export function useHead({
+  title,
+  description,
+  path,
+  type = 'website',
+  image,
+  noindex = false,
+}: HeadMeta) {
   useEffect(() => {
     const url = pageUrl(path)
     const img = absoluteUrl(image ?? OG_IMAGE.path)
@@ -72,7 +83,11 @@ export function useHead({ title, description, path, type = 'website', image, noi
     const restores: Restore[] = [
       meta('name', 'description', description),
       canonical(url),
-      meta('name', 'robots', noindex ? 'noindex,follow' : 'index,follow,max-image-preview:large,max-snippet:-1'),
+      meta(
+        'name',
+        'robots',
+        noindex ? 'noindex,follow' : 'index,follow,max-image-preview:large,max-snippet:-1',
+      ),
       meta('property', 'og:type', type),
       meta('property', 'og:site_name', SITE_NAME),
       meta('property', 'og:title', title),

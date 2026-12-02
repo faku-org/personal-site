@@ -20,12 +20,14 @@
   padding: 0.55rem 0.9rem;
   font-family: var(--font-stack);
   font-size: 0.88rem;
-  color: #E8F4F8;
+  color: #e8f4f8;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 8px;
   outline: none;
-  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
 }
 
 .input-group__input::placeholder {
@@ -38,10 +40,10 @@
 }
 
 .input-group--error .input-group__input {
-  border-color: #FB7185;
+  border-color: #fb7185;
 }
 
 .input-group__error {
   font-size: 0.75rem;
-  color: #FB7185;
+  color: #fb7185;
 }

@@ -140,12 +140,7 @@ export default function ProjectModal({ project, onClose }: ProjectModalProps) {
           )}
 
           <footer className="modal__foot">
-            <a
-              className="modal__cta"
-              href={project.url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
+            <a className="modal__cta" href={project.url} target="_blank" rel="noopener noreferrer">
               {t(ui.modalVisit)(project.title)}
               <ExternalIcon />
             </a>

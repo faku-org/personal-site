@@ -4,13 +4,13 @@
  */
 
 :root {
-  --editor-bg: #001C30;
-  --editor-text: #E8F4F8;
+  --editor-bg: #001c30;
+  --editor-text: #e8f4f8;
   --editor-border: rgba(255, 255, 255, 0.07);
   --sidebar-width: 260px;
   --panel-width: 400px;
   --toolbar-height: 48px;
-  --preview-bg: #001C30;
+  --preview-bg: #001c30;
 }
 
 *,
@@ -23,17 +23,13 @@
 
 body {
   font-family: var(--font-stack);
-  background-color: #001C30;
-  color: #E8F4F8;
+  background-color: #001c30;
+  color: #e8f4f8;
   line-height: 1.6;
   min-height: 100vh;
 
   /* Dot grid background */
-  background-image: radial-gradient(
-    circle,
-    rgba(255, 255, 255, 0.04) 1px,
-    transparent 1px
-  );
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
   background-size: 24px 24px;
   background-attachment: fixed;
 }
@@ -44,8 +40,8 @@ a {
 }
 
 ::selection {
-  background-color: #0EA5E9;
-  color: #001C30;
+  background-color: #0ea5e9;
+  color: #001c30;
 }
 
 /* Scrollbar styling */

@@ -7,7 +7,7 @@
   height: 100%;
   overflow-y: auto;
   padding: 1.5rem;
-  background: #001C30;
+  background: #001c30;
 }
 
 .preview--empty {
@@ -29,11 +29,16 @@
   font-family: var(--font-serif);
   font-size: 1.02rem;
   line-height: 1.75;
-  color: #E8F4F8;
+  color: #e8f4f8;
 }
 
-.prose h1, .prose h2, .prose h3, .prose h4, .prose h5, .prose h6 {
-  color: #E8F4F8;
+.prose h1,
+.prose h2,
+.prose h3,
+.prose h4,
+.prose h5,
+.prose h6 {
+  color: #e8f4f8;
   font-weight: 700;
   letter-spacing: -0.01em;
   margin-top: 2em;
@@ -41,22 +46,37 @@
   line-height: 1.25;
 }
 
-.prose h1 { font-size: 2rem; }
-.prose h2 { font-size: 1.6rem; }
-.prose h3 { font-size: 1.3rem; }
-.prose h4 { font-size: 1.1rem; }
+.prose h1 {
+  font-size: 2rem;
+}
+.prose h2 {
+  font-size: 1.6rem;
+}
+.prose h3 {
+  font-size: 1.3rem;
+}
+.prose h4 {
+  font-size: 1.1rem;
+}
 
-.prose p { margin-bottom: 1.25em; }
+.prose p {
+  margin-bottom: 1.25em;
+}
 
 .prose a {
-  color: #38BDF8;
+  color: #38bdf8;
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
 }
 
-.prose strong { font-weight: 600; color: #E8F4F8; }
-.prose em { font-style: italic; }
+.prose strong {
+  font-weight: 600;
+  color: #e8f4f8;
+}
+.prose em {
+  font-style: italic;
+}
 
 .prose code {
   font-family: var(--font-mono);
@@ -64,7 +84,7 @@
   padding: 0.15em 0.4em;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.05);
-  color: #38BDF8;
+  color: #38bdf8;
 }
 
 .prose pre {
@@ -84,7 +104,7 @@
 }
 
 .prose blockquote {
-  border-left: 4px solid #0EA5E9;
+  border-left: 4px solid #0ea5e9;
   padding: 0.75rem 1.25rem;
   margin: 1.5em 0;
   background: rgba(14, 165, 233, 0.06);
@@ -93,15 +113,22 @@
   color: rgba(232, 244, 248, 0.7);
 }
 
-.prose blockquote p:last-child { margin-bottom: 0; }
+.prose blockquote p:last-child {
+  margin-bottom: 0;
+}
 
-.prose ul, .prose ol {
+.prose ul,
+.prose ol {
   padding-left: 1.5em;
   margin-bottom: 1.25em;
 }
 
-.prose li { margin-bottom: 0.35em; }
-.prose li::marker { color: #0EA5E9; }
+.prose li {
+  margin-bottom: 0.35em;
+}
+.prose li::marker {
+  color: #0ea5e9;
+}
 
 .prose hr {
   border: none;
@@ -123,7 +150,8 @@
   font-size: 0.92rem;
 }
 
-.prose th, .prose td {
+.prose th,
+.prose td {
   padding: 0.6rem 1rem;
   text-align: left;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);

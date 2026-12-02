@@ -90,13 +90,7 @@ export default function BlogIndex() {
     return posts.filter((p: BlogPost) => {
       // Search: title, description, tags
       if (q) {
-        const haystack = [
-          p.title,
-          p.description,
-          ...p.tags,
-        ]
-          .join(' ')
-          .toLowerCase()
+        const haystack = [p.title, p.description, ...p.tags].join(' ').toLowerCase()
         if (!haystack.includes(q)) return false
       }
       // Tag filter (AND logic)
@@ -179,7 +173,9 @@ export default function BlogIndex() {
       {filtered.length === 0 ? (
         <div className="blog-empty">
           <p className="blog-empty__icon">📭</p>
-          <p className="blog-empty__text">No posts match your filters. Try broadening your search!</p>
+          <p className="blog-empty__text">
+            No posts match your filters. Try broadening your search!
+          </p>
         </div>
       ) : (
         <div className="blog-grid">

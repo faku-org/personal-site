@@ -172,7 +172,9 @@
   align-items: center;
   justify-content: center;
   color: var(--ink);
-  transition: background-color 0.15s linear, color 0.15s linear;
+  transition:
+    background-color 0.15s linear,
+    color 0.15s linear;
 }
 
 .control + .control {
@@ -212,7 +214,9 @@
   border-top: var(--rule-hairline) solid var(--rule);
   border-bottom: var(--rule-hairline) solid var(--rule);
   color: var(--ink);
-  transition: background-color 0.15s linear, color 0.15s linear;
+  transition:
+    background-color 0.15s linear,
+    color 0.15s linear;
 }
 
 .socials__link:hover {

@@ -20,10 +20,7 @@ export default function Button({
   ...props
 }: ButtonProps) {
   return (
-    <button
-      className={`btn btn--${variant} btn--${size} ${className}`.trim()}
-      {...props}
-    >
+    <button className={`btn btn--${variant} btn--${size} ${className}`.trim()} {...props}>
       {children}
     </button>
   )

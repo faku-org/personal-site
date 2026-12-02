@@ -131,10 +131,18 @@
   line-height: 1.25;
 }
 
-.prose h1 { font-size: 2rem; }
-.prose h2 { font-size: 1.6rem; }
-.prose h3 { font-size: 1.3rem; }
-.prose h4 { font-size: 1.1rem; }
+.prose h1 {
+  font-size: 2rem;
+}
+.prose h2 {
+  font-size: 1.6rem;
+}
+.prose h3 {
+  font-size: 1.3rem;
+}
+.prose h4 {
+  font-size: 1.1rem;
+}
 
 .prose p {
   margin-bottom: 1.25em;
@@ -281,7 +289,10 @@
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--glass-border);
-  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+  transition:
+    transform 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
 }
 
 .blog-post__nav-link:hover {
@@ -351,7 +362,9 @@
   background: var(--accent);
   border-radius: 50px;
   text-decoration: none;
-  transition: transform 0.25s ease, box-shadow 0.25s ease;
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease;
 }
 
 .blog-post__404-link:hover {
@@ -397,6 +410,10 @@
     font-size: 1.4rem;
   }
 
-  .prose h2 { font-size: 1.3rem; }
-  .prose h3 { font-size: 1.1rem; }
+  .prose h2 {
+    font-size: 1.3rem;
+  }
+  .prose h3 {
+    font-size: 1.1rem;
+  }
 }

@@ -4,14 +4,7 @@ import { siteConfig, socialLinks } from './config'
 import { useLocale } from './i18n/useLocale'
 import { useTheme } from './useTheme'
 import { ui } from './i18n/strings'
-import {
-  GitHubIcon,
-  InstagramIcon,
-  LinkedInIcon,
-  MoonIcon,
-  SunIcon,
-  XIcon,
-} from './icons'
+import { GitHubIcon, InstagramIcon, LinkedInIcon, MoonIcon, SunIcon, XIcon } from './icons'
 import Story from './timeline/Story'
 import Orgs from './timeline/Orgs'
 import Timeline from './timeline/Timeline'

@@ -11,7 +11,10 @@ import type { Draft, CreateDraftDTO, UpdateDraftDTO, ApiResponse } from '../type
 const BASE_URL = import.meta.env.VITE_API_URL || ''
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
     super(message)
     this.name = 'ApiError'
   }
@@ -24,7 +27,9 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   })
 
   if (!res.ok) {
-    const body: ApiResponse<unknown> = await res.json().catch(() => ({ data: null, error: res.statusText }))
+    const body: ApiResponse<unknown> = await res
+      .json()
+      .catch(() => ({ data: null, error: res.statusText }))
     throw new ApiError(res.status, body.error ?? res.statusText)
   }
 
@@ -34,19 +39,34 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 
 export const api = {
   drafts: {
-    list:     ()                                   => request<Draft[]>('/api/drafts'),
-    get:      (id: string)                         => request<Draft>(`/api/drafts/${encodeURIComponent(id)}`),
-    create:   (dto: CreateDraftDTO)                => request<Draft>('/api/drafts', { method: 'POST', body: JSON.stringify(dto) }),
-    update:   (id: string, dto: UpdateDraftDTO)    => request<Draft>(`/api/drafts/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(dto) }),
-    autoSave: (id: string, dto: UpdateDraftDTO)    => request<Draft>(`/api/drafts/${encodeURIComponent(id)}/autosave`, { method: 'PATCH', body: JSON.stringify(dto) }),
-    delete:   (id: string)                         => request<void>(`/api/drafts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    list: () => request<Draft[]>('/api/drafts'),
+    get: (id: string) => request<Draft>(`/api/drafts/${encodeURIComponent(id)}`),
+    create: (dto: CreateDraftDTO) =>
+      request<Draft>('/api/drafts', { method: 'POST', body: JSON.stringify(dto) }),
+    update: (id: string, dto: UpdateDraftDTO) =>
+      request<Draft>(`/api/drafts/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(dto),
+      }),
+    autoSave: (id: string, dto: UpdateDraftDTO) =>
+      request<Draft>(`/api/drafts/${encodeURIComponent(id)}/autosave`, {
+        method: 'PATCH',
+        body: JSON.stringify(dto),
+      }),
+    delete: (id: string) =>
+      request<void>(`/api/drafts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   },
   posts: {
-    publish: (draftId: string) => request<{ slug: string }>('/api/posts/publish', { method: 'POST', body: JSON.stringify({ draftId }) }),
-    list:    ()                => request<string[]>('/api/posts'),
+    publish: (draftId: string) =>
+      request<{ slug: string }>('/api/posts/publish', {
+        method: 'POST',
+        body: JSON.stringify({ draftId }),
+      }),
+    list: () => request<string[]>('/api/posts'),
   },
   tags: {
-    list:   ()             => request<string[]>('/api/tags'),
-    create: (tag: string)  => request<void>('/api/tags', { method: 'POST', body: JSON.stringify({ tag }) }),
+    list: () => request<string[]>('/api/tags'),
+    create: (tag: string) =>
+      request<void>('/api/tags', { method: 'POST', body: JSON.stringify({ tag }) }),
   },
 }

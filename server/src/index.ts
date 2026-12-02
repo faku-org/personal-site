@@ -37,9 +37,9 @@ runMigrations(db)
 
 /* ─── 2. Dependency graph: Repo → Service → Router ─── */
 
-const draftsRepo    = new DraftsRepository(db)
+const draftsRepo = new DraftsRepository(db)
 const draftsService = new DraftsService(draftsRepo)
-const postsService  = new PostsService(draftsService, POSTS_DIR)
+const postsService = new PostsService(draftsService, POSTS_DIR)
 
 /* ─── 3. Compose Elysia app ─── */
 

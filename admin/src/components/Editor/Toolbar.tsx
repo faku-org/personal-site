@@ -24,7 +24,8 @@ function wrapSelection(
 ) {
   const { selectionStart, selectionEnd, value } = ta
   const selected = value.slice(selectionStart, selectionEnd) || placeholder
-  const newValue = value.slice(0, selectionStart) + before + selected + after + value.slice(selectionEnd)
+  const newValue =
+    value.slice(0, selectionStart) + before + selected + after + value.slice(selectionEnd)
   onContentChange(newValue)
 
   const cursorStart = selectionStart + before.length
@@ -60,61 +61,103 @@ export default function Toolbar({ textareaRef, onContentChange }: ToolbarProps) 
 
   return (
     <div className="toolbar" role="toolbar" aria-label="Formatting toolbar">
-      <button className="toolbar__btn toolbar__btn--bold" title="Bold"
-        onClick={() => act(ta => wrapSelection(ta, '**', '**', 'bold text', onContentChange))}>
+      <button
+        className="toolbar__btn toolbar__btn--bold"
+        title="Bold"
+        onClick={() => act((ta) => wrapSelection(ta, '**', '**', 'bold text', onContentChange))}
+      >
         <b>B</b>
       </button>
-      <button className="toolbar__btn toolbar__btn--italic" title="Italic"
-        onClick={() => act(ta => wrapSelection(ta, '*', '*', 'italic text', onContentChange))}>
+      <button
+        className="toolbar__btn toolbar__btn--italic"
+        title="Italic"
+        onClick={() => act((ta) => wrapSelection(ta, '*', '*', 'italic text', onContentChange))}
+      >
         <i>I</i>
       </button>
 
       <span className="toolbar__sep" />
 
-      <button className="toolbar__btn" title="Heading 1"
-        onClick={() => act(ta => prefixLine(ta, '# ', onContentChange))}>
+      <button
+        className="toolbar__btn"
+        title="Heading 1"
+        onClick={() => act((ta) => prefixLine(ta, '# ', onContentChange))}
+      >
         H1
       </button>
-      <button className="toolbar__btn" title="Heading 2"
-        onClick={() => act(ta => prefixLine(ta, '## ', onContentChange))}>
+      <button
+        className="toolbar__btn"
+        title="Heading 2"
+        onClick={() => act((ta) => prefixLine(ta, '## ', onContentChange))}
+      >
         H2
       </button>
-      <button className="toolbar__btn" title="Heading 3"
-        onClick={() => act(ta => prefixLine(ta, '### ', onContentChange))}>
+      <button
+        className="toolbar__btn"
+        title="Heading 3"
+        onClick={() => act((ta) => prefixLine(ta, '### ', onContentChange))}
+      >
         H3
       </button>
 
       <span className="toolbar__sep" />
 
-      <button className="toolbar__btn" title="Inline code"
-        onClick={() => act(ta => wrapSelection(ta, '`', '`', 'code', onContentChange))}>
+      <button
+        className="toolbar__btn"
+        title="Inline code"
+        onClick={() => act((ta) => wrapSelection(ta, '`', '`', 'code', onContentChange))}
+      >
         <code>&lt;/&gt;</code>
       </button>
-      <button className="toolbar__btn" title="Code block"
-        onClick={() => act(ta => wrapSelection(ta, '```\n', '\n```', 'code block', onContentChange))}>
+      <button
+        className="toolbar__btn"
+        title="Code block"
+        onClick={() =>
+          act((ta) => wrapSelection(ta, '```\n', '\n```', 'code block', onContentChange))
+        }
+      >
         {'{ }'}
       </button>
-      <button className="toolbar__btn" title="Blockquote"
-        onClick={() => act(ta => prefixLine(ta, '> ', onContentChange))}>
+      <button
+        className="toolbar__btn"
+        title="Blockquote"
+        onClick={() => act((ta) => prefixLine(ta, '> ', onContentChange))}
+      >
         &ldquo;
       </button>
 
       <span className="toolbar__sep" />
 
-      <button className="toolbar__btn" title="Link"
-        onClick={() => act(ta => wrapSelection(ta, '[', '](url)', 'link text', onContentChange))}>
+      <button
+        className="toolbar__btn"
+        title="Link"
+        onClick={() => act((ta) => wrapSelection(ta, '[', '](url)', 'link text', onContentChange))}
+      >
         🔗
       </button>
-      <button className="toolbar__btn" title="Unordered list"
-        onClick={() => act(ta => prefixLine(ta, '- ', onContentChange))}>
+      <button
+        className="toolbar__btn"
+        title="Unordered list"
+        onClick={() => act((ta) => prefixLine(ta, '- ', onContentChange))}
+      >
         •
       </button>
-      <button className="toolbar__btn" title="Ordered list"
-        onClick={() => act(ta => prefixLine(ta, '1. ', onContentChange))}>
+      <button
+        className="toolbar__btn"
+        title="Ordered list"
+        onClick={() => act((ta) => prefixLine(ta, '1. ', onContentChange))}
+      >
         1.
       </button>
-      <button className="toolbar__btn" title="Center"
-        onClick={() => act(ta => wrapSelection(ta, '<div align="center">', '</div>', 'centered text', onContentChange))}>
+      <button
+        className="toolbar__btn"
+        title="Center"
+        onClick={() =>
+          act((ta) =>
+            wrapSelection(ta, '<div align="center">', '</div>', 'centered text', onContentChange),
+          )
+        }
+      >
         ⊡
       </button>
     </div>

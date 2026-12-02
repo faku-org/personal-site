@@ -23,12 +23,7 @@ export default function Orgs() {
       <ul className="orgs__list">
         {orgs.map((org) => (
           <li className="orgs__item" key={org.id}>
-            <a
-              className="orgs__link"
-              href={org.url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
+            <a className="orgs__link" href={org.url} target="_blank" rel="noopener noreferrer">
               <span className={`orgs__name orgs__name--${org.id}`}>{org.name}</span>
               <span className="orgs__purpose">{t(org.purpose)}</span>
               <span className="orgs__arrow" aria-hidden="true">

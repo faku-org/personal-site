@@ -52,26 +52,26 @@ export class DraftsRepository {
   constructor(private db: Database) {}
 
   findAll(): Draft[] {
-    const rows = this.db.prepare(
-      'SELECT * FROM drafts ORDER BY updated_at DESC'
-    ).all() as DraftRow[]
+    const rows = this.db
+      .prepare('SELECT * FROM drafts ORDER BY updated_at DESC')
+      .all() as DraftRow[]
     return rows.map(toDraft)
   }
 
   findById(id: string): Draft | null {
-    const row = this.db.prepare(
-      'SELECT * FROM drafts WHERE id = ?'
-    ).get(id) as DraftRow | null
+    const row = this.db.prepare('SELECT * FROM drafts WHERE id = ?').get(id) as DraftRow | null
     return row ? toDraft(row) : null
   }
 
   create(dto: CreateDraftDTO): Draft {
     const id = nanoid()
     const now = new Date().toISOString()
-    this.db.prepare(`
+    this.db
+      .prepare(`
       INSERT INTO drafts (id, name, title, content, author, tags, description, status, created_at, updated_at)
       VALUES (?, ?, ?, ?, 'Faku', '[]', '', 'draft', ?, ?)
-    `).run(id, dto.name, dto.title ?? '', dto.content ?? '', now, now)
+    `)
+      .run(id, dto.name, dto.title ?? '', dto.content ?? '', now, now)
     return this.findById(id)!
   }
 
@@ -85,33 +85,61 @@ export class DraftsRepository {
     const setClauses: string[] = []
     const values: string[] = []
 
-    if (dto.name !== undefined)           { setClauses.push('name = ?');            values.push(dto.name) }
-    if (dto.title !== undefined)          { setClauses.push('title = ?');           values.push(dto.title) }
-    if (dto.content !== undefined)        { setClauses.push('content = ?');         values.push(dto.content) }
-    if (dto.author !== undefined)         { setClauses.push('author = ?');          values.push(dto.author) }
-    if (dto.tags !== undefined)           { setClauses.push('tags = ?');            values.push(JSON.stringify(dto.tags)) }
-    if (dto.description !== undefined)    { setClauses.push('description = ?');     values.push(dto.description) }
-    if (dto.cover !== undefined)          { setClauses.push('cover = ?');           values.push(dto.cover) }
-    if (dto.series !== undefined)         { setClauses.push('series = ?');          values.push(dto.series) }
-    if (dto.seoTitle !== undefined)       { setClauses.push('seo_title = ?');       values.push(dto.seoTitle) }
-    if (dto.seoDescription !== undefined) { setClauses.push('seo_description = ?'); values.push(dto.seoDescription) }
+    if (dto.name !== undefined) {
+      setClauses.push('name = ?')
+      values.push(dto.name)
+    }
+    if (dto.title !== undefined) {
+      setClauses.push('title = ?')
+      values.push(dto.title)
+    }
+    if (dto.content !== undefined) {
+      setClauses.push('content = ?')
+      values.push(dto.content)
+    }
+    if (dto.author !== undefined) {
+      setClauses.push('author = ?')
+      values.push(dto.author)
+    }
+    if (dto.tags !== undefined) {
+      setClauses.push('tags = ?')
+      values.push(JSON.stringify(dto.tags))
+    }
+    if (dto.description !== undefined) {
+      setClauses.push('description = ?')
+      values.push(dto.description)
+    }
+    if (dto.cover !== undefined) {
+      setClauses.push('cover = ?')
+      values.push(dto.cover)
+    }
+    if (dto.series !== undefined) {
+      setClauses.push('series = ?')
+      values.push(dto.series)
+    }
+    if (dto.seoTitle !== undefined) {
+      setClauses.push('seo_title = ?')
+      values.push(dto.seoTitle)
+    }
+    if (dto.seoDescription !== undefined) {
+      setClauses.push('seo_description = ?')
+      values.push(dto.seoDescription)
+    }
 
     setClauses.push('updated_at = ?')
     values.push(now)
     values.push(id) // WHERE clause parameter
 
-    this.db.prepare(
-      `UPDATE drafts SET ${setClauses.join(', ')} WHERE id = ?`
-    ).run(...values)
+    this.db.prepare(`UPDATE drafts SET ${setClauses.join(', ')} WHERE id = ?`).run(...values)
 
     return this.findById(id)
   }
 
   updateStatus(id: string, status: Draft['status']): void {
     const now = new Date().toISOString()
-    this.db.prepare(
-      'UPDATE drafts SET status = ?, updated_at = ? WHERE id = ?'
-    ).run(status, now, id)
+    this.db
+      .prepare('UPDATE drafts SET status = ?, updated_at = ? WHERE id = ?')
+      .run(status, now, id)
   }
 
   delete(id: string): boolean {
@@ -124,15 +152,13 @@ export class DraftsRepository {
   /* ─── Known Tags ─── */
 
   findAllTags(): string[] {
-    const rows = this.db.prepare(
-      'SELECT tag FROM known_tags ORDER BY tag'
-    ).all() as { tag: string }[]
-    return rows.map(r => r.tag)
+    const rows = this.db.prepare('SELECT tag FROM known_tags ORDER BY tag').all() as {
+      tag: string
+    }[]
+    return rows.map((r) => r.tag)
   }
 
   addTag(tag: string): void {
-    this.db.prepare(
-      'INSERT OR IGNORE INTO known_tags (tag) VALUES (?)'
-    ).run(tag)
+    this.db.prepare('INSERT OR IGNORE INTO known_tags (tag) VALUES (?)').run(tag)
   }
 }

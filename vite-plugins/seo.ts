@@ -57,7 +57,9 @@ function isoDate(value: unknown): string {
 /** Mirrors `src/blog/blogLoader.ts`: same required fields, same slug rule, same sort. */
 function loadPosts(root: string): Post[] {
   const dir = join(root, 'posts')
-  const files = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.md'))
+  const files = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) =>
+    f.endsWith('.md'),
+  )
   const posts: Post[] = []
 
   for (const file of files) {
@@ -94,7 +96,10 @@ function esc(value: string): string {
 
 /** JSON inside a `<script>` must not be able to close the tag. */
 function jsonLd(graph: object[]): string {
-  const json = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replaceAll('<', '\\u003c')
+  const json = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replaceAll(
+    '<',
+    '\\u003c',
+  )
   return `<script type="application/ld+json">${json}</script>`
 }
 
@@ -116,7 +121,15 @@ const person = {
   nationality: { '@type': 'Country', name: 'Uruguay' },
   sameAs: socialLinks.map((s) => s.url),
   worksFor: { '@type': 'Organization', name: 'WeFaber', url: 'https://wefaber.net' },
-  knowsAbout: ['Software engineering', 'Product design', 'TypeScript', 'React', 'Bun', 'Applied AI', 'Entrepreneurship'],
+  knowsAbout: [
+    'Software engineering',
+    'Product design',
+    'TypeScript',
+    'React',
+    'Bun',
+    'Applied AI',
+    'Entrepreneurship',
+  ],
 }
 
 const website = {
@@ -192,7 +205,8 @@ function renderHead(page: Page): string {
   if (page.article) {
     lines.push(`<meta property="article:published_time" content="${page.article.published}" />`)
     lines.push(`<meta property="article:author" content="${SITE_URL}/" />`)
-    for (const tag of page.article.tags) lines.push(`<meta property="article:tag" content="${esc(tag)}" />`)
+    for (const tag of page.article.tags)
+      lines.push(`<meta property="article:tag" content="${esc(tag)}" />`)
   }
 
   lines.push(jsonLd(page.graph))
@@ -247,7 +261,9 @@ function homePage(posts: Post[]): Page {
     },
     { q: `How can I contact ${siteConfig.name}?`, a: `By email at ${siteConfig.email}.` },
   ]
-  const faqHtml = faq.map((f) => `<h3>${esc(f.q)}</h3>\n        <p>${esc(f.a)}</p>`).join('\n        ')
+  const faqHtml = faq
+    .map((f) => `<h3>${esc(f.q)}</h3>\n        <p>${esc(f.a)}</p>`)
+    .join('\n        ')
   const faqGraph = {
     '@type': 'FAQPage',
     '@id': `${SITE_URL}/#faq`,
@@ -328,7 +344,11 @@ function blogIndexPage(posts: Post[]): Page {
         inLanguage: 'en',
         author: { '@id': PERSON_ID },
         publisher: { '@id': PERSON_ID },
-        blogPost: posts.map((p) => ({ '@type': 'BlogPosting', headline: p.title, url: pageUrl(`/blog/${p.slug}`) })),
+        blogPost: posts.map((p) => ({
+          '@type': 'BlogPosting',
+          headline: p.title,
+          url: pageUrl(`/blog/${p.slug}`),
+        })),
       },
       breadcrumbs([
         { name: 'Home', path: '/' },
@@ -461,7 +481,15 @@ function llmsFull(posts: Post[]): string {
   if (posts.length > 0) {
     out.push('## Blog', '')
     for (const post of posts) {
-      out.push(`### ${post.title}`, '', `URL: ${pageUrl(`/blog/${post.slug}`)}`, `Published: ${post.date}`, '', post.content.trim(), '')
+      out.push(
+        `### ${post.title}`,
+        '',
+        `URL: ${pageUrl(`/blog/${post.slug}`)}`,
+        `Published: ${post.date}`,
+        '',
+        post.content.trim(),
+        '',
+      )
     }
   }
 
@@ -496,10 +524,12 @@ export function seo(): Plugin {
         if (index?.type !== 'asset') throw new Error('[seo] index.html missing from the bundle')
         const template = String(index.source)
 
-        const emit = (fileName: string, source: string) => this.emitFile({ type: 'asset', fileName, source })
+        const emit = (fileName: string, source: string) =>
+          this.emitFile({ type: 'asset', fileName, source })
 
         emit('blog/index.html', applyPage(template, blogIndexPage(posts)))
-        for (const post of posts) emit(`blog/${post.slug}/index.html`, applyPage(template, postPage(post)))
+        for (const post of posts)
+          emit(`blog/${post.slug}/index.html`, applyPage(template, postPage(post)))
         emit('sitemap.xml', sitemap(posts))
         emit('llms-full.txt', llmsFull(posts))
       },

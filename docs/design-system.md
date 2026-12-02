@@ -11,22 +11,22 @@ Source of truth for content: [`src/config.ts`](../src/config.ts).
 
 ## 1. What changed
 
-| Area | Before | After |
-| --- | --- | --- |
-| Visual language | Glassmorphism + Bauhaus, teal | Swiss / International Typographic Style |
-| Surfaces | `backdrop-filter: blur(18px)`, translucent cards | Flat opaque paper |
-| Depth | `box-shadow`, inset highlights, glow orbs | Hairline rules only |
-| Corners | `border-radius: 16–50px` | `0` everywhere |
-| Colour | Gradients on every card | Flat fills, one accent |
-| Background | Fixed grid pattern + two blurred glow blobs | Plain paper |
-| Body type | Plus Jakarta Sans | Inter |
-| Serif | IBM Plex Serif (story lede) | Removed — one grotesque |
-| Projects | 12 hand-placed cards on a 12-col Bauhaus grid | Chronological timeline grouped by era |
-| Project detail | External link only | Modal with story + evolution |
-| Ornament | Gradient dot, floating accent block, per-card glow orbs | One 8×8 accent square |
-| Theme | System preference read once on first visit, then frozen | Follows the OS live until the reader toggles |
-| Locale | Browser language read once on first visit, then frozen | Follows the browser live until the reader toggles |
-| Type scale | Pure `vw` between the clamp bounds | `rem` + `vw`, so it tracks the browser's font-size setting |
+| Area            | Before                                                  | After                                                      |
+| --------------- | ------------------------------------------------------- | ---------------------------------------------------------- |
+| Visual language | Glassmorphism + Bauhaus, teal                           | Swiss / International Typographic Style                    |
+| Surfaces        | `backdrop-filter: blur(18px)`, translucent cards        | Flat opaque paper                                          |
+| Depth           | `box-shadow`, inset highlights, glow orbs               | Hairline rules only                                        |
+| Corners         | `border-radius: 16–50px`                                | `0` everywhere                                             |
+| Colour          | Gradients on every card                                 | Flat fills, one accent                                     |
+| Background      | Fixed grid pattern + two blurred glow blobs             | Plain paper                                                |
+| Body type       | Plus Jakarta Sans                                       | Inter                                                      |
+| Serif           | IBM Plex Serif (story lede)                             | Removed — one grotesque                                    |
+| Projects        | 12 hand-placed cards on a 12-col Bauhaus grid           | Chronological timeline grouped by era                      |
+| Project detail  | External link only                                      | Modal with story + evolution                               |
+| Ornament        | Gradient dot, floating accent block, per-card glow orbs | One 8×8 accent square                                      |
+| Theme           | System preference read once on first visit, then frozen | Follows the OS live until the reader toggles               |
+| Locale          | Browser language read once on first visit, then frozen  | Follows the browser live until the reader toggles          |
+| Type scale      | Pure `vw` between the clamp bounds                      | `rem` + `vw`, so it tracks the browser's font-size setting |
 
 **Deleted outright:** all `--glass-*` visual behaviour, `float` keyframe
 animation, the `.hero__accent-block`, every `.project-card--*` rule (12 blocks
@@ -34,7 +34,7 @@ of bespoke grid placement and gradients), and the `body::before` / `body::after`
 glow blobs.
 
 The `--glass-*`, `--bg-color`, `--primary`, `--text-dark` and `--card-shadow`
-token *names* still exist because `src/blog/*.css` (687 lines, untouched) reads
+token _names_ still exist because `src/blog/*.css` (687 lines, untouched) reads
 them. They are re-pointed at flat Swiss values — `--glass-blur: 0px`,
 `--card-shadow: transparent` — so the blog inherits the new system without a
 rewrite. Rewriting the blog stylesheets to the new tokens is still open.
@@ -52,29 +52,29 @@ tone did not clear contrast.
 `#2196F3` is a mid-luminance blue. Against a light paper it reaches only
 **2.74:1** — below the 4.5:1 needed for body text, and below 3:1 for UI borders.
 Nothing in the source palette clears 4.5:1 against it either, so it cannot carry
-text *or* be a fill behind text on the light theme.
+text _or_ be a fill behind text on the light theme.
 
 So the accent splits into three roles:
 
-| Token | Role | Light | Dark |
-| --- | --- | --- | --- |
-| `--accent` | **Graphics only** — rules, squares, bars, the modal's top edge. Never text. | `#2196F3` | `#2196F3` |
-| `--accent-text` | Blue that is legible as text | `#1565C0` | `#90CAF9` |
-| `--accent-fill` | Blue that is legible *behind* text | `#1565C0` | `#2196F3` |
-| `--accent-fill-ink` | Text sitting on `--accent-fill` | `#FFFFFF` | `#0A0F14` |
+| Token               | Role                                                                        | Light     | Dark      |
+| ------------------- | --------------------------------------------------------------------------- | --------- | --------- |
+| `--accent`          | **Graphics only** — rules, squares, bars, the modal's top edge. Never text. | `#2196F3` | `#2196F3` |
+| `--accent-text`     | Blue that is legible as text                                                | `#1565C0` | `#90CAF9` |
+| `--accent-fill`     | Blue that is legible _behind_ text                                          | `#1565C0` | `#2196F3` |
+| `--accent-fill-ink` | Text sitting on `--accent-fill`                                             | `#FFFFFF` | `#0A0F14` |
 
 ### Full token set
 
-| Token | Light | Dark | Use |
-| --- | --- | --- | --- |
-| `--paper` | `#F7FAFD` | `#0A0F14` | Page ground |
-| `--paper-raised` | `#E3F2FD` | `#141C24` | Row hover tint |
-| `--ink` | `#0A0F14` | `#E3F2FD` | Primary text |
-| `--ink-muted` | `#5A646E` | `#90A0B0` | Secondary text, mono labels |
-| `--rule` | `rgba(10,15,20,.16)` | `rgba(227,242,253,.22)` | Hairline dividers |
-| `--rule-soft` | `#90CAF9` | `rgba(144,202,249,.4)` | Secondary rules |
-| `--rule-strong` | `#0A0F14` | `#E3F2FD` | Heavy section rules |
-| `--backdrop` | `rgba(10,15,20,.86)` | `rgba(5,8,11,.9)` | Modal backdrop |
+| Token            | Light                | Dark                    | Use                         |
+| ---------------- | -------------------- | ----------------------- | --------------------------- |
+| `--paper`        | `#F7FAFD`            | `#0A0F14`               | Page ground                 |
+| `--paper-raised` | `#E3F2FD`            | `#141C24`               | Row hover tint              |
+| `--ink`          | `#0A0F14`            | `#E3F2FD`               | Primary text                |
+| `--ink-muted`    | `#5A646E`            | `#90A0B0`               | Secondary text, mono labels |
+| `--rule`         | `rgba(10,15,20,.16)` | `rgba(227,242,253,.22)` | Hairline dividers           |
+| `--rule-soft`    | `#90CAF9`            | `rgba(144,202,249,.4)`  | Secondary rules             |
+| `--rule-strong`  | `#0A0F14`            | `#E3F2FD`               | Heavy section rules         |
+| `--backdrop`     | `rgba(10,15,20,.86)` | `rgba(5,8,11,.9)`       | Modal backdrop              |
 
 The light-blue `#E3F2FD` survives as the **hover tint** on timeline rows rather
 than as the page ground — it reads as a deliberate highlight instead of a wash.
@@ -86,13 +86,13 @@ a better step against near-black ink.
 Sampled from the running page with a WCAG relative-luminance check, after the
 theme transition settled. All text ≥ 4.5:1.
 
-| Element | Light | Dark |
-| --- | --- | --- |
-| Card title (ink) | **18.37:1** | **16.85:1** |
-| Card description (muted) | **5.76:1** | **7.18:1** |
-| Tag / section label (muted) | **5.76:1** | **7.18:1** |
-| Era range (accent text) | **5.49:1** | **11.0:1** |
-| `LIVE` badge (ink on accent fill) | **5.75:1** | **6.16:1** |
+| Element                           | Light       | Dark        |
+| --------------------------------- | ----------- | ----------- |
+| Card title (ink)                  | **18.37:1** | **16.85:1** |
+| Card description (muted)          | **5.76:1**  | **7.18:1**  |
+| Tag / section label (muted)       | **5.76:1**  | **7.18:1**  |
+| Era range (accent text)           | **5.49:1**  | **11.0:1**  |
+| `LIVE` badge (ink on accent fill) | **5.75:1**  | **6.16:1**  |
 
 > If you change a colour, re-check it. The trap is `--accent`: it looks fine and
 > fails. Keep it out of `color:`.
@@ -124,10 +124,10 @@ is the standard trade for avoiding the flash.
 
 Two families, no serif.
 
-| Role | Family | Notes |
-| --- | --- | --- |
-| Everything structural | **Inter** | Neo-grotesque stand-in for Helvetica; variable, optical sizing on |
-| Labels, years, metadata | **JetBrains Mono** | Uppercase, wide tracking |
+| Role                    | Family             | Notes                                                             |
+| ----------------------- | ------------------ | ----------------------------------------------------------------- |
+| Everything structural   | **Inter**          | Neo-grotesque stand-in for Helvetica; variable, optical sizing on |
+| Labels, years, metadata | **JetBrains Mono** | Uppercase, wide tracking                                          |
 
 Loaded from Google Fonts via a single preconnected `<link>` in `index.html`
 (see §10). `--font-serif` is aliased to the
@@ -139,20 +139,20 @@ falling back to Georgia.
 Every fluid step is a token in `:root`. Call sites reference the token; none of
 them writes a `clamp()` of its own.
 
-| Token | Min → Max | Used by |
-| --- | --- | --- |
-| `--text-display` | 3.4 → 12rem | Hero wordmark |
-| `--text-hero` | 2.2 → 5rem | Footer heading |
-| `--text-title` | 2.2 → 4.5rem | Modal title |
-| `--text-era` | 2 → 4rem | Era label |
-| `--text-h1` | 1.9 → 3.4rem | Story heading, orgs heading, blog index title |
-| `--text-h2` | 1.8 → 2.8rem | Blog post title |
-| `--text-h3` | 1.5 → 2.4rem | Card title, stat value |
-| `--text-h4` | 1.4 → 2rem | Card year (mono) |
-| `--text-lede` | 1.15 → 1.5rem | Story lede |
-| `--text-lede-sm` | 1 → 1.4rem | Hero tagline, modal lede |
-| `--text-caption` | 0.95 → 1.15rem | Footer email |
-| `--text-mega` | 4 → 8rem | Blog 404 |
+| Token            | Min → Max      | Used by                                       |
+| ---------------- | -------------- | --------------------------------------------- |
+| `--text-display` | 3.4 → 12rem    | Hero wordmark                                 |
+| `--text-hero`    | 2.2 → 5rem     | Footer heading                                |
+| `--text-title`   | 2.2 → 4.5rem   | Modal title                                   |
+| `--text-era`     | 2 → 4rem       | Era label                                     |
+| `--text-h1`      | 1.9 → 3.4rem   | Story heading, orgs heading, blog index title |
+| `--text-h2`      | 1.8 → 2.8rem   | Blog post title                               |
+| `--text-h3`      | 1.5 → 2.4rem   | Card title, stat value                        |
+| `--text-h4`      | 1.4 → 2rem     | Card year (mono)                              |
+| `--text-lede`    | 1.15 → 1.5rem  | Story lede                                    |
+| `--text-lede-sm` | 1 → 1.4rem     | Hero tagline, modal lede                      |
+| `--text-caption` | 0.95 → 1.15rem | Footer email                                  |
+| `--text-mega`    | 4 → 8rem       | Blog 404                                      |
 
 Fixed steps below the fluid range: body `1rem`, card description `0.98rem`,
 mono label `0.66–0.68rem`, status badge `0.6rem`. These are plain `rem`, so they
@@ -173,7 +173,7 @@ preferred value carries a `rem` intercept:
 clamp(min, <intercept>rem + <slope>vw, max)
 ```
 
-Nothing sets `font-size` on `html`, so `rem` *is* the browser's font-size
+Nothing sets `font-size` on `html`, so `rem` _is_ the browser's font-size
 setting. Measured at 1280px, raising that setting from 16px to 20px now grows
 body copy 17.7%, card titles 13.3%, section headings 9–11%, the footer heading
 6.9%. Every one of those was 0% before.
@@ -263,13 +263,13 @@ is not overridden while closed.
 
 Deliberately minimal — Swiss is a static discipline.
 
-| What | Duration | Easing |
-| --- | --- | --- |
-| Hover state changes | `0.15s` | `linear` |
-| CTA rule extending 24px → 48px | `0.2s` | `ease` |
-| Scroll reveal (fade + 14px rise) | `0.5s` | `ease` |
-| Modal sheet enter (`@starting-style`) | `0.2s` | `ease` |
-| Theme change | `0.25s` | `linear` |
+| What                                  | Duration | Easing   |
+| ------------------------------------- | -------- | -------- |
+| Hover state changes                   | `0.15s`  | `linear` |
+| CTA rule extending 24px → 48px        | `0.2s`   | `ease`   |
+| Scroll reveal (fade + 14px rise)      | `0.5s`   | `ease`   |
+| Modal sheet enter (`@starting-style`) | `0.2s`   | `ease`   |
+| Theme change                          | `0.25s`  | `linear` |
 
 Reveal is driven by one `IntersectionObserver` that unobserves each node after
 it fires, with a no-observer fallback that marks everything visible.
@@ -288,20 +288,20 @@ lint clean for `src/`. The one remaining lint error is pre-existing in
 
 **Theme**
 
-| Case | Result |
-| --- | --- |
-| Clean storage, OS dark | Renders dark; nothing written to `localStorage` |
-| OS flipped light while open | Follows within the transition, no reload |
-| After clicking the toggle | `theme: 'dark'` stored; two further OS flips ignored |
+| Case                        | Result                                                   |
+| --------------------------- | -------------------------------------------------------- |
+| Clean storage, OS dark      | Renders dark; nothing written to `localStorage`          |
+| OS flipped light while open | Follows within the transition, no reload                 |
+| After clicking the toggle   | `theme: 'dark'` stored; two further OS flips ignored     |
 | Reload with a stored choice | Choice honoured, `--paper` correct before the transition |
 
 **Locale**
 
-| Case | Result |
-| --- | --- |
-| Clean storage, `navigator.languages` = `en-US, en-UY, es-UY` | `lang="en"`, nothing stored |
-| `languagechange` fired with `es-UY` first | Flips to `es` live, still nothing stored |
-| After clicking the toggle | `locale: 'es'` stored and pinned |
+| Case                                                         | Result                                   |
+| ------------------------------------------------------------ | ---------------------------------------- |
+| Clean storage, `navigator.languages` = `en-US, en-UY, es-UY` | `lang="en"`, nothing stored              |
+| `languagechange` fired with `es-UY` first                    | Flips to `es` live, still nothing stored |
+| After clicking the toggle                                    | `locale: 'es'` stored and pinned         |
 
 **Type scale** — at 1280px, raising the base font from 16px to 20px grows body
 copy 17.7%, footer email 19.4%, card titles 13.3%, section headings 9–11%,
@@ -315,13 +315,13 @@ at the same settings.
 
 Five layout bugs surfaced during that sweep and were fixed:
 
-| Bug | Fix |
-| --- | --- |
-| Hero tagline had no break opportunity (`Entrepreneur/Design/Programming` is one unbreakable run) so its min-content forced the page wider | `<wbr />` after each separator |
-| Mobile single-column grids used bare `1fr`, whose implicit `auto` minimum cannot shrink below min-content | `minmax(0, 1fr)` — 9 call sites, portfolio and blog |
-| Card head (year / status / org) and card CTA were non-wrapping flex rows | `flex-wrap: wrap` with a row gap |
-| Hero meta row (`PORTFOLIO` / `URUGUAY`) overflowed at 320px | `flex-wrap: wrap` |
-| Footer email is one long token that would not break | `overflow-wrap: anywhere`, `min-width: 0` on the column |
+| Bug                                                                                                                                       | Fix                                                     |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Hero tagline had no break opportunity (`Entrepreneur/Design/Programming` is one unbreakable run) so its min-content forced the page wider | `<wbr />` after each separator                          |
+| Mobile single-column grids used bare `1fr`, whose implicit `auto` minimum cannot shrink below min-content                                 | `minmax(0, 1fr)` — 9 call sites, portfolio and blog     |
+| Card head (year / status / org) and card CTA were non-wrapping flex rows                                                                  | `flex-wrap: wrap` with a row gap                        |
+| Hero meta row (`PORTFOLIO` / `URUGUAY`) overflowed at 320px                                                                               | `flex-wrap: wrap`                                       |
+| Footer email is one long token that would not break                                                                                       | `overflow-wrap: anywhere`, `min-width: 0` on the column |
 
 A `overflow-wrap: break-word` floor on `body` catches any long word in display
 type that would otherwise widen the page. It only engages at large text-scale
@@ -354,17 +354,17 @@ through a single hook:
 
 ```tsx
 const { t, locale, toggleLocale } = useLocale()
-t(project.description)          // → string
+t(project.description) // → string
 t(ui.modalVisit)(project.title) // → 'Visit Lux' / 'Ir a Lux'
 ```
 
-| File | Holds |
-| --- | --- |
-| `src/i18n/types.ts` | `Locale`, `L<T>`, `pick()`, the locale list |
-| `src/i18n/context.ts` | The context object (no JSX, so Fast Refresh stays happy) |
-| `src/i18n/LocaleProvider.tsx` | State, persistence, `<html lang>` sync |
-| `src/i18n/useLocale.ts` | The `useLocale()` hook, returning a bound `t()` |
-| `src/i18n/strings.ts` | Interface chrome — labels, buttons, aria text |
+| File                          | Holds                                                    |
+| ----------------------------- | -------------------------------------------------------- |
+| `src/i18n/types.ts`           | `Locale`, `L<T>`, `pick()`, the locale list              |
+| `src/i18n/context.ts`         | The context object (no JSX, so Fast Refresh stays happy) |
+| `src/i18n/LocaleProvider.tsx` | State, persistence, `<html lang>` sync                   |
+| `src/i18n/useLocale.ts`       | The `useLocale()` hook, returning a bound `t()`          |
+| `src/i18n/strings.ts`         | Interface chrome — labels, buttons, aria text            |
 
 Locale resolution order: an explicit choice in `localStorage` →
 `navigator.languages` → `en`. The resolved locale sets `<html lang>`, which
@@ -402,11 +402,11 @@ chips.
 
 ## 10. Machine-readable files
 
-| File | Purpose |
-| --- | --- |
-| `public/llms.txt` | Site summary for language models, per the llmstxt.org convention: a blockquote summary, contact links, and every project with a one-paragraph description |
-| `public/robots.txt` | Allows everything, points at the sitemap |
-| `public/sitemap.xml` | Static routes only (`/`, `/blog`) |
+| File                 | Purpose                                                                                                                                                   |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `public/llms.txt`    | Site summary for language models, per the llmstxt.org convention: a blockquote summary, contact links, and every project with a one-paragraph description |
+| `public/robots.txt`  | Allows everything, points at the sitemap                                                                                                                  |
+| `public/sitemap.xml` | Static routes only (`/`, `/blog`)                                                                                                                         |
 
 All three hardcode `https://facupresa.com`, inferred from the contact email.
 **CONFIRM the canonical domain** — each file carries a note saying so.
@@ -427,13 +427,13 @@ Inter and JetBrains Mono, and no `@import`.
 
 Everything narrative is in [`src/config.ts`](../src/config.ts), authored per locale:
 
-| Export | Drives |
-| --- | --- |
-| `siteConfig` | Name, tagline, email, footer line |
-| `background` | Story paragraphs + stat strip |
-| `eras` | Timeline chapters — `id`, `range`, `label`, `blurb` |
-| `orgs` | The umbrellas — `id`, `name`, `url`, `purpose` |
-| `projects` | Every row: `started`, `era`, `org`, `status`, `tags`, `role`, `stack`, `story`, `milestones`, `links` |
+| Export       | Drives                                                                                                |
+| ------------ | ----------------------------------------------------------------------------------------------------- |
+| `siteConfig` | Name, tagline, email, footer line                                                                     |
+| `background` | Story paragraphs + stat strip                                                                         |
+| `eras`       | Timeline chapters — `id`, `range`, `label`, `blurb`                                                   |
+| `orgs`       | The umbrellas — `id`, `name`, `url`, `purpose`                                                        |
+| `projects`   | Every row: `started`, `era`, `org`, `status`, `tags`, `role`, `stack`, `story`, `milestones`, `links` |
 
 `started` is `YYYY-MM` and drives **both** the displayed year and the sort order,
 so there is no way for the two to disagree. Ties break on array order.
