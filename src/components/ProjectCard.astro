@@ -1,0 +1,219 @@
+---
+// One project: what it is, its status, and its story behind a disclosure (works without JS).
+import { orgById, type Project } from '../config.ts'
+import { roadmapByProject } from '../data/roadmap.ts'
+import { localePath } from '../data/stops.ts'
+import { statusLabels, ui } from '../i18n/strings.ts'
+import type { Locale } from '../i18n/types.ts'
+import Icon from './Icon.astro'
+
+interface Props {
+  project: Project
+  locale: Locale
+  /** Overrides the project's own status on this stop (e.g. "En pausa"). */
+  status?: keyof typeof statusLabels
+  /** Show the story open (single-project stops). */
+  open?: boolean
+  headingLevel?: 'h2' | 'h3'
+}
+
+const { project: p, locale, status = p.status, open = false, headingLevel = 'h3' } = Astro.props
+const Heading = headingLevel
+const hasRoadmap = p.id in roadmapByProject
+const host = p.url.replace(/^https?:\/\//, '').replace(/\/$/, '')
+---
+
+<article class="card project" id={p.id} aria-labelledby={`${p.id}-name`}>
+  <header class="project__head">
+    <Heading class="project__name" id={`${p.id}-name`}>{p.title}</Heading>
+    <p class="project__meta">
+      <span class="project__status"><Icon name={status} size={16} />{statusLabels[status][locale]}</span>
+      <span aria-hidden="true">·</span>
+      <span>{ui.projectStarted[locale]} <time datetime={p.started}>{p.started}</time></span>
+      <span aria-hidden="true">·</span>
+      <span>{orgById[p.org].name}</span>
+    </p>
+  </header>
+  <p class="project__desc">{p.description[locale]}</p>
+  <dl class="project__facts">
+    <div>
+      <dt>{ui.projectRole[locale]}</dt>
+      <dd>{p.role[locale]}</dd>
+    </div>
+    <div>
+      <dt>{ui.projectStack[locale]}</dt>
+      <dd>
+        <ul class="fk-values project__stack">{p.stack.map((s) => <li>{s}</li>)}</ul>
+      </dd>
+    </div>
+  </dl>
+
+  <details class="project__story" open={open}>
+    <summary class="fk-pill fk-pill--outline">{ui.projectReadStory[locale]}</summary>
+    <div class="project__story-body">
+      {p.story[locale].map((para) => <p>{para}</p>)}
+      {
+        p.milestones.length > 0 && (
+          <>
+            <h4 class="project__sub">{ui.projectMilestones[locale]}</h4>
+            <ol class="milestones">
+              {p.milestones.map((m) => (
+                <li>
+                  <span class="milestones__when">{m.when}</span>
+                  <span class="milestones__title">{m.title[locale]}</span>
+                  <span class="milestones__detail">{m.detail[locale]}</span>
+                </li>
+              ))}
+            </ol>
+          </>
+        )
+      }
+    </div>
+  </details>
+
+  <div class="project__actions">
+    <a class="fk-pill" href={p.url} target="_blank" rel="noopener noreferrer">
+      {ui.projectVisit[locale]} {host}
+      <Icon name="external" size={16} />
+    </a>
+    {
+      hasRoadmap && (
+        <a class="fk-pill fk-pill--outline" href={localePath(locale, 'roadmap', p.id)}>
+          {ui.projectRoadmap[locale]}
+          <Icon name="arrow-right" size={16} />
+        </a>
+      )
+    }
+  </div>
+</article>
+
+<style>
+  .project {
+    display: grid;
+    gap: var(--space-4);
+    scroll-margin-top: 96px;
+  }
+  .project__head {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .project__name {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: clamp(26px, 3vw, 34px);
+    line-height: 1.05;
+    letter-spacing: 0.01em;
+  }
+  .project__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    margin: 0;
+    font: var(--text-caption);
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .project__status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--ink);
+    font-weight: 700;
+  }
+  .project__desc {
+    margin: 0;
+    font-weight: 700;
+    font-size: 19px;
+    line-height: 1.4;
+    max-width: 52ch;
+  }
+  .project__facts {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+  }
+  .project__facts div {
+    display: grid;
+    grid-template-columns: 72px 1fr;
+    gap: var(--space-3);
+    align-items: baseline;
+  }
+  .project__facts dt {
+    font: var(--text-caption);
+    color: var(--ink-muted);
+  }
+  .project__facts dd {
+    margin: 0;
+  }
+  .project__stack {
+    font-size: 15px;
+  }
+
+  .project__story summary {
+    list-style: none;
+    width: fit-content;
+  }
+  .project__story summary::-webkit-details-marker {
+    display: none;
+  }
+  .project__story[open] summary {
+    --pill-bg: var(--brand);
+    --pill-fg: var(--on-brand);
+    box-shadow: none;
+  }
+  .project__story-body {
+    padding-top: var(--space-4);
+  }
+  .project__story-body p {
+    margin: 0 0 1em;
+    max-width: 65ch;
+  }
+  .project__sub {
+    margin: var(--space-4) 0 var(--space-3);
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 17px;
+  }
+  .milestones {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .milestones li {
+    display: grid;
+    grid-template-columns: 112px 1fr;
+    gap: 2px var(--space-3);
+  }
+  .milestones__when {
+    grid-row: span 2;
+    font: var(--text-caption);
+    font-weight: 700;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+    padding-top: 3px;
+  }
+  .milestones__title {
+    font-weight: 700;
+  }
+  .milestones__detail {
+    color: var(--ink-muted);
+  }
+  @media (max-width: 560px) {
+    .milestones li {
+      grid-template-columns: 1fr;
+    }
+    .milestones__when {
+      grid-row: auto;
+    }
+  }
+
+  .project__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+</style>

@@ -1,0 +1,56 @@
+---
+// Lost in space: a stop outside the route, with the way back. Served by Nginx for any missing URL.
+import Icon from '../components/Icon.astro'
+import BaseLayout from '../layouts/BaseLayout.astro'
+import { stopPath } from '../data/stops.ts'
+import { ui } from '../i18n/strings.ts'
+import { SITE_NAME } from '../seo/site.ts'
+---
+
+<BaseLayout
+  locale="es"
+  stop="sol"
+  title={`${ui.lostTitle.es} — ${SITE_NAME}`}
+  description={ui.lostBody.es}
+  alternates={{ es: '/', en: '/en/' }}
+  noindex
+>
+  <section class="wrap lost" aria-labelledby="lost-title">
+    <h1 class="stop-title" id="lost-title">{ui.lostTitle.es}</h1>
+    <p class="lead">{ui.lostBody.es}</p>
+    <p class="muted" lang="en">{ui.lostBody.en}</p>
+    <div class="lost__actions">
+      <a class="fk-pill fk-pill--lg" href={stopPath('sol', 'es')}>
+        <Icon name="arrow-left" />
+        {ui.lostHome.es}
+      </a>
+      <a class="fk-pill fk-pill--lg fk-pill--outline" href="#mapa" data-map-open aria-haspopup="dialog">
+        <Icon name="map" />
+        {ui.heroMap.es}
+      </a>
+      <a class="fk-pill fk-pill--lg fk-pill--outline" href={stopPath('sol', 'en')} lang="en">
+        {ui.lostHome.en}
+      </a>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .lost {
+    min-height: calc(100dvh - 92px - var(--bar-room));
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--space-4);
+  }
+  .lost .muted {
+    margin: 0;
+    max-width: 52ch;
+  }
+  .lost__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin-top: var(--space-3);
+  }
+</style>

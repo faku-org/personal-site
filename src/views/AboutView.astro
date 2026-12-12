@@ -1,0 +1,121 @@
+---
+// Tierra: the story, the facts, the values, and what he builds on his own (faku-org).
+import InPageNav from '../components/InPageNav.astro'
+import ProjectCard from '../components/ProjectCard.astro'
+import { background, orgById } from '../config.ts'
+import { projectById, stopById } from '../data/stops.ts'
+import { ui } from '../i18n/strings.ts'
+import type { Locale } from '../i18n/types.ts'
+
+interface Props {
+  locale: Locale
+}
+const { locale } = Astro.props
+const stop = stopById.tierra
+const own = stop.projects.map(projectById)
+const org = orgById['faku-org']
+---
+
+<div class="wrap">
+  <div class="sheet">
+    <header class="column stop-head">
+      <h1 class="stop-title">{background.heading[locale]}</h1>
+    </header>
+
+    <InPageNav
+      locale={locale}
+      items={[
+        { id: 'historia', label: ui.aboutStory[locale] },
+        { id: 'valores', label: ui.aboutValues[locale] },
+        { id: 'lo-que-hago', label: ui.aboutOwn[locale] },
+      ]}
+    />
+
+    <section id="historia" class="column section first" aria-label={ui.aboutStory[locale]}>
+      <div class="prose-block story">
+        {background.paragraphs[locale].map((p) => <p>{p}</p>)}
+      </div>
+      <dl class="facts" aria-label={ui.aboutFacts[locale]}>
+        {
+          background.stats.map((s) => (
+            <div>
+              <dt>{s.label[locale]}</dt>
+              <dd>{s.value}</dd>
+            </div>
+          ))
+        }
+      </dl>
+    </section>
+
+    <section id="valores" class="column section" aria-labelledby="valores-title">
+      <h2 class="section-title" id="valores-title">{ui.aboutValues[locale]}</h2>
+      <ul class="fk-values values">{ui.aboutValuesList[locale].map((v) => <li>{v}</li>)}</ul>
+      <p class="muted values__blurb">{ui.aboutValuesBlurb[locale]}</p>
+    </section>
+
+    <section id="lo-que-hago" class="column section" aria-labelledby="own-title">
+      <h2 class="section-title" id="own-title">{ui.aboutOwn[locale]}</h2>
+      <p class="org-blurb">{org.purpose[locale]}</p>
+      <div class="projects">
+        {own.map((p) => <ProjectCard project={p} locale={locale} />)}
+      </div>
+    </section>
+  </div>
+</div>
+
+<style>
+  .stop-head {
+    padding-top: var(--space-5);
+  }
+  .first {
+    margin-top: var(--space-5);
+  }
+  .story p {
+    font: var(--text-body);
+  }
+  .story p:first-child {
+    font: var(--text-lead);
+    max-width: 40ch;
+  }
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-5) var(--space-6);
+    margin: var(--space-5) 0 0;
+  }
+  .facts div {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: var(--space-1);
+  }
+  .facts dt {
+    font: var(--text-caption);
+    color: var(--ink-muted);
+  }
+  .facts dd {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 900;
+    font-size: clamp(36px, 4.4vw, 56px);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .values {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: clamp(24px, 3.4vw, 40px);
+    line-height: 1.2;
+  }
+  .values__blurb {
+    margin: var(--space-3) 0 0;
+    max-width: 52ch;
+  }
+  .org-blurb {
+    margin: 0 0 var(--space-5);
+    max-width: 60ch;
+  }
+  .projects {
+    display: grid;
+    gap: var(--space-4);
+  }
+</style>

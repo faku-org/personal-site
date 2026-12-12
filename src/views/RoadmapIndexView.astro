@@ -1,0 +1,89 @@
+---
+// Salto: the jump to the systems ahead. One card per project with a real roadmap.
+import Icon from '../components/Icon.astro'
+import { roadmap } from '../data/roadmap.ts'
+import { localePath, projectById, stopById } from '../data/stops.ts'
+import { ui } from '../i18n/strings.ts'
+import type { Locale } from '../i18n/types.ts'
+
+interface Props {
+  locale: Locale
+}
+const { locale } = Astro.props
+---
+
+<div class="wrap">
+  <div class="sheet">
+    <header class="column stop-head">
+      <h1 class="stop-title">{stopById.salto.title[locale]}</h1>
+      <p class="lead">{ui.roadmapLead[locale]}</p>
+    </header>
+
+    <ul class="column section systems">
+      {
+        roadmap.map((entry) => {
+          const p = projectById(entry.project)
+          return (
+            <li class="card system">
+              <h2 class="system__name">{p.title}</h2>
+              <p class="system__summary">{entry.summary[locale]}</p>
+              <ul class="fk-values system__items">
+                {entry.items.map((item) => (
+                  <li>{item.title[locale]}</li>
+                ))}
+              </ul>
+              <a class="fk-pill fk-pill--outline" href={localePath(locale, 'roadmap', entry.project)}>
+                {ui.roadmapOpen[locale]}
+                <span class="sr-only">: {p.title}</span>
+                <Icon name="arrow-right" size={16} />
+              </a>
+            </li>
+          )
+        })
+      }
+    </ul>
+  </div>
+</div>
+
+<style>
+  .stop-head {
+    display: grid;
+    gap: var(--space-4);
+    padding-top: var(--space-5);
+  }
+  .systems {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+    margin: var(--space-6) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .system {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+  .system__name {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 26px;
+    line-height: 1.1;
+  }
+  .system__summary {
+    margin: 0;
+  }
+  .system__items {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink-muted);
+    margin-bottom: auto;
+  }
+  @media (max-width: 760px) {
+    .systems {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

@@ -1,0 +1,7 @@
+# oxfmt formats with LF; keep LF in every checkout (Windows included) so `bun run format:check` agrees with CI.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
+*.ico binary
+*.woff2 binary

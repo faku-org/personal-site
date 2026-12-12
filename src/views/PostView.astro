@@ -1,0 +1,240 @@
+---
+// A blog post, the calm reading view: content first, a ~65ch measure.
+import averia400 from '@fontsource/averia-serif-libre/files/averia-serif-libre-latin-400-normal.woff2?url'
+import averia400i from '@fontsource/averia-serif-libre/files/averia-serif-libre-latin-400-italic.woff2?url'
+import averia700 from '@fontsource/averia-serif-libre/files/averia-serif-libre-latin-700-normal.woff2?url'
+import Icon from '../components/Icon.astro'
+import BaseLayout from '../layouts/BaseLayout.astro'
+import { coverOf, isoDate, readingMinutes, stripLeadingH1, type Post } from '../data/posts.ts'
+import { localePath, stopById, stopPath } from '../data/stops.ts'
+import { ui } from '../i18n/strings.ts'
+import type { Locale } from '../i18n/types.ts'
+import { breadcrumbs, homeCrumb, PERSON_ID } from '../seo/jsonld.ts'
+import { absoluteUrl, OG_IMAGE, pageUrl } from '../seo/site.ts'
+
+interface Props {
+  locale: Locale
+  post: Post
+}
+const { locale, post } = Astro.props
+// The rendered body without its leading `# Title` (the page already has the h1).
+const html = stripLeadingH1(post.rendered?.html ?? '')
+const path = localePath(locale, 'blog', post.id)
+const date = isoDate(post.data.date)
+const title = post.data.seoTitle ?? post.data.title
+const description = post.data.seoDescription ?? post.data.description
+const image = coverOf(post) ?? OG_IMAGE.path
+const fmt = new Intl.DateTimeFormat(locale === 'es' ? 'es-UY' : 'en', {
+  dateStyle: 'long',
+  timeZone: 'UTC',
+})
+const graph = [
+  {
+    '@type': 'BlogPosting',
+    '@id': `${pageUrl(path)}#article`,
+    mainEntityOfPage: pageUrl(path),
+    headline: post.data.title,
+    description,
+    image: absoluteUrl(image),
+    datePublished: date,
+    dateModified: date,
+    keywords: post.data.tags.join(', '),
+    inLanguage: post.data.lang,
+    author: { '@id': PERSON_ID },
+    publisher: { '@id': PERSON_ID },
+  },
+  breadcrumbs([
+    homeCrumb(locale),
+    { name: stopById.luna.title[locale], path: stopPath('luna', locale) },
+    { name: post.data.title, path },
+  ]),
+]
+// Averia only for reflective posts (opt-in via frontmatter), latin subset, self-hosted.
+const serifFaces = post.data.reflective
+  ? `@font-face{font-family:'Averia Serif Libre';font-style:normal;font-weight:400;font-display:swap;src:url(${averia400}) format('woff2')}@font-face{font-family:'Averia Serif Libre';font-style:italic;font-weight:400;font-display:swap;src:url(${averia400i}) format('woff2')}@font-face{font-family:'Averia Serif Libre';font-style:normal;font-weight:700;font-display:swap;src:url(${averia700}) format('woff2')}`
+  : ''
+---
+
+<BaseLayout
+  locale={locale}
+  stop="luna"
+  title={title}
+  description={description}
+  alternates={{ es: localePath('es', 'blog', post.id), en: localePath('en', 'blog', post.id) }}
+  graph={graph}
+  type="article"
+  image={image}
+  article={{ published: date, tags: post.data.tags }}
+  long
+>
+  {serifFaces && <style slot="head" set:html={serifFaces} />}
+  <div class="wrap">
+    <div class="sheet">
+      <nav class="crumbs" aria-label={ui.blogBack[locale]}>
+        <a class="fk-pill fk-pill--outline" href={stopPath('luna', locale)}>
+          <Icon name="arrow-left" size={16} />
+          {ui.blogBack[locale]}
+        </a>
+      </nav>
+      <article class:list={['reading', { 'reading--serif': post.data.reflective }]} lang={post.data.lang}>
+        <header class="reading__head">
+          <h1 class="reading__title">{post.data.title}</h1>
+          <p class="reading__meta" lang={locale}>
+            <time datetime={date}>{fmt.format(post.data.date)}</time>
+            <span aria-hidden="true">·</span>
+            <span>{readingMinutes(post.body)} min {ui.blogReading[locale]}</span>
+            {
+              post.data.lang !== locale && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{ui.blogLanguageNote[locale]}</span>
+                </>
+              )
+            }
+          </p>
+          {post.data.description && <p class="reading__lead">{post.data.description}</p>}
+        </header>
+        <div class="prose" set:html={html} />
+        <footer class="reading__foot">
+          <ul class="fk-values reading__tags">{post.data.tags.map((t) => <li>{t}</li>)}</ul>
+        </footer>
+      </article>
+    </div>
+  </div>
+</BaseLayout>
+
+<style>
+  .crumbs {
+    padding-top: var(--space-4);
+  }
+  .reading {
+    max-width: 68ch;
+    padding-top: var(--space-5);
+  }
+  .reading__head {
+    display: grid;
+    gap: var(--space-3);
+    margin-bottom: var(--space-6);
+  }
+  .reading__title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(28px, 3.6vw, 46px);
+    line-height: 1.05;
+    letter-spacing: 0.01em;
+  }
+  .reading--serif .reading__title {
+    font-family: var(--font-serif);
+    font-weight: 700;
+    letter-spacing: 0;
+  }
+  .reading__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    margin: 0;
+    font: var(--text-caption);
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .reading__lead {
+    margin: 0;
+    font: var(--text-lead);
+  }
+  .reading__foot {
+    margin-top: var(--space-6);
+  }
+  .reading__tags {
+    font-size: 15px;
+    color: var(--ink-muted);
+  }
+
+  .prose {
+    font-size: 18px;
+    line-height: 1.65;
+  }
+  .reading--serif .prose {
+    font-family: var(--font-serif);
+    font-size: 19px;
+  }
+  .prose :global(h2) {
+    margin: var(--space-6) 0 var(--space-3);
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 26px;
+    line-height: 1.15;
+  }
+  .prose :global(h3) {
+    margin: var(--space-5) 0 var(--space-2);
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 19px;
+    line-height: 1.25;
+  }
+  .prose :global(p),
+  .prose :global(ul),
+  .prose :global(ol) {
+    margin: 0 0 1.1em;
+  }
+  .prose :global(ul),
+  .prose :global(ol) {
+    padding-left: 1.3em;
+  }
+  .prose :global(li) {
+    margin-bottom: 0.4em;
+  }
+  .prose :global(blockquote) {
+    margin: var(--space-5) 0;
+    padding-left: var(--space-4);
+    box-shadow: inset var(--stroke-line) 0 0 var(--brand);
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-size: 21px;
+  }
+  .prose :global(blockquote p) {
+    margin: 0;
+  }
+  .prose :global(code) {
+    font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+    font-size: 0.88em;
+  }
+  .prose :global(:not(pre) > code) {
+    padding: 0.1em 0.35em;
+    border-radius: 6px;
+    background: var(--surface-raised);
+  }
+  .prose :global(pre) {
+    margin: var(--space-4) 0;
+    padding: var(--space-4);
+    border-radius: var(--radius-md);
+    background: var(--surface-raised) !important;
+    box-shadow: inset 0 0 0 var(--stroke-hair) var(--glass-border);
+    overflow-x: auto;
+    font-size: 15px;
+    line-height: 1.55;
+  }
+  .prose :global(hr) {
+    margin: var(--space-6) 0;
+    border: 0;
+    height: var(--stroke-hair);
+    background: var(--glass-border);
+  }
+  .prose :global(table) {
+    width: 100%;
+    border-collapse: collapse;
+    margin: var(--space-4) 0;
+    font-size: 16px;
+  }
+  .prose :global(th),
+  .prose :global(td) {
+    padding: var(--space-2);
+    text-align: left;
+    box-shadow: inset 0 calc(-1 * var(--stroke-hair)) 0 var(--glass-border);
+  }
+  .prose :global(img) {
+    max-width: 100%;
+    height: auto;
+    border-radius: var(--radius-md);
+  }
+</style>

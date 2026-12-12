@@ -1,0 +1,62 @@
+---
+// Sticky in-page navigation for long stops: it follows the scroll (house rule for long pages).
+import { ui } from '../i18n/strings.ts'
+import type { Locale } from '../i18n/types.ts'
+
+interface Props {
+  locale: Locale
+  items: readonly { id: string; label: string }[]
+}
+
+const { locale, items } = Astro.props
+---
+
+<nav class="inpage" aria-label={ui.onThisPage[locale]}>
+  <ul data-scroll-x>
+    {
+      items.map((item) => (
+        <li>
+          <a class="fk-pill fk-pill--outline" href={`#${item.id}`}>
+            {item.label}
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</nav>
+
+<style>
+  .inpage {
+    position: sticky;
+    top: var(--space-3);
+    z-index: 5;
+    margin-top: var(--space-6);
+    width: fit-content;
+    max-width: 100%;
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    box-shadow:
+      inset 0 0 0 var(--stroke-hair) var(--glass-border),
+      var(--shadow-orb);
+  }
+  ul {
+    display: flex;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 6px;
+    list-style: none;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-radius: inherit;
+  }
+  a {
+    min-height: 36px;
+    padding: 0 var(--space-3);
+    box-shadow: none;
+  }
+  @media (pointer: coarse) {
+    a {
+      min-height: 44px;
+    }
+  }
+</style>
