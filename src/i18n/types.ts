@@ -1,10 +1,11 @@
 // ─── Locales ───
+// Spanish (rioplatense) lives at the root URLs; English under `/en/`.
 
-export const locales = ['en', 'es'] as const
+export const locales = ['es', 'en'] as const
 
 export type Locale = (typeof locales)[number]
 
-export const defaultLocale: Locale = 'en'
+export const defaultLocale: Locale = 'es'
 
 /** A value authored once per locale. */
 export type L<T = string> = Readonly<Record<Locale, T>>
@@ -18,7 +19,8 @@ export function pick<T>(value: L<T>, locale: Locale): T {
   return value[locale] ?? value[defaultLocale]
 }
 
-export const localeLabels: L = {
-  en: 'EN',
-  es: 'ES',
-}
+/** BCP 47 tag for `<html lang>` and `hreflang`. */
+export const htmlLang: L = { es: 'es-UY', en: 'en' }
+
+/** Open Graph locale. */
+export const ogLocale: L = { es: 'es_LA', en: 'en_US' }

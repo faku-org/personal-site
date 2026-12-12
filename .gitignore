@@ -25,3 +25,9 @@ dist-ssr
 
 # Claude Code local config and worktrees
 .claude/
+
+# scratch local del proyecto (no commitear)
+/_scratch/
+
+# Astro generated types
+.astro/

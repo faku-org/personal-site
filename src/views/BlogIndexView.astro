@@ -1,0 +1,144 @@
+---
+// Luna: the blog. The Moon reflects the Sun's light; the posts are reflections.
+import { allPosts, isoDate, readingMinutes } from '../data/posts.ts'
+import { localePath, stopById } from '../data/stops.ts'
+import { ui } from '../i18n/strings.ts'
+import type { Locale } from '../i18n/types.ts'
+
+interface Props {
+  locale: Locale
+}
+const { locale } = Astro.props
+const posts = await allPosts()
+const fmt = new Intl.DateTimeFormat(locale === 'es' ? 'es-UY' : 'en', {
+  dateStyle: 'long',
+  timeZone: 'UTC',
+})
+---
+
+<div class="wrap">
+  <div class="sheet">
+    <header class="column stop-head">
+      <h1 class="stop-title">{stopById.luna.title[locale]}</h1>
+      <p class="lead">{ui.blogLead[locale]}</p>
+    </header>
+
+    <section class="column section posts" aria-labelledby="posts-title">
+      <h2 class="sr-only" id="posts-title">{stopById.luna.title[locale]}</h2>
+      {
+        posts.length === 0 ? (
+          <p class="empty">{ui.blogEmpty[locale]}</p>
+        ) : (
+          <ol class="posts__list">
+            {posts.map((post) => (
+              <li>
+                <article class="card post" aria-labelledby={`post-${post.id}`}>
+                  <p class="post__meta">
+                    <time datetime={isoDate(post.data.date)}>{fmt.format(post.data.date)}</time>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      {readingMinutes(post.body)} min {ui.blogReading[locale]}
+                    </span>
+                    {post.data.lang !== locale && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{ui.blogLanguageNote[locale]}</span>
+                      </>
+                    )}
+                  </p>
+                  <h3 class="post__title" id={`post-${post.id}`} lang={post.data.lang}>
+                    <a href={localePath(locale, 'blog', post.id)}>{post.data.title}</a>
+                  </h3>
+                  {post.data.description && (
+                    <p class="post__desc" lang={post.data.lang}>
+                      {post.data.description}
+                    </p>
+                  )}
+                  <ul class="fk-values post__tags">
+                    {post.data.tags.map((t) => (
+                      <li>{t}</li>
+                    ))}
+                  </ul>
+                </article>
+              </li>
+            ))}
+          </ol>
+        )
+      }
+    </section>
+  </div>
+</div>
+
+<style>
+  .stop-head {
+    display: grid;
+    gap: var(--space-4);
+    padding-top: var(--space-5);
+  }
+  .posts {
+    margin-top: var(--space-6);
+  }
+  .posts__list {
+    display: grid;
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .post {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .post__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    margin: 0;
+    font: var(--text-caption);
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .post__title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: clamp(22px, 2.6vw, 30px);
+    line-height: 1.15;
+  }
+  .post__title a {
+    text-decoration: none;
+  }
+  /* The whole card is the link target. */
+  .post__title a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+  .post__title a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+  }
+  .post__title a:focus-visible {
+    outline: none;
+  }
+  .post:has(a:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 3px;
+  }
+  .post__desc {
+    margin: 0;
+    max-width: 60ch;
+  }
+  .post__tags {
+    font-size: 15px;
+    color: var(--ink-muted);
+  }
+  .empty {
+    margin: 0;
+    padding: var(--space-5);
+    border: var(--stroke-line) dashed var(--line);
+    border-radius: var(--radius-md);
+    color: var(--ink-muted);
+  }
+</style>

@@ -1,0 +1,92 @@
+---
+// Top of every page: the FP mark (home), the language switch (keeps the stop) and the theme toggle.
+import { stopPath } from '../data/stops.ts'
+import { ui } from '../i18n/strings.ts'
+import { htmlLang, type L, type Locale } from '../i18n/types.ts'
+import Icon from './Icon.astro'
+
+interface Props {
+  locale: Locale
+  /** The same page in each locale. */
+  alternates: L<string>
+}
+
+const { locale, alternates } = Astro.props
+const other: Locale = locale === 'es' ? 'en' : 'es'
+---
+
+<header class="site-header wrap">
+  <a class="brand" href={stopPath('sol', locale)}>
+    <span class="brand__mark" aria-hidden="true">FP</span>
+    <span class="brand__name">Facundo Presa</span><span class="sr-only">, {ui.homeLink[locale]}</span>
+  </a>
+  <div class="site-header__tools">
+    <a class="ctl ctl--text" href={alternates[other]} hreflang={other} lang={htmlLang[other]}>
+      {ui.otherLanguageShort[locale]}<span class="sr-only"> — {ui.switchLanguage[locale]}</span>
+    </a>
+    <button class="ctl js-only" type="button" data-theme-toggle aria-pressed="false" aria-label={`${ui.theme[locale]}: ${ui.ice[locale]}`}>
+      <Icon name="sun" class="ctl__when-night" />
+      <Icon name="moon" class="ctl__when-ice" />
+    </button>
+  </div>
+</header>
+
+<style>
+  .site-header {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding-block: var(--space-4);
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 44px;
+    color: var(--ink);
+    text-decoration: none;
+    border-radius: var(--radius-sm);
+  }
+  .brand__mark {
+    display: inline-grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-sm);
+    background: var(--brand);
+    color: var(--on-brand);
+    font-family: var(--font-display);
+    font-weight: 900;
+    font-size: 14px;
+    letter-spacing: 0.02em;
+  }
+  .brand__name {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: 0.01em;
+  }
+  .site-header__tools {
+    display: flex;
+    gap: var(--space-2);
+  }
+  /* The toggle labels the theme it turns on; the icon follows the current one. */
+  :global([data-theme='ice'] .ctl__when-night),
+  :global(html:not([data-theme='ice']) .ctl__when-ice) {
+    display: none;
+  }
+  /* Phones: the body rises behind the header; the FP mark alone keeps the name (aria-label). */
+  @media (max-width: 760px) {
+    .brand__name {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+</style>

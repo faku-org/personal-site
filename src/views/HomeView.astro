@@ -1,0 +1,85 @@
+---
+// Sol: who he is, in one sentence, and the way in.
+import Icon from '../components/Icon.astro'
+import { siteConfig } from '../config.ts'
+import { stopPath } from '../data/stops.ts'
+import { ui } from '../i18n/strings.ts'
+import type { Locale } from '../i18n/types.ts'
+
+interface Props {
+  locale: Locale
+}
+const { locale } = Astro.props
+const [first, last] = siteConfig.name.split(' ')
+---
+
+<section class="wrap hero" aria-labelledby="hero-name">
+  <h1 class="hero__name" id="hero-name">
+    <span>{first}</span>
+    <span>{last}</span>
+  </h1>
+  <p class="hero__tagline">{ui.heroTagline[locale]}</p>
+  <p class="lead hero__lead">{ui.heroDefinition[locale]}</p>
+  <div class="hero__actions">
+    <a class="fk-pill fk-pill--lg" href={stopPath('tierra', locale)}>
+      {ui.heroStart[locale]}
+      <Icon name="arrow-right" />
+    </a>
+    <a class="fk-pill fk-pill--lg fk-pill--outline" href="#mapa" data-map-open aria-haspopup="dialog">
+      <Icon name="map" />
+      {ui.heroMap[locale]}
+    </a>
+  </div>
+</section>
+
+<style>
+  .hero {
+    min-height: calc(100dvh - 92px - var(--bar-room));
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--space-4);
+    padding-block: var(--space-5);
+  }
+  .hero__name {
+    display: grid;
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 900;
+    font-size: clamp(52px, 8.2vw, 128px);
+    line-height: 0.9;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+  }
+  .hero__tagline {
+    margin: 0;
+    font: var(--text-label-wide);
+    letter-spacing: 0.32em;
+    color: var(--ink-muted);
+  }
+  .hero__lead {
+    margin-top: var(--space-3);
+    max-width: 30ch;
+  }
+  .hero__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin-top: var(--space-3);
+  }
+
+  @media (max-width: 760px) {
+    .hero {
+      justify-content: flex-end;
+      gap: var(--space-3);
+      padding-top: 46vw;
+    }
+    .hero__lead {
+      font-size: 19px;
+    }
+    .hero__actions :global(.fk-pill--lg) {
+      font-size: 15px;
+      padding: 0 22px;
+    }
+  }
+</style>

@@ -6,9 +6,10 @@
 > management) and Novum (geopolitical Minecraft). Builds products end to end —
 > mostly Bun, TypeScript, React 19, and local-first or browser-only tooling.
 
-This site is a portfolio organised as a chronological timeline: a background
-section, then every project grouped into eras, each with a long-form story and
-its evolution over time. Available in English and Spanish.
+This site is a journey through space, one stop per page: home (Sun), about and
+own projects (Earth), blog (Moon), WeFaber (Mars), OhMy (Jupiter), Eternum
+(Saturn), projects on hold (Neptune), roadmap (the Jump) and contact (Pulsar).
+Spanish at the root, English under /en/.
 
 ## Contact
 
@@ -77,4 +78,8 @@ its evolution over time. Available in English and Spanish.
 ## Optional
 
 - [Full content](https://facupresa.com/llms-full.txt): Every project's story and milestones, plus all blog posts, as one plain-text file.
-- [Blog](https://facupresa.com/blog): Writing.
+- [About](https://facupresa.com/en/about/): Story, values and own projects.
+- [Blog](https://facupresa.com/en/blog/): Writing.
+- [Roadmap](https://facupresa.com/en/roadmap/): What is being prepared, per project, without dates.
+- [Contact](https://facupresa.com/en/contact/): Email, networks and questions.
+- [Investors](https://facupresa.com/en/investors/): What runs today and what is being prepared.
