@@ -52,8 +52,8 @@ export const background = {
 // ─── Social Media Links ───
 
 export const socialLinks = [
-  { label: 'GitHub', url: 'https://github.com/fakuuy' },
-  { label: 'LinkedIn', url: 'https://linkedin.com/in/fakup' },
+  { label: 'GitHub', url: 'https://github.com/fakusys' },
+  { label: 'LinkedIn', url: 'https://linkedin.com/in/fakusys' },
   { label: 'X', url: 'https://x.com/faku_sys' },
   { label: 'Instagram', url: 'https://instagram.com/faku.sys' },
 ] as const
@@ -62,7 +62,14 @@ export const socialLinks = [
 // The umbrellas the work is organised under. Each project points at one via
 // `org`, and the Orgs section explains what each is for.
 
-export type OrgId = 'fakuuy' | 'faku-org' | 'wefaber' | 'eternum' | 'talentum' | 'novum' | 'adastra'
+export type OrgId =
+  | 'fakusys'
+  | 'faku-org'
+  | 'wefaber'
+  | 'eternum'
+  | 'talentum'
+  | 'novum'
+  | 'adastra'
 
 export interface Org {
   id: OrgId
@@ -82,9 +89,9 @@ export const orgs: readonly Org[] = [
     },
   },
   {
-    id: 'fakuuy',
-    name: 'fakuuy',
-    url: 'https://github.com/fakuuy',
+    id: 'fakusys',
+    name: 'Personal Profile',
+    url: 'https://github.com/fakusys',
     purpose: {
       en: 'My personal profile: UTU coursework and things not directly tied to what I do. Side quests.',
       es: 'Mi perfil personal: proyectos de UTU y cosas no relacionadas directamente con lo que hago. Side-quests.',
