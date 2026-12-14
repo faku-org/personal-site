@@ -21,16 +21,6 @@ jobs:
         with:
           bun-version: 1.4.4
 
-      # faku-design is private: read it over SSH with a read-only deploy key
-      # (secret FAKU_DESIGN_DEPLOY_KEY, key registered on faku-org/faku-design).
-      # package.json keeps the https URL, which works locally and on the VPS
-      # through gh credentials; here git rewrites it to SSH.
-      - uses: webfactory/ssh-agent@v0.9.1
-        with:
-          ssh-private-key: ${{ secrets.FAKU_DESIGN_DEPLOY_KEY }}
-
-      - run: git config --global url."git@github.com:faku-org/faku-design".insteadOf "https://www.github.com/faku-org/faku-design"
-
       - run: bun install --frozen-lockfile
 
       # typecheck + lint + format:check + test (same as local `bun run check`)

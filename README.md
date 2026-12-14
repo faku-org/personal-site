@@ -1,31 +1,73 @@
-# facupresa.com
+# React + TypeScript + Vite
 
-Personal site of Facundo Presa, built as a journey through space: one stop per page, walked with
-buttons (never infinite scroll). Spanish at the root, English under `/en/`. Static HTML that works
-without JavaScript; a WebGPU scene will be mounted behind the pages later (`#space`).
+This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
-Stack: Astro 7 (static) + React 19 for SSR of the [Faku design system](https://github.com/faku-org/faku-design)
-components, Tailwind v4 mapped to the Faku tokens, `runeicons-react`, self-hosted fonts (fontsource). Bun only.
+Currently, two official plugins are available:
 
-## Scripts
+- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
+- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
 
-| Script               | What it does                                                                    |
-| -------------------- | ------------------------------------------------------------------------------- |
-| `bun run dev`        | Astro dev server (http://localhost:4321)                                        |
-| `bun run build`      | Static build to `dist/` (what the VPS deploy publishes)                         |
-| `bun run preview`    | Serves `dist/`                                                                  |
-| `bun run check`      | `astro check` + oxlint + oxfmt `--check` + `bun test src`                       |
-| `bun run axe`        | axe-core WCAG 2.2 AA on every page, both themes and languages (needs `preview`) |
-| `bun run shots`      | Screenshots of every stop for design review (needs `preview`)                   |
-| `bun run dev:admin`  | Drafts editor (`admin/`), publishes `.md` into `posts/`                         |
-| `bun run dev:server` | API behind the drafts editor (`server/`)                                        |
+## React Compiler
 
-Astro runs on the Bun runtime (`bun --bun astro …`): Astro 7 asks for a newer Node than many machines have.
+The React Compiler is currently not compatible with SWC. See [this issue](https://github.com/vitejs/vite-plugin-react/issues/428) for tracking the progress.
 
-## Where things live
+## Expanding the ESLint configuration
 
-- Content: `src/config.ts` (bio, orgs, projects with stories and milestones), `src/data/stops.ts` (the journey),
-  `src/data/roadmap.ts`, `posts/*.md` (blog).
-- Pages: `src/pages/[...stop].astro` renders every stop in both languages; posts, roadmap pages and `/investors/`
-  have their own routes.
-- Docs: [`docs/README.md`](docs/README.md). Design rules: [`DESIGN.md`](DESIGN.md).
+If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+
+```js
+export default defineConfig([
+  globalIgnores(['dist']),
+  {
+    files: ['**/*.{ts,tsx}'],
+    extends: [
+      // Other configs...
+
+      // Remove tseslint.configs.recommended and replace with this
+      tseslint.configs.recommendedTypeChecked,
+      // Alternatively, use this for stricter rules
+      tseslint.configs.strictTypeChecked,
+      // Optionally, add this for stylistic rules
+      tseslint.configs.stylisticTypeChecked,
+
+      // Other configs...
+    ],
+    languageOptions: {
+      parserOptions: {
+        project: ['./tsconfig.node.json', './tsconfig.app.json'],
+        tsconfigRootDir: import.meta.dirname,
+      },
+      // other options...
+    },
+  },
+])
+```
+
+You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+
+```js
+// eslint.config.js
+import reactX from 'eslint-plugin-react-x'
+import reactDom from 'eslint-plugin-react-dom'
+
+export default defineConfig([
+  globalIgnores(['dist']),
+  {
+    files: ['**/*.{ts,tsx}'],
+    extends: [
+      // Other configs...
+      // Enable lint rules for React
+      reactX.configs['recommended-typescript'],
+      // Enable lint rules for React DOM
+      reactDom.configs.recommended,
+    ],
+    languageOptions: {
+      parserOptions: {
+        project: ['./tsconfig.node.json', './tsconfig.app.json'],
+        tsconfigRootDir: import.meta.dirname,
+      },
+      // other options...
+    },
+  },
+])
+```

@@ -20,13 +20,6 @@ jobs:
         with:
           bun-version: 1.4.4
 
-      # Private faku-design over SSH, same as checks.yml.
-      - uses: webfactory/ssh-agent@v0.9.1
-        with:
-          ssh-private-key: ${{ secrets.FAKU_DESIGN_DEPLOY_KEY }}
-
-      - run: git config --global url."git@github.com:faku-org/faku-design".insteadOf "https://www.github.com/faku-org/faku-design"
-
       - run: bun install --frozen-lockfile
 
       - run: bun run format:check

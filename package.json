@@ -1,50 +1,47 @@
 {
   "name": "personal-site",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.2.1",
   "type": "module",
   "workspaces": [
     "admin",
     "server"
   ],
   "scripts": {
-    "dev": "bun --bun astro dev",
+    "dev": "vite",
     "dev:server": "cd server && bun run dev",
     "dev:admin": "cd admin && bun run dev",
-    "build": "bun --bun astro build",
-    "preview": "bun --bun astro preview",
-    "lint": "oxlint",
+    "build": "tsc -b && vite build",
+    "lint": "eslint .",
+    "preview": "vite preview",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "typecheck": "bun --bun astro check",
-    "test": "bun test src",
-    "check": "bun run typecheck && bun run lint && bun run format:check && bun run test",
-    "axe": "bun scripts/axe.ts",
-    "shots": "bun scripts/shots.ts"
+    "typecheck": "bun check --no-script",
+    "test": "bun test --pass-with-no-tests",
+    "check": "bun run typecheck && bun run lint && bun run format:check && bun run test"
   },
   "dependencies": {
-    "@astrojs/check": "^0.9.12",
-    "@astrojs/react": "^7.1.10",
-    "@fontsource-variable/stack-sans-text": "^5.3.1",
-    "@fontsource-variable/unbounded": "^5.3.1",
-    "@fontsource/averia-serif-libre": "^5.3.1",
-    "@tailwindcss/vite": "^4.3.5",
-    "astro": "^7.5.1",
-    "faku-design": "git+https://www.github.com/faku-org/faku-design.git#v0.2.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "runeicons-react": "^0.1.1",
-    "tailwindcss": "^4.3.5"
+    "buffer": "^6.0.3",
+    "gray-matter": "^4.0.3",
+    "marked": "^17.0.4",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-router-dom": "^7.13.1"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.1",
-    "@types/bun": "^1.4.5",
+    "@eslint/js": "^9.39.1",
     "@types/node": "^24.10.1",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react-swc": "^4.2.2",
+    "eslint": "^9.39.1",
+    "eslint-plugin-react-hooks": "^7.0.1",
+    "eslint-plugin-react-refresh": "^0.4.24",
+    "globals": "^16.5.0",
     "oxfmt": "^0.81.0",
     "oxlint": "^1.96.0",
-    "playwright-core": "^1.66.0",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.48.0",
+    "vite": "^7.3.1"
   }
 }
