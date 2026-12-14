@@ -39,7 +39,7 @@ at one via `org`, shown on its timeline row and in the modal.
 | Org          | GitHub        | What it is for                                            |
 | ------------ | ------------- | --------------------------------------------------------- |
 | **Ad Astra** | `adastra-org` | Where it began — the FiveM server and its tooling         |
-| **fakuuy**   | `fakuuy`      | Personal profile: UTU coursework and side quests          |
+| **fakusys**  | `fakusys`     | Personal profile: UTU coursework and side quests          |
 | **faku-org** | `faku-org`    | Ideas tied to your ideology, before their sector is clear |
 | **WeFaber**  | `wefaber`     | The strong one — enterprise-class, incubator-facing       |
 | **Eternum**  | in `wefaber`  | Class team, student productivity software                 |

@@ -13,13 +13,13 @@ its evolution over time. Available in English and Spanish.
 ## Contact
 
 - Email: hola@facupresa.com
-- GitHub: https://github.com/fakuuy
-- LinkedIn: https://linkedin.com/in/fakup
+- GitHub: https://github.com/fakusys
+- LinkedIn: https://linkedin.com/in/fakusys
 - X: https://x.com/faku_sys
 
 ## Orgs
 
-- **fakuuy** (https://github.com/fakuuy): Personal profile — UTU coursework and
+- **Personal Profile** (https://github.com/fakusys): Personal profile — UTU coursework and
   side quests.
 - **faku-org** (https://github.com/faku-org): Personal projects tied to his
   ideology, where ideas start before their sector is clear.
