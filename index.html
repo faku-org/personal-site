@@ -12,29 +12,8 @@
          generated per route by vite-plugins/seo.ts. -->
     <!--seo:head-->
     <!--/seo:head-->
-    <script>
-      // Resolve the colour scheme before first paint. Without this, a reader who
-      // prefers dark gets a white flash while React mounts, because the tokens in
-      // index.css default to light. useTheme re-applies the same value on mount.
-      ;(function () {
-        try {
-          var stored = localStorage.getItem('theme')
-          var dark =
-            stored === 'dark' || stored === 'light'
-              ? stored === 'dark'
-              : matchMedia('(prefers-color-scheme: dark)').matches
-          document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light')
-        } catch (error) {
-          /* Private mode can throw on localStorage; light is a fine fallback. */
-        }
-      })()
-    </script>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&display=swap"
-      rel="stylesheet"
-    />
+    <meta name="color-scheme" content="dark" />
+    <link rel="preload" href="/fonts/Archivo-wdth.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body>
     <!-- Static fallback for crawlers that do not run JS; React replaces it on mount. -->

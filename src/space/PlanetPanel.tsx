@@ -56,7 +56,7 @@ export default function PlanetPanel({ ref, stop, open, onClose, onTravel }: Plan
         <div className="panel__nav">
           <button
             type="button"
-            className="space-btn space-btn--ghost space-btn--icon"
+            className="btn btn--quiet btn--icon glass"
             onClick={() => onTravel(prev.id)}
             aria-label={`${t(s.prevStop)}: ${t(prev.body)}`}
           >
@@ -64,7 +64,7 @@ export default function PlanetPanel({ ref, stop, open, onClose, onTravel }: Plan
           </button>
           <button
             type="button"
-            className="space-btn space-btn--ghost space-btn--icon"
+            className="btn btn--quiet btn--icon glass"
             onClick={() => onTravel(next.id)}
             aria-label={`${t(s.nextStop)}: ${t(next.body)}`}
           >
@@ -73,7 +73,7 @@ export default function PlanetPanel({ ref, stop, open, onClose, onTravel }: Plan
         </div>
         <button
           type="button"
-          className="space-btn space-btn--ghost space-btn--icon"
+          className="btn btn--quiet btn--icon glass"
           onClick={onClose}
           aria-label={t(s.panelClose)}
         >
@@ -116,7 +116,7 @@ function StopContent({
         <p className="panel__text">{t(siteConfig.tagline).split('|').join(' · ')}</p>
         <button
           type="button"
-          className="space-btn space-btn--primary"
+          className="btn btn--primary glass"
           onClick={() => onTravel(START_STOP)}
         >
           <span>{t(s.goToStart)}</span>
@@ -130,7 +130,7 @@ function StopContent({
     return (
       <>
         <p className="panel__lead">{t(s.blogLead)}</p>
-        <Link to="/blog" className="space-btn space-btn--primary">
+        <Link to="/blog" className="btn btn--primary glass">
           <span>{t(s.openBlog)}</span>
           <ArrowRightIcon size={18} />
         </Link>
@@ -142,7 +142,7 @@ function StopContent({
     return (
       <>
         <p className="panel__soon">{t(s.roadmapSoon)}</p>
-        <Link to="/timeline" className="space-btn">
+        <Link to="/timeline" className="btn glass">
           <span>{t(s.openTimeline)}</span>
           <ArrowRightIcon size={18} />
         </Link>
@@ -154,7 +154,7 @@ function StopContent({
     return (
       <>
         <p className="panel__lead">{t(s.contactLead)}</p>
-        <a className="space-btn space-btn--primary" href={`mailto:${siteConfig.email}`}>
+        <a className="btn btn--primary glass" href={`mailto:${siteConfig.email}`}>
           <MailIcon size={18} />
           <span>{siteConfig.email}</span>
         </a>
@@ -184,10 +184,10 @@ function StopContent({
       <ul className="panel__cards">
         {list.map((p) => (
           <li key={p.id}>
-            <button type="button" className="card" onClick={() => onOpen(p.id)}>
+            <button type="button" className="card glass" onClick={() => onOpen(p.id)}>
               <span className="card__row">
                 <span className="card__title">{p.title}</span>
-                <span className="card__status" data-status={stop.status ?? p.status}>
+                <span className="status card__status" data-status={stop.status ?? p.status}>
                   {stop.status === 'paused' ? t(s.paused) : t(statusLabels[p.status])}
                 </span>
               </span>
@@ -223,11 +223,7 @@ function ProjectView({
   const story = t(project.story)
   return (
     <>
-      <button
-        type="button"
-        className="space-btn space-btn--ghost space-btn--small"
-        onClick={onBack}
-      >
+      <button type="button" className="btn btn--quiet btn--small glass" onClick={onBack}>
         <ArrowLeftIcon size={16} />
         <span>{t(s.panelBack)}</span>
       </button>
@@ -246,7 +242,7 @@ function ProjectView({
         </div>
       </dl>
       {story[0] && <p className="panel__text">{story[0]}</p>}
-      <a className="space-btn" href={project.url} target="_blank" rel="noopener noreferrer">
+      <a className="btn glass" href={project.url} target="_blank" rel="noopener noreferrer">
         <span>{t(s.visit)(project.title)}</span>
         <ExternalIcon size={16} />
       </a>

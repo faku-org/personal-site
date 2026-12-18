@@ -34,7 +34,7 @@ export default function SceneStage({ active }: { active: boolean }) {
   const poster = scene && view.fallback ? scene.posterUrl(view.body) : ''
 
   return (
-    <div className="fk-night scene-stage" hidden={!active} aria-hidden={!poster}>
+    <div className="scene-stage" hidden={!active} aria-hidden={!poster}>
       <canvas
         ref={canvasRef}
         className="scene-stage__canvas"

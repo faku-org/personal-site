@@ -17,8 +17,9 @@ interface RouteLegendProps {
 
 /**
  * The route through the system: every stop, in order, as a button that travels there. It is the
- * keyboard and screen-reader way to move (the canvas pick is the pointer shortcut). Desktop: a
- * floating index on the left. Phone: a strip of stops along the bottom.
+ * keyboard and screen-reader way to move (the canvas pick is the pointer shortcut). Drawn as the route
+ * itself: one hairline with a mark per stop. Desktop: an index at the lower left. Phone: a strip along
+ * the bottom.
  */
 export default function RouteLegend({
   current,
@@ -36,7 +37,7 @@ export default function RouteLegend({
         <h2 className="route__title">{t(s.routeLabel)}</h2>
         <button
           type="button"
-          className="space-btn space-btn--ghost space-btn--small"
+          className="btn btn--quiet btn--small glass"
           aria-pressed={mapMode}
           onClick={onMap}
           disabled={traveling}

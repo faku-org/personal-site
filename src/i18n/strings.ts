@@ -39,6 +39,53 @@ export const ui = {
   languageToggle: { en: 'Cambiar a español', es: 'Switch to English' },
 
   socialNav: { en: 'Social media links', es: 'Redes sociales' },
+
+  // Timeline page (sections and the project dock)
+  timelineSections: { en: 'Timeline sections', es: 'Secciones de la línea de tiempo' },
+  contactLabel: { en: 'Contact', es: 'Contacto' },
+  projectCount: {
+    en: (n: number) => `${n} project${n === 1 ? '' : 's'}`,
+    es: (n: number) => `${n} proyecto${n === 1 ? '' : 's'}`,
+  },
+  dockSections: { en: 'Project sections', es: 'Secciones del proyecto' },
+
+  // Blog chrome (posts themselves are written in one language)
+  blogSubtitle: {
+    en: 'Thoughts on tech, design, and building things.',
+    es: 'Ideas sobre tecnología, diseño y cómo construir cosas.',
+  },
+  blogSearch: { en: 'Search posts…', es: 'Buscar notas…' },
+  blogSearchLabel: { en: 'Search blog posts', es: 'Buscar en el blog' },
+  blogDateLabel: { en: 'Filter by date', es: 'Filtrar por fecha' },
+  blogSeriesLabel: { en: 'Filter by series', es: 'Filtrar por serie' },
+  blogTagsLabel: { en: 'Filter by tag', es: 'Filtrar por etiqueta' },
+  blogAllSeries: { en: 'All series', es: 'Todas las series' },
+  blogDateAll: { en: 'All', es: 'Todas' },
+  blogDate30: { en: 'Last 30 days', es: 'Últimos 30 días' },
+  blogDate6m: { en: 'Last 6 months', es: 'Últimos 6 meses' },
+  blogDate1y: { en: 'Last year', es: 'Último año' },
+  blogResults: {
+    en: (n: number) => `${n} post${n === 1 ? '' : 's'}`,
+    es: (n: number) => `${n} nota${n === 1 ? '' : 's'}`,
+  },
+  blogEmpty: {
+    en: 'No posts match your filters. Try broadening your search.',
+    es: 'Ninguna nota coincide con los filtros. Probá con una búsqueda más amplia.',
+  },
+  blogBack: { en: 'Back to Blog', es: 'Volver al blog' },
+  blogPrev: { en: 'Previous post', es: 'Nota anterior' },
+  blogNext: { en: 'Next post', es: 'Nota siguiente' },
+  blogPostNav: { en: 'Post navigation', es: 'Navegación entre notas' },
+  blogSeries: {
+    en: (s: string) => `Part of series: ${s}`,
+    es: (s: string) => `Parte de la serie: ${s}`,
+  },
+  blog404: {
+    en: "This post doesn't exist. Maybe it was moved, or perhaps it never was.",
+    es: 'Esta nota no existe. Puede que se haya movido, o que nunca haya existido.',
+  },
+  blogBrowse: { en: 'Browse all posts', es: 'Ver todas las notas' },
+  backToTop: { en: 'Back to top', es: 'Volver arriba' },
 } satisfies Record<string, L<unknown>>
 
 export const statusLabels = {

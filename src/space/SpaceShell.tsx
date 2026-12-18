@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import type { BodyId } from '@site/scene/api'
-import { siteConfig } from '../config'
 import { useLocale } from '../i18n/useLocale'
-import { BookIcon, SettingsIcon, TimelineIcon } from './icons'
+import TopBar from '../ui/TopBar'
+import { SettingsIcon } from './icons'
 import Halo from './Halo'
 import PlanetPanel from './PlanetPanel'
 import RouteLegend from './RouteLegend'
@@ -45,13 +44,13 @@ function useNarrow() {
 }
 
 /**
- * The site as a solar system: the scene fills the screen, the UI floats over it, flat.
+ * The site as a solar system: the scene fills the screen and the UI lives on it as type and glass lines.
  * Map + route legend, a docked panel per stop, a travel overlay with the destination's stories, and
  * the scene settings. The prerendered HTML (vite-plugins/seo.ts) carries the same content for
  * crawlers and for browsers without JavaScript.
  */
 export default function SpaceShell() {
-  const { locale, toggleLocale, t } = useLocale()
+  const { t } = useLocale()
   const scene = useScene()
   const view = useSceneView()
   const narrow = useNarrow()
@@ -169,43 +168,35 @@ export default function SpaceShell() {
           : null
 
   return (
-    <div className="fk-night space" data-panel={showPanel ? 'open' : 'closed'}>
+    <div
+      className="space"
+      data-panel={showPanel ? 'open' : 'closed'}
+      data-trip={view.trip ? 'on' : 'off'}
+      data-map={view.camera === 'map' ? 'on' : 'off'}
+    >
+      {/* Legibility without panels: a soft darkening of the sky where text sits (see DESIGN.md). */}
+      <div className="scrim" aria-hidden="true">
+        <span className="scrim__top" />
+        <span className="scrim__route" />
+        <span className="scrim__panel" />
+        <span className="scrim__travel" />
+      </div>
+
       <a className="space-skip" href="#space-route">
         {t(s.skipToContent)}
       </a>
 
-      <header className="space-top">
-        <Link to="/" className="space-brand" aria-label={t(s.home)} onClick={showMap}>
-          {siteConfig.name}
-        </Link>
-        <nav className="space-top__actions" aria-label={t(s.siteNav)}>
-          <Link to="/timeline" className="space-btn space-btn--ghost">
-            <TimelineIcon size={18} />
-            <span className="space-btn__label">{t(s.timeline)}</span>
-          </Link>
-          <Link to="/blog" className="space-btn space-btn--ghost">
-            <BookIcon size={18} />
-            <span className="space-btn__label">{t(s.blog)}</span>
-          </Link>
-          <button
-            type="button"
-            className="space-btn space-btn--ghost space-btn--icon"
-            onClick={toggleLocale}
-            aria-label={t(s.languageToggle)}
-          >
-            <span aria-hidden="true">{locale === 'es' ? 'EN' : 'ES'}</span>
-          </button>
-          <button
-            type="button"
-            className="space-btn"
-            onClick={() => setSettingsOpen(true)}
-            aria-haspopup="dialog"
-          >
-            <SettingsIcon size={18} />
-            <span className="space-btn__label">{t(s.settings)}</span>
-          </button>
-        </nav>
-      </header>
+      <TopBar place="space" onHome={showMap}>
+        <button
+          type="button"
+          className="btn glass"
+          onClick={() => setSettingsOpen(true)}
+          aria-haspopup="dialog"
+        >
+          <SettingsIcon size={18} />
+          <span className="topbar__label">{t(s.settings)}</span>
+        </button>
+      </TopBar>
 
       <RouteLegend
         current={view.body}
@@ -217,7 +208,7 @@ export default function SpaceShell() {
         onMap={showMap}
       />
 
-      {showPanel && <Halo body={view.body} label={`${t(stop.body)} · ${t(stop.title)}`} />}
+      {showPanel && <Halo body={view.body} />}
 
       <PlanetPanel
         ref={panelRef}

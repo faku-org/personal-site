@@ -43,7 +43,7 @@ export default function TravelOverlay({ trip, onSkip }: { trip: Trip | null; onS
         </article>
       )}
       {long && (
-        <button type="button" className="space-btn space-btn--small" onClick={onSkip}>
+        <button type="button" className="btn btn--small glass" onClick={onSkip}>
           <SkipIcon size={16} />
           <span>{t(s.skipTrip)}</span>
         </button>

@@ -51,7 +51,7 @@ export interface TravelOptions {
   instant?: boolean
 }
 
-/** A circle in CSS pixels, relative to the canvas' layout box. */
+/** A circle in CSS pixels, in client (viewport) coordinates: the same space as `pick` and `position: fixed`. */
 export interface ScreenCircle {
   x: number
   y: number
@@ -73,7 +73,7 @@ export interface SceneCapabilities {
   freeCamera: boolean
   /** `ray` = per-body ray picking; `focused` = only the body in frame can be picked (approximate circle). */
   picking: 'ray' | 'focused'
-  /** `bodyScreenCircle` comes from the renderer's camera (true) or a per-body estimate (false). */
+  /** `bodyScreen` / `bodyScreenCircle` come from the renderer's camera (true) or a per-body estimate (false). */
   exactScreenCircles: boolean
 }
 
@@ -159,8 +159,15 @@ export interface SceneController {
 
   /** Pick at client coordinates. Emits `pick` and returns the body (or null). */
   pick(clientX: number, clientY: number): BodyId | null
-  /** Where a body is on screen, in canvas CSS pixels; null when it is not in view. */
+  /** Where a body is on screen, in client CSS pixels; null when it is not in view. */
   bodyScreenCircle(body: BodyId): ScreenCircle | null
+  /**
+   * The framed body on screen now, in client CSS pixels. Cheap: meant to be read every animation frame
+   * (the halo follows it). From the renderer's projection when it reports one
+   * (`capabilities.exactScreenCircles`), otherwise the per-body estimate. Null while travelling and
+   * without the live scene. For Saturn `r` is the planet alone, without its rings.
+   */
+  bodyScreen(): ScreenCircle | null
   /** Baked still for a body (fallback and first paint). */
   posterUrl(body: BodyId): string
 

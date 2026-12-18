@@ -6,7 +6,8 @@
 // posters, stats.
 // STUB (approximated until the renderer grows a solar-system scene, see docs/scene-architecture.md):
 // - `map` camera renders the Sun; `orbit` behaves like `focus`.
-// - `bodyScreenCircle` is a per-body estimate of the framed body, not the renderer's projection.
+// - `bodyScreen` / `bodyScreenCircle` use the renderer's projection (`getBodyScreen`) when the renderer has
+//   it, and a per-body estimate of the framed body otherwise.
 // - `pick` hits only the framed body.
 // - `setViewInset` shifts the canvas element (CSS translate) instead of the camera's principal point.
 
@@ -194,7 +195,7 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     map: false,
     freeCamera: false,
     picking: 'focused',
-    exactScreenCircles: false,
+    exactScreenCircles: typeof screenSource()?.getBodyScreen === 'function',
   })
 
   // The scene the camera frames: the Sun stands in for the map until the renderer has one.
@@ -681,7 +682,29 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     return { left, top, w: canvas.clientWidth, h: canvas.clientHeight }
   }
 
+  // The renderer reports the framed body's projection (CSS px relative to the canvas, every frame, null
+  // during travel) once it has `getBodyScreen`; until then the estimates below stand in.
+  function screenSource(): { getBodyScreen?: () => ScreenCircle | null } | undefined {
+    return renderer as (Renderer & { getBodyScreen?: () => ScreenCircle | null }) | undefined
+  }
+
+  function bodyScreen(): ScreenCircle | null {
+    if (!canvas || trip || !ready || !R.sceneEnabled) return null
+    const source = screenSource()
+    if (typeof source?.getBodyScreen !== 'function')
+      return bodyScreenCircle(cameraMode === 'map' ? 'sol' : body)
+    const c = source.getBodyScreen()
+    if (!c) return null
+    // The bounding box includes the inset translate, mid-transition too.
+    const box = canvas.getBoundingClientRect()
+    return { x: box.left + c.x, y: box.top + c.y, r: c.r }
+  }
+
   function bodyScreenCircle(b: BodyId): ScreenCircle | null {
+    if (typeof screenSource()?.getBodyScreen === 'function') {
+      const framedBody: BodyId = cameraMode === 'map' ? 'sol' : body
+      return b === framedBody ? bodyScreen() : null
+    }
     const box = canvasBox()
     if (!box || box.w === 0 || box.h === 0) return null
     // Posters are framed differently from the live camera: no estimate there.
@@ -776,6 +799,7 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       return hit
     },
     bodyScreenCircle,
+    bodyScreen,
     posterUrl,
     pause() {
       paused = true

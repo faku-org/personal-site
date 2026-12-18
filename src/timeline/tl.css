@@ -1,0 +1,580 @@
+/* ─── Timeline page: a left index and one section at a time ─── */
+
+.tl {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 720px);
+  column-gap: 72px;
+  justify-content: center;
+  min-height: 100dvh;
+  padding: 112px 32px 64px;
+}
+
+.tl__index {
+  position: sticky;
+  top: 112px;
+  align-self: start;
+}
+
+.tl__title {
+  margin-bottom: 12px;
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+  font-weight: 440;
+  font-stretch: 118%;
+  letter-spacing: -0.005em;
+}
+
+.tl__menu {
+  display: flex;
+  flex-direction: column;
+}
+
+.tl__item-label {
+  min-width: 0;
+}
+
+.tl__item-meta {
+  margin-left: auto;
+  font-size: var(--text-caption);
+  font-weight: 460;
+  color: var(--color-ink-3);
+}
+
+.tl__group:last-child {
+  margin-top: 14px;
+}
+
+.tl__section {
+  display: grid;
+  align-content: start;
+  gap: 28px;
+  min-width: 0;
+}
+
+.tl__head {
+  display: grid;
+  gap: 10px;
+}
+
+.tl__eyebrow,
+.tl__count {
+  font-size: var(--text-caption);
+  font-weight: 520;
+  color: var(--color-ink-3);
+}
+
+.tl__heading {
+  font-size: var(--text-display);
+  line-height: var(--text-display--line-height);
+  font-weight: 400;
+  font-stretch: 118%;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+
+.tl__heading--big {
+  font-size: var(--text-hero);
+  line-height: var(--text-hero--line-height);
+  font-weight: 360;
+}
+
+.tl__blurb {
+  max-width: 46ch;
+  font-size: var(--text-lead);
+  line-height: var(--text-lead--line-height);
+  color: var(--color-ink-2);
+  text-wrap: pretty;
+}
+
+.tl__prose {
+  display: grid;
+  gap: 16px;
+  max-width: 62ch;
+  font-size: var(--text-read);
+  line-height: var(--text-read--line-height);
+  color: var(--color-ink-2);
+  text-wrap: pretty;
+}
+
+.tl__prose p:first-child {
+  color: var(--color-ink);
+}
+
+.tl__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  padding-top: 20px;
+  border-top: var(--stroke-hair) solid var(--color-line);
+}
+
+.tl__stats dt {
+  font-size: var(--text-caption);
+  color: var(--color-ink-3);
+}
+
+.tl__stats dd {
+  margin-top: 4px;
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+  font-weight: 420;
+  font-stretch: 118%;
+}
+
+/* Rows: orgs and projects. No fill; the glass stroke appears on hover and focus. */
+.tl__orgs,
+.tl__projects {
+  list-style: none;
+  padding: 0;
+  margin-left: -14px;
+}
+
+.tl__orgs > li + li,
+.tl__projects > li + li {
+  border-top: var(--stroke-hair) solid var(--color-line);
+}
+
+.tl__orgs > li:hover + li,
+.tl__orgs > li:focus-within + li,
+.tl__projects > li:hover + li,
+.tl__projects > li:focus-within + li {
+  border-top-color: transparent;
+}
+
+.tl-org,
+.tl-row {
+  --r: var(--radius-control);
+  --glass: 0;
+  width: 100%;
+  display: grid;
+  align-items: center;
+  gap: 20px;
+  padding: 12px 14px;
+  border-radius: var(--radius-control);
+  text-align: left;
+  color: var(--color-ink);
+}
+
+.tl-org:hover,
+.tl-org:focus-visible,
+.tl-row:hover,
+.tl-row:focus-visible {
+  --glass: 0.5;
+}
+
+.tl-org {
+  grid-template-columns: 168px 1fr auto;
+  color: var(--color-ink-2);
+}
+
+.tl-org:hover {
+  color: var(--color-ink);
+}
+
+.tl-org__name {
+  font-size: 16px;
+  font-weight: 620;
+  color: var(--color-ink);
+}
+
+.tl-org__purpose {
+  font-size: var(--text-ui);
+  line-height: var(--text-ui--line-height);
+  color: var(--color-ink-2);
+}
+
+.tl-row {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+}
+
+.tl-row__year {
+  font-size: var(--text-ui);
+  color: var(--color-ink-3);
+}
+
+.tl-row__main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tl-row__title {
+  font-size: 17px;
+  font-weight: 620;
+}
+
+.tl-row__desc {
+  font-size: var(--text-ui);
+  line-height: var(--text-ui--line-height);
+  color: var(--color-ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tl-row__side {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+}
+
+.tl-row__org {
+  font-size: var(--text-caption);
+  color: var(--color-ink-3);
+}
+
+.tl__next {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 16px;
+  border-top: var(--stroke-hair) solid var(--color-line);
+}
+
+.tl__mail {
+  justify-self: start;
+}
+
+.tl__socials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: -12px 0 0 -14px;
+}
+
+.tl__copy {
+  font-size: var(--text-caption);
+  color: var(--color-ink-3);
+}
+
+/* ─── Project dock ─── */
+
+.dock {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(500px, 100vw);
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  overflow: visible;
+  animation: dock-in var(--dur-panel) var(--ease-out);
+}
+
+/* The page dims behind the dock, nearly to black under it, so nothing reads through its text. */
+.dock::backdrop {
+  background: linear-gradient(
+    to left,
+    rgb(3 5 11 / 0.98) 0,
+    rgb(3 5 11 / 0.97) min(500px, 100vw),
+    rgb(3 5 11 / 0.8) calc(min(500px, 100vw) + 120px),
+    rgb(3 5 11 / 0.78)
+  );
+  animation: fade-in var(--dur-panel) var(--ease-out);
+}
+
+.dock__frame {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 20px 20px 32px;
+}
+
+.dock__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-right: -4px;
+}
+
+.dock__meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: var(--text-caption);
+  color: var(--color-ink-2);
+}
+
+.dock__title {
+  font-size: 40px;
+  line-height: 44px;
+  font-weight: 420;
+  font-stretch: 118%;
+  letter-spacing: -0.01em;
+}
+
+.dock__lede {
+  max-width: 38ch;
+  font-size: var(--text-lead);
+  line-height: var(--text-lead--line-height);
+}
+
+.dock__tabs {
+  margin: 4px 0 0 -12px;
+}
+
+.dock__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  padding: 6px 8px 8px 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
+}
+
+.dock__facts {
+  display: grid;
+}
+
+.dock__facts > div {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: var(--stroke-hair) solid var(--color-line);
+}
+
+.dock__facts dt {
+  font-size: var(--text-caption);
+  color: var(--color-ink-3);
+}
+
+.dock__facts dd {
+  font-size: var(--text-ui);
+}
+
+.dock__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dock__prose {
+  display: grid;
+  gap: 14px;
+  color: var(--color-ink-2);
+  text-wrap: pretty;
+}
+
+.dock__milestones {
+  list-style: none;
+  padding: 0;
+  display: grid;
+}
+
+.dock__milestones li {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 0 0 20px 24px;
+}
+
+/* The project's own route: a hairline with a mark per milestone. */
+.dock__milestones li::before {
+  content: '';
+  position: absolute;
+  left: 3.5px;
+  top: 8px;
+  bottom: -8px;
+  width: var(--stroke-hair);
+  background: var(--color-line);
+}
+
+.dock__milestones li:last-child::before {
+  display: none;
+}
+
+.dock__milestones li::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.25px solid var(--color-ink-2);
+  background: var(--color-sky);
+}
+
+.dock__milestones li:last-child::after {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+}
+
+.dock__when {
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  color: var(--color-ink-3);
+}
+
+.dock__mtitle {
+  font-size: 16px;
+  font-weight: 620;
+}
+
+.dock__mdetail {
+  font-size: var(--text-ui);
+  line-height: var(--text-ui--line-height);
+  color: var(--color-ink-2);
+}
+
+.dock__foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: var(--stroke-hair) solid var(--color-line);
+}
+
+@keyframes dock-in {
+  from {
+    opacity: 0;
+    translate: 16px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock {
+    animation-name: fade-in;
+  }
+}
+
+/* ─── Phone: the index becomes tabs along the top ─── */
+
+@media (max-width: 760px) {
+  .tl {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 24px;
+    padding: 72px 16px 40px;
+  }
+
+  .tl__index {
+    position: static;
+  }
+
+  .tl__title {
+    font-size: 24px;
+    line-height: 30px;
+  }
+
+  .tl__menu {
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 -16px;
+    padding: 0 16px;
+    border-bottom: var(--stroke-hair) solid var(--color-line);
+  }
+
+  .tl__group {
+    display: flex;
+  }
+
+  .tl__group:last-child {
+    margin-top: 0;
+  }
+
+  .tl__group .menu-group {
+    display: none;
+  }
+
+  .tl__menu .menu-item {
+    flex: none;
+    width: auto;
+    min-height: 44px;
+    padding: 0 12px;
+  }
+
+  .tl__menu .menu-item::before {
+    left: 10px;
+    right: 10px;
+    top: auto;
+    bottom: -1px;
+    width: auto;
+    height: 0;
+  }
+
+  .tl__menu .menu-item[aria-selected='true']::before {
+    width: auto;
+    height: 2px;
+  }
+
+  .tl__item-meta {
+    display: none;
+  }
+
+  .tl__heading {
+    font-size: 34px;
+    line-height: 38px;
+  }
+
+  .tl__heading--big {
+    font-size: 44px;
+    line-height: 46px;
+  }
+
+  .tl__stats {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .tl-org {
+    grid-template-columns: 1fr auto;
+    gap: 4px 12px;
+  }
+
+  .tl-org__purpose {
+    grid-column: 1;
+  }
+
+  .tl-org > :last-child {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .tl-row {
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 4px 12px;
+  }
+
+  .tl-row__side {
+    grid-column: 2;
+    justify-items: start;
+    grid-auto-flow: column;
+    justify-content: start;
+    gap: 12px;
+  }
+
+  .tl-row__desc {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  .dock {
+    width: 100vw;
+  }
+
+  .dock::backdrop {
+    background: rgb(3 5 11 / 0.97);
+  }
+
+  .dock__frame {
+    padding: 12px 12px 16px 16px;
+  }
+
+  .dock__title {
+    font-size: 32px;
+    line-height: 36px;
+  }
+}

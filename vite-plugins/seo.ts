@@ -179,8 +179,8 @@ function renderHead(page: Page): string {
     `<link rel="canonical" href="${url}" />`,
     `<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1" />`,
     `<meta name="author" content="${esc(SITE_NAME)}" />`,
-    `<meta name="theme-color" content="#F7FAFD" media="(prefers-color-scheme: light)" />`,
-    `<meta name="theme-color" content="#0A0F14" media="(prefers-color-scheme: dark)" />`,
+    // The site is night only (DESIGN.md): one theme colour, the sky.
+    `<meta name="theme-color" content="#03050b" />`,
     `<meta property="og:type" content="${page.type}" />`,
     `<meta property="og:site_name" content="${esc(SITE_NAME)}" />`,
     `<meta property="og:title" content="${t}" />`,

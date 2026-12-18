@@ -1,0 +1,546 @@
+/* ─── Night glass: the site's visual language ───────────────────────────
+   Tokens and shared recipes for every route. Spec: DESIGN.md (root).
+   The UI lives on the sky: type, spacing and hairline glass strokes. No
+   filled backgrounds on controls, panels or modals; no blur; no glow.
+   ───────────────────────────────────────────────────────────────────────── */
+
+@import 'tailwindcss';
+
+@font-face {
+  font-family: 'Archivo';
+  src: url('/fonts/Archivo-wdth.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Archivo';
+  src: url('/fonts/Archivo-wdth-italic.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('/fonts/JetBrainsMono-wght.woff2') format('woff2-variations');
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  /* Only the roles below exist: no stock palette. */
+  --color-*: initial;
+
+  /* Colour roles. Ratios are text over --color-sky (#03050b); over the scene they are measured, see DESIGN.md. */
+  --color-sky: #03050b; /* the canvas: night behind everything */
+  --color-ink: #f4f1ea; /* starlight. 18.4:1 */
+  --color-ink-2: #c8c5be; /* secondary text. 12.0:1 */
+  --color-ink-3: #9a978f; /* tertiary, meta and captions. 7.0:1 */
+  --color-line: rgb(244 241 234 / 0.2); /* hairline, decorative (non-text) */
+  --color-line-strong: rgb(
+    244 241 234 / 0.48
+  ); /* control outline, 3.4:1 against sky (non-text, ≥ 3:1) */
+  --color-glint: rgb(255 255 255 / 0.92); /* specular highlight on a glass stroke */
+  --color-shade: rgb(0 0 0 / 0.45); /* edge darkening just inside a glass stroke */
+  --color-live: #8fe0b4; /* status: live. 13.4:1 */
+  --color-building: #f0c97e; /* status: in progress. 12.6:1 */
+  --color-danger: #ff9d92; /* destructive and errors. 9.6:1 */
+
+  /* Type: one family (Archivo, width + weight axes), mono only for code. */
+  --font-sans: 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', monospace;
+
+  --text-caption: 13px;
+  --text-caption--line-height: 18px;
+  --text-ui: 14px;
+  --text-ui--line-height: 20px;
+  --text-body: 15px;
+  --text-body--line-height: 24px;
+  --text-read: 17px;
+  --text-read--line-height: 28px;
+  --text-lead: 19px;
+  --text-lead--line-height: 28px;
+  --text-title: 28px;
+  --text-title--line-height: 34px;
+  --text-display: 44px;
+  --text-display--line-height: 48px;
+  --text-hero: 64px;
+  --text-hero--line-height: 66px;
+
+  /* 4 px grid (Tailwind's spacing scale is 4 px). */
+  --spacing: 4px;
+
+  /* Radius ladder: concentric (panel 20 − padding 12 = control 8). */
+  --radius-control: 8px;
+  --radius-panel: 20px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-glass: cubic-bezier(0.45, 0, 0.15, 1);
+}
+
+:root {
+  /* Strokes */
+  --stroke-hair: 1px;
+  --stroke-glass: 1.25px;
+  --stroke-focus: 2px;
+
+  /* Durations (house: 120 press, 180 panel, 240 layout, 200 section) */
+  --dur-press: 120ms;
+  --dur-panel: 180ms;
+  --dur-layout: 240ms;
+  --dur-section: 200ms;
+  --dur-halo-turn: 72s;
+  --press: 0.98;
+
+  /* The scene's light comes from the upper right on every framed body (Sun to the right of the camera). */
+  --light-angle: 50deg;
+
+  /* Named layers */
+  --z-scene: 0;
+  --z-scrim: 2;
+  --z-halo: 5;
+  --z-ui: 10;
+  --z-panel: 20;
+  --z-overlay: 30;
+  --z-dialog: 40;
+
+  --hit: 36px;
+
+  color-scheme: dark;
+  background: var(--color-sky);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  font-synthesis: none;
+  font-optical-sizing: auto;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --hit: 44px;
+  }
+}
+
+@layer base {
+  body {
+    min-height: 100dvh;
+    min-width: 320px;
+    background: var(--color-sky);
+    overflow-wrap: break-word;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  :focus-visible {
+    outline: var(--stroke-focus) solid var(--color-ink);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background: var(--color-ink);
+    color: var(--color-sky);
+  }
+
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* ─── Recipes ─────────────────────────────────────────────────────────── */
+
+@layer components {
+  /* Glass stroke: a hairline ring with a specular highlight toward the light and slight edge darkening.
+     Painted on ::before with a mask, so the element itself has no fill. Set --glass (0..1) for strength. */
+  .glass {
+    position: relative;
+    isolation: isolate;
+    --glass: 0.55;
+  }
+
+  .glass::before,
+  .glass::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  .glass::before {
+    padding: var(--stroke-hair);
+    background: conic-gradient(
+        from var(--light-angle),
+        rgb(255 255 255 / calc(var(--glass) * 1.5)) 0deg,
+        rgb(255 255 255 / calc(var(--glass) * 0.42)) 40deg,
+        rgb(255 255 255 / calc(var(--glass) * 0.3)) 140deg,
+        rgb(255 255 255 / calc(var(--glass) * 0.62)) 180deg,
+        rgb(255 255 255 / calc(var(--glass) * 0.3)) 220deg,
+        rgb(255 255 255 / calc(var(--glass) * 0.42)) 320deg,
+        rgb(255 255 255 / calc(var(--glass) * 1.5)) 360deg
+      )
+      border-box;
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    transition: opacity var(--dur-press) var(--ease-out);
+  }
+
+  /* Edge darkening: one dark hairline just inside the bright one (refraction at the glass edge). */
+  .glass::after {
+    inset: var(--stroke-hair);
+    border-radius: calc(var(--r, var(--radius-control)) - var(--stroke-hair));
+    box-shadow: inset 0 0 0 var(--stroke-hair) var(--color-shade);
+  }
+
+  /* Controls: text and an outline, never a fill. */
+  .btn {
+    --r: var(--radius-control);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: var(--hit);
+    padding: 0 14px;
+    border-radius: var(--radius-control);
+    color: var(--color-ink);
+    font-size: var(--text-ui);
+    line-height: 1;
+    font-weight: 560;
+    font-stretch: 104%;
+    letter-spacing: 0.005em;
+    white-space: nowrap;
+    transition:
+      color var(--dur-press) var(--ease-out),
+      transform var(--dur-press) var(--ease-out);
+  }
+
+  .btn:active:not(:disabled) {
+    transform: scale(var(--press));
+  }
+
+  .btn:disabled {
+    cursor: not-allowed;
+    color: var(--color-ink-3);
+  }
+
+  .btn.glass {
+    --glass: 0.42;
+  }
+  .btn.glass:hover:not(:disabled),
+  .btn.glass[aria-pressed='true'] {
+    --glass: 0.68;
+  }
+
+  /* Primary: the brighter stroke and the heavier weight. One per area. */
+  .btn--primary.glass {
+    --glass: 0.72;
+    font-weight: 660;
+  }
+  .btn--primary.glass:hover {
+    --glass: 0.95;
+  }
+
+  /* Quiet: no stroke at rest; the stroke appears on hover and focus. */
+  .btn--quiet {
+    color: var(--color-ink-2);
+  }
+  .btn--quiet.glass {
+    --glass: 0;
+  }
+  .btn--quiet:hover:not(:disabled),
+  .btn--quiet[aria-pressed='true'],
+  .btn--quiet[aria-current='page'] {
+    color: var(--color-ink);
+  }
+  .btn--quiet.glass:hover:not(:disabled),
+  .btn--quiet.glass[aria-pressed='true'] {
+    --glass: 0.4;
+  }
+
+  .btn--danger {
+    color: var(--color-danger);
+  }
+
+  .btn--small {
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: var(--text-caption);
+  }
+
+  .btn--icon {
+    width: var(--hit);
+    padding: 0;
+  }
+
+  @media (pointer: coarse) {
+    .btn--small {
+      min-height: 44px;
+    }
+  }
+
+  /* Link: text with a hairline underline that brightens. */
+  .link {
+    color: var(--color-ink);
+    text-decoration: underline;
+    text-decoration-thickness: var(--stroke-hair);
+    text-underline-offset: 4px;
+    text-decoration-color: var(--color-line-strong);
+    transition: text-decoration-color var(--dur-press) var(--ease-out);
+  }
+  .link:hover {
+    text-decoration-color: var(--color-ink);
+  }
+
+  /* Menu item: a row of the left index. The current one gets the ink line and full ink. */
+  .menu-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: var(--hit);
+    padding: 0 12px 0 16px;
+    color: var(--color-ink-2);
+    font-size: var(--text-ui);
+    font-weight: 500;
+    text-align: left;
+    transition: color var(--dur-press) var(--ease-out);
+  }
+  .menu-item::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 8px;
+    bottom: 8px;
+    width: var(--stroke-hair);
+    background: var(--color-line);
+    transition:
+      background-color var(--dur-press) var(--ease-out),
+      width var(--dur-press) var(--ease-out);
+  }
+  .menu-item:hover {
+    color: var(--color-ink);
+  }
+  .menu-item[aria-selected='true'],
+  .menu-item[aria-current]:not([aria-current='false']) {
+    color: var(--color-ink);
+    font-weight: 620;
+  }
+  .menu-item[aria-selected='true']::before,
+  .menu-item[aria-current]:not([aria-current='false'])::before {
+    width: 2px;
+    background: var(--color-ink);
+  }
+
+  .menu-group {
+    padding: 16px 0 6px 16px;
+    color: var(--color-ink-3);
+    font-size: var(--text-caption);
+    font-weight: 520;
+  }
+
+  /* The same index laid out as a row of tabs (phone, short tab sets): the ink line moves under the label. */
+  .tabs-row {
+    display: flex;
+    gap: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-bottom: var(--stroke-hair) solid var(--color-line);
+  }
+  .tabs-row .menu-item {
+    flex: none;
+    width: auto;
+    min-height: 40px;
+    padding: 0 12px;
+  }
+  .tabs-row .menu-item::before {
+    left: 10px;
+    right: 10px;
+    top: auto;
+    bottom: -1px;
+    width: auto;
+    height: 0;
+  }
+  .tabs-row .menu-item[aria-selected='true']::before {
+    width: auto;
+    height: 2px;
+  }
+  @media (pointer: coarse) {
+    .tabs-row .menu-item {
+      min-height: 44px;
+    }
+  }
+
+  /* Edge line: the one glass line that bounds a panel or dock on its open side. */
+  .edge-line::before,
+  .edge-line::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    pointer-events: none;
+  }
+  .edge-line::before {
+    left: 0;
+    width: var(--stroke-hair);
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      rgb(255 255 255 / 0.62) 14%,
+      rgb(255 255 255 / 0.22) 46%,
+      rgb(255 255 255 / 0.14) 80%,
+      transparent
+    );
+  }
+  .edge-line::after {
+    left: var(--stroke-hair);
+    width: var(--stroke-hair);
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      var(--color-shade) 14%,
+      rgb(0 0 0 / 0.2) 80%,
+      transparent
+    );
+  }
+
+  /* Status: a ring in the status colour plus its word (never colour alone). */
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-caption);
+    line-height: 1;
+    font-weight: 540;
+    color: var(--color-ink-2);
+    white-space: nowrap;
+  }
+  .status::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    border: 1.5px solid currentColor;
+  }
+  .status[data-status='live'] {
+    color: var(--color-live);
+  }
+  .status[data-status='live']::before {
+    background: currentColor;
+  }
+  .status[data-status='building'] {
+    color: var(--color-building);
+  }
+  .status[data-status='paused'],
+  .status[data-status='archived'],
+  .status[data-status='concept'] {
+    color: var(--color-ink-3);
+  }
+
+  /* Tag: a word with a hairline box (6 px radius, not a pill). */
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 0 8px;
+    border: var(--stroke-hair) solid var(--color-line);
+    border-radius: 6px;
+    color: var(--color-ink-2);
+    font-size: var(--text-caption);
+    line-height: 1;
+    transition:
+      color var(--dur-press) var(--ease-out),
+      border-color var(--dur-press) var(--ease-out);
+  }
+  button.tag {
+    min-height: 32px;
+  }
+  @media (pointer: coarse) {
+    button.tag {
+      min-height: 44px;
+    }
+  }
+  button.tag:hover {
+    color: var(--color-ink);
+    border-color: var(--color-line-strong);
+  }
+  .tag[aria-pressed='true'] {
+    color: var(--color-ink);
+    border-color: var(--color-ink);
+  }
+
+  /* Section change: a fade, never an instant swap. */
+  .section-in {
+    animation: section-in var(--dur-section) var(--ease-out);
+  }
+}
+
+@keyframes section-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .section-in {
+    animation-name: fade-in;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --color-ink-2: #e2dfd8;
+    --color-ink-3: #c8c5be;
+    --color-line: rgb(244 241 234 / 0.45);
+  }
+}
+
+@media (forced-colors: active) {
+  .glass::before,
+  .glass::after {
+    display: none;
+  }
+  .glass {
+    border: 1px solid CanvasText;
+  }
+}

@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 import {
   GLOW_MAX,
   GLOW_MIN,
@@ -78,14 +86,14 @@ export default function SettingsPanel({ open, onClose }: { open: boolean; onClos
       }}
     >
       {open && (
-        <div className="settings__frame">
+        <div className="settings__frame glass">
           <header className="settings__head">
             <h2 id={`${tabIds}-title`} className="settings__title">
               {t(s.settingsTitle)}
             </h2>
             <button
               type="button"
-              className="space-btn space-btn--ghost space-btn--icon"
+              className="btn btn--quiet btn--icon glass"
               onClick={onClose}
               aria-label={t(s.settingsClose)}
             >
@@ -106,7 +114,7 @@ export default function SettingsPanel({ open, onClose }: { open: boolean; onClos
                 id={`${tabIds}-tab-${x.id}`}
                 type="button"
                 role="tab"
-                className="settings__tab"
+                className="menu-item"
                 aria-selected={section === x.id}
                 aria-controls={`${tabIds}-panel`}
                 tabIndex={section === x.id ? 0 : -1}
@@ -435,6 +443,7 @@ function Slider({
         step={step}
         value={value}
         disabled={disabled}
+        style={{ '--fill': `${((value - min) / (max - min)) * 100}%` } as CSSProperties}
         aria-describedby={help ? `${id}-help` : undefined}
         onChange={(e) => onChange(Number(e.currentTarget.value))}
       />
@@ -468,7 +477,7 @@ function RadioList({
       )}
       <div className="radios__list">
         {options.map((o) => (
-          <label key={o.value} className="radio">
+          <label key={o.value} className="radio glass">
             <input
               type="radio"
               name={`${id}-${name}`}
@@ -530,7 +539,7 @@ function ResetAll() {
     return (
       <button
         type="button"
-        className="space-btn space-btn--small space-btn--danger"
+        className="btn btn--small btn--danger glass"
         onClick={() => setAsking(true)}
       >
         {t(s.resetAll)}
@@ -541,7 +550,7 @@ function ResetAll() {
       <span className="reset__q">{t(s.resetConfirm)}</span>
       <button
         type="button"
-        className="space-btn space-btn--small space-btn--danger"
+        className="btn btn--small btn--danger glass"
         onClick={() => {
           scene.settings.reset()
           setAsking(false)
@@ -551,7 +560,7 @@ function ResetAll() {
       </button>
       <button
         type="button"
-        className="space-btn space-btn--small space-btn--ghost"
+        className="btn btn--quiet btn--small glass"
         onClick={() => setAsking(false)}
       >
         {t(s.cancel)}

@@ -1,6 +1,7 @@
 // What the host type-checks against (`@site/scene/api`, "types" condition). The host's compiler stops
 // here and never reads the renderer or its WGSL. `index.ts` is checked against this file in the
-// scene's own build (see the assertion at its end), so the two cannot drift.
+// scene's own build (see the assertion at its end), so the two cannot drift. `SceneController` (with
+// `bodyScreen`, the per-frame projection of the framed body) comes from `contract.ts`.
 
 import type { SceneController, SceneControllerOptions } from './contract'
 
