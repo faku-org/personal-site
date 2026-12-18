@@ -16,6 +16,13 @@ Faku's batch on the vgpu scene (`scene/`). Research notes at the end.
 - [ ] Shadows: the Sun is an extended source, so cast shadows have umbra + penumbra (ring shadow on Saturn, moon
       shadows on Jupiter). No soft ambient fill in vacuum.
 
+## Distortion
+
+- [ ] Replace the noise heat haze (wrong in vacuum: shimmer is refraction by turbulent air, and space has no "up").
+      Sun: no distortion. Pulsar: gravitational lensing (weak-field deflection + Beloborodov's approximation, more
+      than half the surface visible). Planets with gas: limb refraction (Sun/stars behind the limb flattened ~20%,
+      doubled from orbit), plus anisotropic scintillation only in the lowest layer. Airless bodies: none.
+
 ## Travel and FTL
 
 - [ ] Arrival on first load: FTL bubble exit into the solar system, then the full map with "Empezá acá: Tierra".

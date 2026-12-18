@@ -13,14 +13,20 @@
 //    band edges.
 //  - Saturno: ring opacity/colour from saturno_rings.png (radial lookup),
 //    lit/unlit faces, planet shadow on the rings and ring shadow on the planet.
-//  - Aura: atmosphere glow outside the limb (exp(-h/H), Rayleigh + strong
-//    forward scattering crescent when the Sun is behind). Its alpha is the heat
-//    haze mask, so the haze pass makes the aura itself shimmer.
+//  - Atmosphere (Marte, gas giants): physically based single scattering, the
+//    same model as earth.wgsl but parameterised per body (shell top, Rayleigh
+//    and Mie scale heights + spectral betas, Mie g, spectral absorption).
+//    Direct sunlight on the surface is attenuated by the sun-path transmittance
+//    (sunDepth), so terminators soften and redden from the optical depth, and
+//    the raymarched inscatter is continuous across the limb: aerial perspective
+//    over the disc, glow outside it, forward-scattering crescent sunward.
+//    Airless bodies (Luna, Galilean moons) keep the hard terminator.
 //
 // Texture footprints are analytic (pixel angle x distance), never dpdx of the
 // atan2 longitude, so there is no seam line and no shimmer on the 4k maps.
 
 import { perlin3d } from "@vgpu/wgsl-std/noise/perlin";
+import { hash1 } from "@vgpu/wgsl-std/hash";
 import { starfield, rotY, spaceColor } from "./common.wgsl";
 
 struct Params {
@@ -37,6 +43,7 @@ struct Params {
   camRight: vec4f,
   camUp: vec4f,
   camFwd: vec4f,
+  quality: vec4f, // x = atmosphere view steps, y = sun steps per view step
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var samp: sampler;
@@ -64,7 +71,7 @@ const GAIN_SATURN: f32 = 0.70;
 const GAIN_NEPTUNE: f32 = 1.0;
 const GAIN_MOON: f32 = 1.0;
 const SUN_LIT: f32 = 1.9; // base irradiance on the surface before radiance
-const NIGHT_AMBIENT: f32 = 0.0;   // night side is black: only the aura rim glows
+const NIGHT_AMBIENT: f32 = 0.0;   // night side is black: only the atmosphere rim glows
 const EARTHSHINE: f32 = 0.013;    // Luna night side (blue-ish)
 
 // Height-map relief: slope = RELIEF * dh/du / (2 pi cos(lat)); higher = deeper.
@@ -103,18 +110,10 @@ const RING_GAIN: f32 = 2.4;
 const RING_WARM: vec3f = vec3f(1.16, 0.98, 0.76); // Cassini true colour: beige / tan
 const POLE_BLEND: f32 = 0.85; // how much of the cyan polar cap is replaced by the band colour
 
-// Aura per body: colour, scale height H (sphere radii), limb intensity,
-// forward-scatter gain, haze mask on the annulus, haze mask on the disc limb.
-const AURA_MARS_COL: vec3f = vec3f(0.95, 0.52, 0.28);
-const AURA_MARS: vec4f = vec4f(0.009, 0.40, 2.2, 0.70);   // H, I, fwd, maskAnnulus
-const AURA_JUPITER_COL: vec3f = vec3f(0.95, 0.76, 0.52);
-const AURA_JUPITER: vec4f = vec4f(0.011, 0.10, 1.0, 0.45);
-const AURA_SATURN_COL: vec3f = vec3f(0.96, 0.82, 0.58);
-const AURA_SATURN: vec4f = vec4f(0.011, 0.11, 1.0, 0.45);
-const AURA_NEPTUNE_COL: vec3f = vec3f(0.22, 0.52, 1.0);
-const AURA_NEPTUNE: vec4f = vec4f(0.016, 0.42, 1.6, 0.80);
-const AURA_G: f32 = 0.70;       // Henyey-Greenstein forward lobe
-const HAZE_LIMB: f32 = 0.18;    // mask on the disc limb (surface shimmer), x (1-mu)^3
+// Atmosphere per body (radii normalised to planet radius = 1). Betas are given
+// as zenith optical depths tau = beta * H in the comments at atmoParams().
+// hazeMask = heat-haze mask gain on the annulus just outside the limb.
+const HAZE_LIMB: f32 = 0.18;    // mask on the disc limb (surface shimmer), x (1-mu)^6
 
 fn rotX(v: vec3f, a: f32) -> vec3f {
   let c = cos(a);
@@ -289,57 +288,134 @@ fn flowSample(tex: texture_2d<f32>, uv: vec2f, g: vec2f, body: i32, t: f32) -> v
   return mix(s1, s0, w0);
 }
 
-// --- Aura ------------------------------------------------------------------------
-
-fn auraTint(body: i32) -> vec3f {
-  if (body == 1) { return AURA_MARS_COL; }
-  if (body == 2) { return AURA_JUPITER_COL; }
-  if (body == 3) { return AURA_SATURN_COL; }
-  return AURA_NEPTUNE_COL;
+// --- Atmosphere: single scattering (same model as earth.wgsl) ------------------
+// Shell top radius, Rayleigh/Mie/absorption scale heights, spectral betas
+// (betaR/betaM = scattering coefficients, betaA = pure absorption), spectral
+// Mie g per channel, inscatter gain, haze-mask gain on the outside annulus.
+// Zenith optical depths (tau = beta * H):
+//  - Marte (1): thin CO2, weak Rayleigh; dust dominates. Mie scattering is
+//    butterscotch and a low dust layer absorbs blue > red, so the day limb
+//    and terminator redden; spectral g tilts the forward lobe slightly blue.
+//  - Júpiter (2): thick haze, strong Mie; UV-absorbing haze (betaA absorbs
+//    blue >> green > red) makes the terminator soft and warm brown.
+//  - Saturno (3): like Jupiter but paler, warmer cream, larger scale heights
+//    (softer terminator), weaker blue absorption.
+//  - Neptuno (4): strong Rayleigh (H2/He); methane absorbs red > green >> blue
+//    (betaA), so limb and twilight band stay deep blue. Thin white Mie haze.
+struct AtmoP {
+  rTop: f32,
+  hR: f32,
+  hM: f32,
+  hA: f32,
+  betaR: vec3f,
+  betaM: vec3f,
+  betaA: vec3f,
+  g: vec3f,
+  gain: f32,
+  hazeMask: f32,
 }
-fn auraParams(body: i32) -> vec4f {
-  if (body == 1) { return AURA_MARS; }
-  if (body == 2) { return AURA_JUPITER; }
-  if (body == 3) { return AURA_SATURN; }
-  return AURA_NEPTUNE;
-}
 
-// Atmosphere glow for a ray whose closest approach to the centre is `pc`.
-// h = |pc| - 1 > 0 outside the limb. rgb = glow (pre-radiance), a = haze mask.
-fn auraOutside(body: i32, rd: vec3f, pc: vec3f, L: vec3f) -> vec4f {
-  let ap = auraParams(body);
-  let H = ap.x;
-  let dmin = length(pc);
-  let h = dmin - 1.0;
-  if (h > 9.0 * H) {
-    return vec4f(0.0);
+fn atmoParams(body: i32) -> AtmoP {
+  var ap: AtmoP;
+  if (body == 1) {
+    // Marte: tauR (0.004,0.007,0.013), tauM scat (0.19,0.14,0.11), tauA (0.05,0.10,0.25)
+    ap.rTop = 1.07; ap.hR = 0.020; ap.hM = 0.012; ap.hA = 0.005;
+    ap.betaR = vec3f(0.20, 0.35, 0.65);
+    ap.betaM = vec3f(16.0, 12.0, 9.0);
+    ap.betaA = vec3f(10.0, 20.0, 50.0);
+    ap.g = vec3f(0.50, 0.55, 0.60); ap.gain = 3.5; ap.hazeMask = 0.70;
+  } else if (body == 2) {
+    // Júpiter: tauR (0.008,0.006,0.004), tauM scat (0.12,0.105,0.084), tauA (0.015,0.05,0.15)
+    ap.rTop = 1.06; ap.hR = 0.012; ap.hM = 0.010; ap.hA = 0.010;
+    ap.betaR = vec3f(0.67, 0.50, 0.33);
+    ap.betaM = vec3f(12.0, 10.5, 8.4);
+    ap.betaA = vec3f(1.5, 5.0, 15.0);
+    ap.g = vec3f(0.55); ap.gain = 3.0; ap.hazeMask = 0.45;
+  } else if (body == 3) {
+    // Saturno: tauR (0.006,0.005,0.004), tauM scat (0.14,0.13,0.11), tauA (0.01,0.04,0.13)
+    ap.rTop = 1.09; ap.hR = 0.016; ap.hM = 0.014; ap.hA = 0.014;
+    ap.betaR = vec3f(0.38, 0.31, 0.22);
+    ap.betaM = vec3f(10.0, 9.3, 7.9);
+    ap.betaA = vec3f(0.7, 2.9, 9.3);
+    ap.g = vec3f(0.50); ap.gain = 3.0; ap.hazeMask = 0.45;
+  } else if (body == 4) {
+    // Neptuno: tauR (0.03,0.08,0.19), tauM scat (0.045,0.045,0.045), tauA (0.16,0.06,0)
+    ap.rTop = 1.10; ap.hR = 0.020; ap.hM = 0.009; ap.hA = 0.020;
+    ap.betaR = vec3f(1.5, 4.0, 9.5);
+    ap.betaM = vec3f(5.0, 5.0, 5.0);
+    ap.betaA = vec3f(8.0, 3.0, 0.0);
+    ap.g = vec3f(0.50); ap.gain = 3.0; ap.hazeMask = 0.80;
+  } else {
+    ap.rTop = 1.0; ap.hR = 0.01; ap.hM = 0.01; ap.hA = 0.01;
+    ap.betaR = vec3f(0.0); ap.betaM = vec3f(0.0); ap.betaA = vec3f(0.0);
+    ap.g = vec3f(0.5); ap.gain = 0.0; ap.hazeMask = 0.0;
   }
-  let dens = exp(-h / H);
-  let cosT = dot(pc / dmin, L);
-  let lit = smoothstep(-0.30, 0.45, cosT);
-  let mu = dot(rd, L);
-  let rayl = 0.75 * (1.0 + mu * mu) * lit;
-  // Forward scattering: crescent when the Sun is behind the planet.
-  let g2 = AURA_G * AURA_G;
-  let hg = (1.0 - g2) / pow(1.0 + g2 - 2.0 * AURA_G * mu, 1.5);
-  let fwdLit = 0.18 + 0.82 * smoothstep(-0.25, 0.05, cosT); // faint full ring even deep in the shadow cone
-  let glow = auraTint(body) * ap.y * dens * (rayl + ap.z * 0.12 * hg * fwdLit);
-  let fade = 1.0 - smoothstep(5.0 * H, 9.0 * H, h);
-  let mask = ap.w * exp(-h / (1.4 * H)) * (0.45 + 0.55 * max(lit, fwdLit * clamp(hg * 0.2, 0.0, 1.0))) * fade;
-  return vec4f(glow, mask);
+  return ap;
 }
-// Glow seen through the atmosphere above the disc, only in a thin rim at the limb
-// (same lobes as the annulus so the edge is continuous). Night side stays black.
-fn auraInside(body: i32, mu: f32, ndl: f32, rd: vec3f, L: vec3f) -> vec4f {
-  let ap = auraParams(body);
-  let s = pow(1.0 - clamp(mu, 0.0, 1.0), 6.0);
-  let lit = smoothstep(-0.30, 0.45, ndl);
-  let m = dot(rd, L);
-  let g2 = AURA_G * AURA_G;
-  let hg = (1.0 - g2) / pow(1.0 + g2 - 2.0 * AURA_G * m, 1.5);
-  let fwdLit = 0.18 + 0.82 * smoothstep(-0.25, 0.05, ndl);
-  let rayl = 0.75 * (1.0 + m * m) * lit;
-  return vec4f(auraTint(body) * ap.y * s * (rayl + ap.z * 0.12 * hg * fwdLit), HAZE_LIMB * s);
+
+// Optical depths (Rayleigh, Mie, absorption) from p toward the sun, integrated
+// through the shell. Huge when the planet blocks the sun; zero when the ray
+// misses the shell entirely (early-out for ring points far from the limb).
+fn sunDepth(p: vec3f, L: vec3f, ap: AtmoP) -> vec3f {
+  let ex = sphereHit(p, L, vec3f(0.0), ap.rTop);
+  if (ex.y <= 0.0) {
+    return vec3f(0.0);
+  }
+  let STEPS = max(i32(params.quality.y), 1);
+  let dt = ex.y / f32(STEPS);
+  var od = vec3f(0.0);
+  for (var i = 0; i < STEPS; i = i + 1) {
+    let q = p + L * ((f32(i) + 0.5) * dt);
+    let h = length(q) - 1.0;
+    if (h < 0.0) {
+      return vec3f(1e4);
+    }
+    od = od + vec3f(exp(-h / ap.hR), exp(-h / ap.hM), exp(-h / ap.hA)) * dt;
+  }
+  return od;
+}
+
+fn transmittance(od: vec3f, ap: AtmoP) -> vec3f {
+  return exp(-(ap.betaR * od.x + ap.betaM * od.y + ap.betaA * od.z));
+}
+
+struct Atmo {
+  inscatter: vec3f,
+  transmit: vec3f,
+}
+
+// Single-scattering inscatter along the view ray segment [tA, tB] (inside the
+// shell), with the sun path integrated per sample. One continuous model over
+// the disc (tB = surface) and outside the limb (tB = shell exit): no seam.
+fn atmosphere(ro: vec3f, rd: vec3f, tA: f32, tB: f32, L: vec3f, ap: AtmoP, jitter: f32) -> Atmo {
+  var res: Atmo;
+  res.inscatter = vec3f(0.0);
+  res.transmit = vec3f(1.0);
+  if (tB <= tA) {
+    return res;
+  }
+  let STEPS = max(i32(params.quality.x), 1);
+  let dt = (tB - tA) / f32(STEPS);
+  let mu = dot(rd, L);
+  let phaseR = 3.0 / (16.0 * PI) * (1.0 + mu * mu);
+  let g = ap.g;
+  let phaseM = (3.0 / (8.0 * PI)) * ((1.0 - g * g) * (1.0 + mu * mu)) /
+    ((2.0 + g * g) * pow(1.0 + g * g - 2.0 * g * mu, vec3f(1.5)));
+  var odView = vec3f(0.0);
+  var sumR = vec3f(0.0);
+  var sumM = vec3f(0.0);
+  for (var i = 0; i < STEPS; i = i + 1) {
+    let p = ro + rd * (tA + (f32(i) + jitter) * dt);
+    let h = max(length(p) - 1.0, 0.0);
+    let d = vec3f(exp(-h / ap.hR), exp(-h / ap.hM), exp(-h / ap.hA)) * dt;
+    odView = odView + d;
+    let T = transmittance(odView + sunDepth(p, L, ap), ap);
+    sumR = sumR + T * d.x;
+    sumM = sumM + T * d.y;
+  }
+  res.inscatter = (sumR * ap.betaR * phaseR + sumM * ap.betaM * phaseM) * (SUN_LIT * ap.gain);
+  res.transmit = transmittance(odView, ap);
+  return res;
 }
 
 // --- Moons -----------------------------------------------------------------------
@@ -443,6 +519,12 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f) -> f32 {
     pLocal = toLocal(normalize(ro + rd * ph.x));
   }
 
+  // Atmosphere shell (airless bodies: zero cost, never marched).
+  let hasAtmo = body >= 1;
+  let ap = atmoParams(body);
+  let hitS = sphereHit(ro, rd, vec3f(0.0), ap.rTop);
+  let shellHit = hasAtmo && hitS.x > 0.0 && hitS.x < 1e8;
+
   // --- Saturn rings: plane intersection, radial lookup ---
   var ringEmit = vec3f(0.0);
   var ringAlpha = 0.0;
@@ -486,6 +568,10 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f) -> f32 {
             let tauSun = tau0 / clamp(ms, 0.2, 1.0);
             light = rs.rgb * vec3f(1.0, 0.86, 0.66) * (0.035 + 0.55 * exp(-tauSun)) * fwdSc;
           }
+          // Sunlight reaching the ring attenuated along its own sun path
+          // (grazing paths through the limb air redden the penumbra; a path
+          // blocked by the planet returns zero, like the geometric shadow).
+          light = light * transmittance(sunDepth(q, lLocal, ap), ap);
           ringEmit = light * shadow * RING_GAIN;
           ringAlpha = aEff;
           ringT = tt;
@@ -494,11 +580,12 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f) -> f32 {
     }
   }
 
-  // Closest approach for the aura.
+  // Closest approach to the centre (haze-mask altitude outside the limb).
   let tca = -dot(ro, rd);
   let pc = ro + rd * max(tca, 0.0);
   let dmin = length(pc);
 
+  var tEnd = hitS.y; // atmosphere segment end: surface, ring or shell exit
   let drawPlanet = planetT < 1e8;
   if (drawPlanet && planetT < bestT) {
     let nGeo = pLocal;
@@ -508,6 +595,13 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f) -> f32 {
     let g = footprint(nGeo, planetT, mu, 1.0, pixAng);
     let ndlGeo = dot(nGeo, lLocal);
     var surf = vec3f(0.0);
+    // Sunlight at the surface point, attenuated through the atmosphere along
+    // the path to the Sun (airless bodies: plain white sunlight).
+    var sunTrans = vec3f(1.0);
+    if (hasAtmo) {
+      let pw = normalize(ro + rd * planetT);
+      sunTrans = transmittance(sunDepth(pw, L, ap), ap);
+    }
     if (body == 0) {
       let alb = texG(lunaTex, uvc, g).rgb * GAIN_LUNA;
       let nrm = heightNormal(lunaHeight, uvc, g, nGeo, RELIEF_LUNA);
@@ -516,12 +610,10 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f) -> f32 {
     } else if (body == 1) {
       let alb = texG(marsTex, uvc, g).rgb * GAIN_MARS;
       let nrm = heightNormal(marsHeight, uvc, g, nGeo, RELIEF_MARS);
-      // Lambert, terminator softened slightly by the thin atmosphere.
-      let li = max(dot(nrm, lLocal), 0.0) * smoothstep(-0.03, 0.10, ndlGeo);
-      surf = alb * (li * SUN_LIT + NIGHT_AMBIENT);
-      // Dust veil: slight butterscotch limb brightening on the lit side.
-      let veil = pow(1.0 - mu, 4.0) * smoothstep(-0.05, 0.5, ndlGeo);
-      surf = surf + AURA_MARS_COL * veil * 0.05;
+      // Lambert x spectral sun-path transmittance: the dusty terminator
+      // softens and reddens from the optical depth, not a smoothstep.
+      let li = max(dot(nrm, lLocal), 0.0);
+      surf = alb * (li * SUN_LIT) * sunTrans + alb * NIGHT_AMBIENT;
     } else {
       var alb = vec3f(0.5);
       var k = MINNAERT_JUPITER;
@@ -540,29 +632,42 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f) -> f32 {
         alb = flowSample(neptuneTex, uvc, g, 4, t) * GAIN_NEPTUNE;
         k = MINNAERT_NEPTUNE;
       }
-      // Lambert + Minnaert limb darkening: mu0^k * mu^(k-1).
+      // Lambert + Minnaert limb darkening: mu0^k * mu^(k-1), times the spectral
+      // sun-path transmittance (no terminator smoothstep: the twilight colour
+      // and softness come from the optical depth and the inscatter below).
       let m0 = max(ndlGeo, 0.0);
-      var li = pow(m0, k) * pow(max(mu, 0.04), k - 1.0) * smoothstep(0.0, 0.05, ndlGeo + 0.02);
+      var li = pow(m0, k) * pow(max(mu, 0.04), k - 1.0);
       if (body == 3) {
         li = li * (1.0 - 0.92 * ringShadow(pLocal, lLocal) * step(0.0, ndlGeo));
       }
-      surf = alb * (li * SUN_LIT + NIGHT_AMBIENT);
+      surf = alb * (li * SUN_LIT) * sunTrans + alb * NIGHT_AMBIENT;
     }
-    // Atmosphere seen above the disc near the limb.
-    if (body >= 1) {
-      let ai = auraInside(body, mu, ndlGeo, rd, L);
-      surf = surf + ai.rgb;
-      haze = max(haze, ai.a);
+    // Heat-haze mask on the disc limb (the atmosphere itself is added below).
+    if (hasAtmo) {
+      haze = max(haze, HAZE_LIMB * pow(1.0 - clamp(mu, 0.0, 1.0), 6.0));
     }
     col = surf * params.radiance * 0.35;
-  } else if (body >= 1 && tca > 0.0 && dmin > 1.0) {
-    // Aura around the limb (rays that miss the sphere).
-    let ao = auraOutside(body, rd, pc, L);
-    col = col + ao.rgb * params.radiance * 0.35;
-    haze = max(haze, ao.a);
+    tEnd = planetT;
+  } else if (hasAtmo && shellHit && tca > 0.0) {
+    // Heat-haze mask on the annulus just outside the limb, fading with the
+    // closest-approach altitude (the glow itself is raymarched below).
+    let hm = ap.hR;
+    let h = max(dmin - 1.0, 0.0);
+    let lit = smoothstep(-0.30, 0.45, dot(pc / max(dmin, 1e-4), L));
+    let fade = 1.0 - smoothstep(5.0 * hm, 9.0 * hm, h);
+    haze = max(haze, ap.hazeMask * exp(-h / (1.4 * hm)) * (0.45 + 0.55 * lit) * fade);
   }
 
-  // Rings in front of whatever is behind them (planet, aura or sky).
+  // Atmosphere along the view ray: aerial perspective over the disc and glow
+  // outside the limb from the same continuous march (cut at a front ring).
+  if (shellHit) {
+    let tA = max(hitS.x, 0.0);
+    let tB = min(tEnd, ringT);
+    let at = atmosphere(ro, rd, tA, tB, L, ap, hash1(dot(frag.xy, vec2f(0.1031, 0.11369))));
+    col = col * at.transmit + at.inscatter * params.radiance * 0.35;
+  }
+
+  // Rings in front of whatever is behind them (planet, atmosphere or sky).
   if (ringT < 1e8 && ringT < planetT) {
     col = mix(col, ringEmit * params.radiance * 0.9, clamp(ringAlpha, 0.0, 1.0));
     haze = haze * (1.0 - clamp(ringAlpha, 0.0, 1.0));

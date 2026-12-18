@@ -183,7 +183,10 @@ fn accretionDisk(ro: vec3f, rd: vec3f, rho: f32, b: f32, omega: vec3f, t: f32) -
   if (cov > 0.0) {
     let q = clamp(rho / robs, 0.0, 1.0);
     let ca = sqrt(1.0 - q * q);                       // cos(alpha), alpha = asin(q)
-    let cosPsi = 1.0 - (1.0 - ca) / k;                // Beloborodov, inverted
+    // Beloborodov: 1-cos(alpha) = (1-cos(psi))*(1-rs/R), inverted for the
+    // per-ray surface lookup. More than a hemisphere is visible (~136 deg of
+    // colatitude at rs/R = 0.42; ~115 deg for R = 3 rs).
+    let cosPsi = 1.0 - (1.0 - ca) / k;
     let psi = acos(clamp(cosPsi, -1.0, 1.0));
     let n = vec3f(sin(psi) * az.x, sin(psi) * az.y, cos(psi));
     let nb = rotAxis(n, omega, -params.phase);

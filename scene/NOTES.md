@@ -8,7 +8,7 @@
 
 ## Pipeline (src/renderer.ts)
 
-scene(s) rgba16float HDR (alpha = heat-haze mask) -> [crossfade] -> haze (screen-space refraction + FTL exit burst)
+scene(s) rgba16float HDR (alpha legacy, ignored by the lens pass) -> [crossfade] -> haze (analytic screen-space lensing + FTL exit burst)
 -> bloom: N-level (`bloomMips`, 5-8; 7 at Alta) 13-tap downsample (Karis on level 0) + 3x3 tent upsample, energy-conserving mix
 -> composite: lens veil + 6-spike starburst, exposure (+ eye adaptation), AgX / ACES fitted (blended per scene), dither.
 Per-scene look lives in `LOOK` (renderer.ts). Blackbody fit in common.wgsl (`blackbody`, `blackbodyWB`), mirrored in JS (`blackbodyRGB`).
@@ -33,7 +33,7 @@ localStorage key `sun-ftl:settings:v1`, migration of unknown/older shapes incl. 
 Test hooks: `window.__spike.{store, resolved(), autoState(), initialTier()}`. Tests: `bun test` (tests/), UI check: `bun check-settings.ts`.
 
 Overrides: Resplandor / Distorsión de calor / Partículas are `null` = follow the tier; moving them stores an override.
-Restablecer clears everything. Particles off = no sun arcs/CME; FTL stars drop to 15 %. Haze off only zeroes the refraction
+Restablecer clears everything. Particles off = no sun arcs/CME; FTL stars drop to 15 %. Haze off only zeroes the lensing (`cfg.hazeStrength`; the pass also carries the FTL exit burst, so it still runs). The lens pass is analytic, not noise: no Sun lens in vacuum, gravitational lensing at the pulsar, atmospheric limb refraction for bodies with air (see haze.wgsl header).
 (the pass also carries the FTL exit burst, so it still runs). Resplandor scales the bloom mix and the veiling glare/starburst;
 at 0 % the bloom pyramid is skipped entirely. Fewer particles keep the same energy: per-particle brightness x(1/scale), size x(1/scale)^0.25
 (applied in sunsim.wgsl `gains`). Particle/FTL buffers are allocated once for x1.5; DPR change recreates the surface; only a
@@ -73,7 +73,7 @@ after 60 s. A 1.5 s settle window follows every change, and an upgrade that gets
 
 (`bun check-settings.ts`; pulsar has fixed 40 raymarch steps and no tier-scaled work except DPR/bloom/glare.)
 
-## Planets: surface, flow and aura (planets.wgsl / earth.wgsl)
+## Planets: surface, flow and atmosphere (planets.wgsl / earth.wgsl)
 
 - Maps (assets/planets/, loaded in main.ts and bake.ts, slots in `PLANET_FILES`): colour = sRGB, height/clouds linear,
   CPU mip chain, sampled with `textureSampleGrad`. Footprints are analytic (`pixAng * dist / mu / radius`, `footprint()`),
@@ -84,11 +84,17 @@ after 60 s. A 1.5 s settle window follows every change, and an upgrade that gets
   zonal wind profile `windU(body, lat)` x `WIND_*`; plus a divergence-free curl displacement (`TURB_*`, boosted by
   `TURB_EDGE_GAIN` x |d lum/d lat|). Jupiter: swirl around the Great Red Spot (`GRS_UV`, `GRS_R`, `GRS_SPIN`).
   Earth: `CLOUD_FLOW_T`, `CLOUD_WIND`, `CLOUD_TURB`, cloud shadows sampled along the sun direction.
-- Aura: for rays missing the sphere, closest-approach height h -> density exp(-h/H); Rayleigh lobe on the lit limb +
-  Henyey-Greenstein (g = 0.7) forward crescent when the Sun is behind (faint full ring floor 0.18). Per body
-  `AURA_*` = (H, intensity, forward gain, haze mask) + tint; Earth has `AURA_*` constants in earth.wgsl. Alpha = haze
-  mask (annulus just outside the limb, fading with h) plus `HAZE_LIMB` x (1-mu)^3 on the disc limb. With haze off the
-  glow is still drawn; only the refraction is skipped.
+- Atmosphere (Marte + gas giants): physically based single scattering, same raymarch as earth.wgsl but per body
+  (`atmoParams(body)` in planets.wgsl: shell top, Rayleigh/Mie/absorption scale heights + spectral betas, spectral
+  Mie g, inscatter gain, haze gain). One continuous march across the limb: aerial perspective over the disc, glow
+  outside it, forward-scattering crescent sunward. Surface sunlight is multiplied by `transmittance(sunDepth(p, L))`,
+  so terminators soften/redden (Júpiter/Saturno warm haze, Neptuno deep blue via Rayleigh + methane red absorption,
+  Marte butterscotch dust limb/terminator, forward lobe tilted blue by spectral g) from the optical depth, not a smoothstep.
+  Airless bodies (Luna, Galilean moons) skip the march entirely (zero cost). Steps from `RenderConfig`
+  (`atmoViewSteps` x `atmoLightSteps`, passed as `quality` in both planet and Earth Params). Saturn ring points get
+  their own sun-path transmittance on top of the geometric planet shadow. The scene alpha written here is
+  legacy: the lens pass ignores alpha and gets per-body lenses (centre, radius, scale height, strength)
+  from renderer.ts. With haze off the atmosphere is still drawn; only the lensing is skipped.
 - Saturn rings: radial lookup in saturno_rings.png (`RING_IN` 1.2362 .. `RING_OUT` 2.3267), slant optical depth, lit
   face (Lommel-Seeliger), unlit face (warm transmission), planet shadow on rings, ring shadow on the planet.
 - Posters: `PLANET_T` = 30 s (phase angle ~63 deg); Saturno 116 s (camera above the ring plane, lit face).
