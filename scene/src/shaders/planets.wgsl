@@ -110,6 +110,13 @@ const RING_GAIN: f32 = 2.4;
 const RING_WARM: vec3f = vec3f(1.16, 0.98, 0.76); // Cassini true colour: beige / tan
 const POLE_BLEND: f32 = 0.85; // how much of the cyan polar cap is replaced by the band colour
 
+// Extended-sun angular radii (rad) and the Galilean moon orbital plane tilt.
+// At 5.2 AU the Sun subtends ~0.05 deg; at 9.5 AU (Saturn) ~0.027 deg.
+const SUN_ANG_JUPITER: f32 = 0.00087;
+const SUN_ANG_SATURN: f32 = 0.00047;
+const MOON_PLANE_TILT: f32 = 0.261799; // 15 deg toward the Sun (world orbit plane)
+const MOON_PHASE0: f32 = 2.64; // phase offset (keeps the still-frame composition balanced)
+
 // Atmosphere per body (radii normalised to planet radius = 1). Betas are given
 // as zenith optical depths tau = beta * H in the comments at atmoParams().
 // hazeMask = heat-haze mask gain on the annulus just outside the limb.
@@ -458,23 +465,166 @@ fn moonAlbedo(idx: i32, uv: vec2f, g: vec2f) -> vec3f {
   return vec3f(texG(callistoTex, uv, g).r) * vec3f(1.05, 0.92, 0.78);
 }
 
-// --- Saturn rings ----------------------------------------------------------------
+// --- Analytic coverage / extended-sun disc overlap ---------------------------
 
+// Signed pixel distance coverage of a sphere limb: 1 inside, 0 outside,
+// linear over ~1 px using the per-pixel angular footprint pixAng.
+// Returns (coverage, tangent distance along the ray).
+fn sphereCover(ro: vec3f, rd: vec3f, centre: vec3f, rad: f32, pixAng: f32) -> vec2f {
+  let oc = ro - centre;
+  let tca = -dot(oc, rd);
+  let r2 = dot(oc, oc);
+  let h = sqrt(max(r2 - tca * tca, 0.0));
+  // d(closest distance)/d(pixel angle) = |tca| at the closest-approach point.
+  let grad = max(pixAng * abs(tca), 1e-6);
+  let cov = select(0.0, clamp((rad - h) / grad + 0.5, 0.0, 1.0), tca > 0.0);
+  return vec2f(cov, tca);
+}
+
+// Fraction (0..1) of a disc of radius R covered by a disc of radius r whose
+// centre sits distance d away (circle-circle overlap area / pi R^2).
+// Used for the Sun's disc occulted by a moon or a planet: the partial overlap
+// gives the real penumbra and the full overlap the umbra.
+fn discOverlap(R: f32, r: f32, d: f32) -> f32 {
+  if (d >= R + r || R <= 1e-7) {
+    return 0.0;
+  }
+  if (r >= d + R) {
+    return 1.0;
+  }
+  if (R >= d + r) {
+    return (r * r) / (R * R);
+  }
+  let d2 = d * d;
+  let R2 = R * R;
+  let r2 = r * r;
+  let c1 = clamp((d2 + R2 - r2) / (2.0 * d * R), -1.0, 1.0);
+  let c2 = clamp((d2 + r2 - R2) / (2.0 * d * r), -1.0, 1.0);
+  let tri = max((-d + r + R) * (d + r - R) * (d - r + R) * (d + r + R), 0.0);
+  let area = r2 * acos(c2) + R2 * acos(c1) - 0.5 * sqrt(tri);
+  return clamp(area / (PI * R2), 0.0, 1.0);
+}
+
+// Coverage of the Sun's disc (angular radius sunAng) by a sphere at `centre`,
+// seen from surface point p. Only counts when the occluder is sunward of p.
+fn sphereShadow(p: vec3f, centre: vec3f, rad: f32, L: vec3f, sunAng: f32) -> f32 {
+  let to = centre - p;
+  let dist = length(to);
+  if (dist <= rad + 1e-4) {
+    return 0.0;
+  }
+  let s = dot(to, L);
+  if (s <= 0.0) {
+    return 0.0;
+  }
+  let sep = acos(clamp(s / dist, -1.0, 1.0));
+  let occ = asin(clamp(rad / dist, 0.0, 1.0));
+  return discOverlap(sunAng, occ, sep);
+}
+
+// --- Galilean moons: world-frame orbital plane -------------------------------
+fn moonRad(k: i32) -> f32 {
+  if (k == 0) { return 0.115; }
+  if (k == 1) { return 0.10; }
+  if (k == 2) { return 0.16; }
+  return 0.155;
+}
+fn moonOrb(k: i32) -> f32 {
+  if (k == 0) { return 1.75; }
+  if (k == 1) { return 2.05; }
+  if (k == 2) { return 2.45; }
+  return 2.85;
+}
+fn moonSpd(k: i32) -> f32 {
+  if (k == 0) { return 0.055; }
+  if (k == 1) { return 0.040; }
+  if (k == 2) { return 0.027; }
+  return 0.019;
+}
+fn moonPh(k: i32) -> f32 {
+  if (k == 0) { return 0.7; }
+  if (k == 1) { return 2.4; }
+  if (k == 2) { return 4.1; }
+  return 5.3;
+}
+
+struct MoonBasis {
+  e1: vec3f,
+  e2: vec3f,
+  n: vec3f,
+}
+
+// Orbit plane tilted 15 deg from the equatorial plane toward the Sun, so the
+// moons cast transits on Jupiter's disc (15 deg still reads as a close ring).
+fn moonBasis(L: vec3f) -> MoonBasis {
+  let up = vec3f(0.0, 1.0, 0.0);
+  let hl = vec3f(L.x, 0.0, L.z);
+  let hlLen = length(hl);
+  let h = select(vec3f(1.0, 0.0, 0.0), hl / max(hlLen, 1e-5), hlLen > 1e-5);
+  let cb = cos(MOON_PLANE_TILT);
+  let sb = sin(MOON_PLANE_TILT);
+  let n = normalize(up * cb - h * sb);
+  let e1 = normalize(cross(h, up));
+  let e2 = cross(n, e1);
+  var b: MoonBasis;
+  b.e1 = e1;
+  b.e2 = e2;
+  b.n = n;
+  return b;
+}
+
+fn moonWorld(k: i32, t: f32, L: vec3f) -> vec3f {
+  let b = moonBasis(L);
+  let a = MOON_PHASE0 + moonPh(k) + t * moonSpd(k) * 6.2831853;
+  let orb = moonOrb(k);
+  let wob = 0.012 * sin(a * 3.0 + f32(k));
+  return b.e1 * (cos(a) * orb) + b.e2 * (sin(a) * orb) + b.n * wob;
+}
+
+// Effective solar angular radius for a shadow test at surface point p: the
+// physical 0.05 deg disc plus half the pixel footprint in separation space,
+// so the sub-pixel physical penumbra is antialiased over ~1 px (pixFoot is
+// the surface arc length of one pixel in planet radii, occDist the distance
+// from p to the occluder centre).
+fn shadowSunAng(pixFoot: f32, occDist: f32) -> f32 {
+  let sepPx = 0.5 * pixFoot / max(occDist, 1e-3);
+  return sqrt(SUN_ANG_JUPITER * SUN_ANG_JUPITER + sepPx * sepPx);
+}
+
+// Jupiter: moon shadows on the cloud tops (all four moons multiply).
+fn moonShadowOnPlanet(pWorld: vec3f, L: vec3f, t: f32, pixFoot: f32) -> f32 {
+  var sh = 1.0;
+  for (var k = 0; k < 4; k = k + 1) {
+    let wc = moonWorld(k, t, L);
+    let sunAng = shadowSunAng(pixFoot, length(wc - pWorld));
+    sh = sh * (1.0 - sphereShadow(pWorld, wc, moonRad(k), L, sunAng));
+  }
+  return sh;
+}
+
+// A moon's surface: Jupiter's shadow (eclipse) plus moon-on-moon shadows.
+fn moonShadowOnMoon(pWorld: vec3f, selfK: i32, t: f32, L: vec3f, pixFoot: f32) -> f32 {
+  let sunPlanet = shadowSunAng(pixFoot, length(pWorld));
+  var sh = 1.0 - sphereShadow(pWorld, vec3f(0.0), 1.0, L, sunPlanet);
+  for (var k = 0; k < 4; k = k + 1) {
+    if (k != selfK) {
+      let wc = moonWorld(k, t, L);
+      let sunMoon = shadowSunAng(pixFoot, length(wc - pWorld));
+      sh = sh * (1.0 - sphereShadow(pWorld, wc, moonRad(k), L, sunMoon));
+    }
+  }
+  return sh;
+}
+
+// --- Saturn rings ----------------------------------------------------------------
 fn ringU(r: f32) -> f32 {
   return (r - RING_IN) / (RING_OUT - RING_IN);
 }
-// Normal-incidence ring opacity at radius r (soft LOD, for shadows).
-fn ringOpacity(r: f32) -> f32 {
-  let u = ringU(r);
-  if (u <= 0.0 || u >= 1.0) {
-    return 0.0;
-  }
-  return textureSampleLevel(ringTex, samp, vec2f(u, 0.5), 1.5).a;
-}
 
 // Ring shadow on the planet: ray from the surface point toward the Sun crossing
-// the ring plane inside the ring radii, using the same opacity lookup.
-fn ringShadow(pLocal: vec3f, lLocal: vec3f) -> f32 {
+// the ring plane inside the ring radii, sampled with the pixel-footprint LOD
+// (no moire) and 1 px coverage on the inner/outer edges.
+fn ringShadow(pLocal: vec3f, lLocal: vec3f, pixAng: f32, mu: f32, dist: f32) -> f32 {
   if (abs(lLocal.y) < 1e-3) {
     return 0.0;
   }
@@ -483,7 +633,17 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f) -> f32 {
     return 0.0;
   }
   let q = pLocal + lLocal * s;
-  let tau = -log(max(1.0 - ringOpacity(length(q.xz)), 0.002));
+  let r = length(q.xz);
+  let dr = max(pixAng * dist / max(mu, 0.25) / max(abs(lLocal.y), 0.15), 1.0 / 2048.0);
+  let cov = clamp((r - RING_IN) / dr + 0.5, 0.0, 1.0) *
+    clamp((RING_OUT - r) / dr + 0.5, 0.0, 1.0);
+  if (cov <= 0.0) {
+    return 0.0;
+  }
+  let uc = clamp(ringU(r), 0.0, 1.0);
+  let a = clamp(textureSampleGrad(ringTex, samp, vec2f(uc, 0.5),
+    vec2f(dr / (RING_OUT - RING_IN), 0.0), vec2f(0.0, 0.0)).a, 0.0, 0.995) * cov;
+  let tau = -log(max(1.0 - a, 0.002));
   return 1.0 - exp(-tau / clamp(abs(lLocal.y), 0.2, 1.0));
 }
 
@@ -500,6 +660,7 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f) -> f32 {
   let lLocal = normalize(toLocal(L));
   // Radians per pixel (uniform control flow).
   let pixAng = abs(dpdy(uv.y)) * 2.0 * params.tanHalf;
+  let jitter = hash1(dot(frag.xy, vec2f(0.1031, 0.11369)));
 
   // Atmosphere shell (airless bodies: zero cost, never marched).
   let hasAtmo = body >= 1;
@@ -510,8 +671,8 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f) -> f32 {
   // Background (stars, Sun disc and glare) is seen through the limb air: rays
   // that miss the body but cross the shell are bent toward the centre per ray.
   let rdS = select(rd, limbRefract(ro, rd, refrK(body), ap.hR, params.refr, t), hasAtmo);
-  var col = spaceColor + starfield(rdS, 1.0) * 1.3;
-  var haze = 0.0;
+  let skyBase = spaceColor + starfield(rdS, 1.0, pixAng) * 1.3;
+  var skyCol = skyBase;
 
   // Sun disc + glare when looking sunward.
   let sunDot = dot(rdS, L);
@@ -522,36 +683,43 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f) -> f32 {
     // 0.90 cutoff (ang = 0.451), so there is no visible dome edge.
     let fade = 1.0 - smoothstep(0.20, 0.44, ang);
     let glow = (10.0 * exp(-pow(ang / 0.035, 2.0)) + 0.5 * exp(-pow(ang / 0.22, 2.0))) * fade;
-    col = col + vec3f(1.0, 0.93, 0.82) * (disc * 26.0 + glow) * 0.16 * params.radiance;
+    skyCol = skyCol + vec3f(1.0, 0.93, 0.82) * (disc * 26.0 + glow) * 0.16 * params.radiance;
   }
 
   // --- Galilean moons (Jupiter) ---
-  let mrad = array<f32, 4>(0.115, 0.10, 0.16, 0.155);
-  let morb = array<f32, 4>(1.75, 2.05, 2.45, 2.85);
-  let mspd = array<f32, 4>(0.055, 0.040, 0.027, 0.019);
-  let mph = array<f32, 4>(0.7, 2.4, 4.1, 5.3);
   var bestT = 1e9;
   var moonHit = -1;
+  var moonC = 0.0;
   if (body == 2) {
     for (var k = 0; k < 4; k = k + 1) {
-      let a = mph[k] + t * mspd[k] * 6.2831;
-      let lc = vec3f(cos(a) * morb[k], 0.012 * sin(a * 3.0 + f32(k)), sin(a) * morb[k]);
-      let wc = toWorldDir(lc);
-      let hh = sphereHit(ro, rd, wc, mrad[k]);
-      if (hh.x > 0.0 && hh.x < bestT) {
-        bestT = hh.x;
-        moonHit = k;
+      let wc = moonWorld(k, t, L);
+      let hh = sphereHit(ro, rd, wc, moonRad(k));
+      let mc = sphereCover(ro, rd, wc, moonRad(k), pixAng);
+      if (mc.x > 0.0) {
+        let tt = select(mc.y, hh.x, hh.x > 0.0 && hh.x < 1e8);
+        if (tt < bestT) {
+          bestT = tt;
+          moonHit = k;
+          moonC = mc.x;
+        }
       }
     }
   }
 
-  // --- Planet sphere ---
+  // --- Planet sphere (analytic limb coverage) ---
   let ph = sphereHit(ro, rd, vec3f(0.0), 1.0);
+  let pcov = sphereCover(ro, rd, vec3f(0.0), 1.0, pixAng);
+  let covP = pcov.x;
+  let hitP = ph.x > 0.0 && ph.x < 1e8;
   var planetT = 1e9;
-  var pLocal = vec3f(0.0);
-  if (ph.x > 0.0) {
+  if (hitP) {
     planetT = ph.x;
-    pLocal = toLocal(normalize(ro + rd * ph.x));
+  } else if (covP > 0.0) {
+    planetT = pcov.y; // tangent distance for partial limb pixels
+  }
+  var pLocal = vec3f(0.0, 0.0, 1.0);
+  if (covP > 0.0) {
+    pLocal = toLocal(normalize(ro + rd * planetT));
   }
 
   // --- Saturn rings: plane intersection, radial lookup ---
@@ -561,51 +729,63 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f) -> f32 {
   if (body == 3) {
     let roL = toLocal(ro);
     let rdL = normalize(toLocal(rd));
-    if (abs(rdL.y) > 1e-4) {
-      let tt = -roL.y / rdL.y;
-      if (tt > 0.0) {
-        let q = roL + rdL * tt;
-        let r = length(q.xz);
-        let u = ringU(r);
-        if (u > 0.0 && u < 1.0) {
-          // Footprint along u from the pixel angle (texel LOD).
-          let du = pixAng * tt / max(abs(rdL.y), 0.2) / (RING_OUT - RING_IN);
-          let rs = textureSampleGrad(ringTex, samp, vec2f(u, 0.5), vec2f(du, 0.0), vec2f(0.0, 0.0));
-          let a0 = clamp(rs.a, 0.0, 0.995);
-          let tau0 = -log(1.0 - a0);
-          let mv = abs(rdL.y);
-          let ms = abs(lLocal.y);
-          // Slant optical depth along the view ray.
-          let aEff = 1.0 - exp(-tau0 / clamp(mv, 0.25, 1.0));
-          // Planet shadow on the ring: sun ray vs the sphere.
-          let bs = dot(q, lLocal);
-          var shadow = 1.0;
-          if (bs < 0.0) {
-            let dm = length(q - lLocal * bs);
-            shadow = smoothstep(0.985, 1.03, dm);
-          }
-          let sameSide = roL.y * lLocal.y > 0.0;
-          let mu = dot(rd, L);
-          // Forward scattering lobe (Sun ahead of the line of sight).
-          let fwdSc = 0.60 + 1.6 * pow(max(mu, 0.0), 5.0);
-          var light = vec3f(0.0);
-          if (sameSide) {
-            // Lit face: Lommel-Seeliger on the ring plane.
-            light = rs.rgb * RING_WARM * (1.5 * ms / (ms + mv + 0.02)) * fwdSc;
-          } else {
-            // Unlit face: Sun light transmitted through the ring, warm and dim.
-            let tauSun = tau0 / clamp(ms, 0.2, 1.0);
-            light = rs.rgb * vec3f(1.0, 0.86, 0.66) * (0.035 + 0.55 * exp(-tauSun)) * fwdSc;
-          }
-          // Sunlight reaching the ring attenuated along its own sun path
-          // (grazing paths through the limb air redden the penumbra; a path
-          // blocked by the planet returns zero, like the geometric shadow).
-          light = light * transmittance(sunDepth(q, lLocal, ap), ap);
-          ringEmit = light * shadow * RING_GAIN;
-          ringAlpha = aEff;
-          ringT = tt;
-        }
+    let dy = abs(rdL.y);
+    let denom = select(1.0, rdL.y, dy > 1e-4);
+    let tt = -roL.y / denom;
+    let q = roL + rdL * tt;
+    let r = length(q.xz);
+    let u = ringU(r);
+    // Exact per-pixel footprint in u (uniform control flow: body is uniform).
+    let gx = abs(dpdx(u));
+    let gy = abs(dpdy(u));
+    let duPix = max(gx + gy, 1e-5);
+    // Rings coverage: analytic 1 px coverage on inner and outer edges.
+    if (dy > 1e-4 && tt > 0.0 && u > -duPix && u < 1.0 + duPix) {
+      let covRing = clamp(u / duPix + 0.5, 0.0, 1.0) *
+        clamp((1.0 - u) / duPix + 0.5, 0.0, 1.0);
+      let uc = clamp(u, 0.0, 1.0);
+      let rs = textureSampleGrad(ringTex, samp, vec2f(uc, 0.5),
+        vec2f(gx, 0.0), vec2f(gy, 0.0));
+      let a0 = clamp(rs.a, 0.0, 0.995);
+      let tau0 = -log(1.0 - a0);
+      let mv = abs(rdL.y);
+      let ms = abs(lLocal.y);
+      // Slant optical depth along the view ray.
+      let aEff = 1.0 - exp(-tau0 / clamp(mv, 0.25, 1.0));
+      // Planet shadow on the ring: coverage of the Sun's disc by the planet's
+      // disc seen from the ring point (extended-sun overlap, widened to the
+      // pixel footprint on the ring plane so the edge is antialiased).
+      let bs = dot(q, lLocal);
+      var shadow = 1.0;
+      if (bs < 0.0) {
+        let rp = length(q);
+        let dm = length(q - lLocal * bs);
+        let sep = asin(clamp(dm / max(rp, 1e-4), 0.0, 1.0));
+        let occ = asin(clamp(1.0 / max(rp, 1e-4), 0.0, 1.0));
+        let pxSep = 0.5 * pixAng * tt / max(abs(rdL.y), 0.05) / max(rp, 0.5);
+        let sunAng = sqrt(SUN_ANG_SATURN * SUN_ANG_SATURN + pxSep * pxSep);
+        shadow = 1.0 - discOverlap(sunAng, occ, sep);
       }
+      let sameSide = roL.y * lLocal.y > 0.0;
+      let mu = dot(rd, L);
+      // Forward scattering lobe (Sun ahead of the line of sight).
+      let fwdSc = 0.60 + 1.6 * pow(max(mu, 0.0), 5.0);
+      var light = vec3f(0.0);
+      if (sameSide) {
+        // Lit face: Lommel-Seeliger on the ring plane.
+        light = rs.rgb * RING_WARM * (1.5 * ms / (ms + mv + 0.02)) * fwdSc;
+      } else {
+        // Unlit face: Sun light transmitted through the ring, warm and dim.
+        let tauSun = tau0 / clamp(ms, 0.2, 1.0);
+        light = rs.rgb * vec3f(1.0, 0.86, 0.66) * (0.035 + 0.55 * exp(-tauSun)) * fwdSc;
+      }
+      // Sunlight reaching the ring attenuated along its own sun path
+      // (grazing paths through the limb air redden the penumbra; a path
+      // blocked by the planet returns zero, like the geometric shadow).
+      light = light * transmittance(sunDepth(q, lLocal, ap), ap);
+      ringEmit = light * shadow * RING_GAIN;
+      ringAlpha = aEff * covRing;
+      ringT = tt;
     }
   }
 
@@ -614,9 +794,10 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f) -> f32 {
   let pc = ro + rd * max(tca, 0.0);
   let dmin = length(pc);
 
-  var tEnd = hitS.y; // atmosphere segment end: surface, ring or shell exit
-  let drawPlanet = planetT < 1e8;
-  if (drawPlanet && planetT < bestT) {
+  // --- Planet foreground (only for covered pixels; tangent point at the limb) ---
+  var fgCol = vec3f(0.0);
+  var fgHaze = 0.0;
+  if (covP > 0.0) {
     let nGeo = pLocal;
     let V = normalize(toLocal(ro) - pLocal);
     let mu = max(dot(nGeo, V), 0.0);
@@ -635,12 +816,10 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f) -> f32 {
       let alb = texG(lunaTex, uvc, g).rgb * GAIN_LUNA;
       let nrm = heightNormal(lunaHeight, uvc, g, nGeo, RELIEF_LUNA);
       let li = airlessLight(nrm, nGeo, V, lLocal);
-      surf = alb * (li * SUN_LIT + NIGHT_AMBIENT) + alb * vec3f(0.35, 0.45, 0.70) * EARTHSHINE; // earthshine
+      surf = alb * (li * SUN_LIT + NIGHT_AMBIENT) + alb * vec3f(0.35, 0.45, 0.70) * EARTHSHINE;
     } else if (body == 1) {
       let alb = texG(marsTex, uvc, g).rgb * GAIN_MARS;
       let nrm = heightNormal(marsHeight, uvc, g, nGeo, RELIEF_MARS);
-      // Lambert x spectral sun-path transmittance: the dusty terminator
-      // softens and reddens from the optical depth, not a smoothstep.
       let li = max(dot(nrm, lLocal), 0.0);
       surf = alb * (li * SUN_LIT) * sunTrans + alb * NIGHT_AMBIENT;
     } else {
@@ -661,65 +840,93 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f) -> f32 {
         alb = flowSample(neptuneTex, uvc, g, 4, t) * GAIN_NEPTUNE;
         k = MINNAERT_NEPTUNE;
       }
-      // Lambert + Minnaert limb darkening: mu0^k * mu^(k-1), times the spectral
-      // sun-path transmittance (no terminator smoothstep: the twilight colour
-      // and softness come from the optical depth and the inscatter below).
       let m0 = max(ndlGeo, 0.0);
       var li = pow(m0, k) * pow(max(mu, 0.04), k - 1.0);
+      if (body == 2) {
+        // Moon shadows on Jupiter's cloud tops (extended-Sun disc overlap).
+        let pWorld = toWorldDir(nGeo);
+        let pixFoot = pixAng * planetT / max(mu, 0.25);
+        li = li * moonShadowOnPlanet(pWorld, L, t, pixFoot);
+      }
       if (body == 3) {
-        li = li * (1.0 - 0.92 * ringShadow(pLocal, lLocal) * step(0.0, ndlGeo));
+        li = li * (1.0 - 0.92 * ringShadow(pLocal, lLocal, pixAng, mu, planetT) * step(0.0, ndlGeo));
       }
       surf = alb * (li * SUN_LIT) * sunTrans + alb * NIGHT_AMBIENT;
     }
     // Heat-haze mask on the disc limb (the atmosphere itself is added below).
     if (hasAtmo) {
-      haze = max(haze, HAZE_LIMB * pow(1.0 - clamp(mu, 0.0, 1.0), 6.0));
+      fgHaze = max(fgHaze, HAZE_LIMB * pow(1.0 - clamp(mu, 0.0, 1.0), 6.0));
     }
-    col = surf * params.radiance * 0.35;
-    tEnd = planetT;
-  } else if (hasAtmo && shellHit && tca > 0.0) {
-    // Heat-haze mask on the annulus just outside the limb, fading with the
-    // closest-approach altitude (the glow itself is raymarched below).
-    let hm = ap.hR;
-    let h = max(dmin - 1.0, 0.0);
-    let lit = smoothstep(-0.30, 0.45, dot(pc / max(dmin, 1e-4), L));
-    let fade = 1.0 - smoothstep(5.0 * hm, 9.0 * hm, h);
-    haze = max(haze, ap.hazeMask * exp(-h / (1.4 * hm)) * (0.45 + 0.55 * lit) * fade);
+    var colF = surf * params.radiance * 0.35;
+    if (shellHit) {
+      let tA = max(hitS.x, 0.0);
+      let tB = min(planetT, ringT);
+      let at = atmosphere(ro, rd, tA, tB, L, ap, jitter);
+      // On the disc the view column is normalised like the sun column (see zenithT).
+      let tv = min(at.transmit / zenithT(ap), vec3f(1.0));
+      colF = colF * tv + at.inscatter * params.radiance * 0.35;
+    }
+    fgCol = colF;
   }
 
-  // Atmosphere along the view ray: aerial perspective over the disc and glow
-  // outside the limb from the same continuous march (cut at a front ring).
-  if (shellHit) {
-    let tA = max(hitS.x, 0.0);
-    let tB = min(tEnd, ringT);
-    let at = atmosphere(ro, rd, tA, tB, L, ap, hash1(dot(frag.xy, vec2f(0.1031, 0.11369))));
-    // On the disc the view column is normalised like the sun column (see zenithT).
-    let tv = select(at.transmit, min(at.transmit / zenithT(ap), vec3f(1.0)), tEnd == planetT);
-    col = col * tv + at.inscatter * params.radiance * 0.35;
+  // --- Background / miss path (full shell chord; only where not fully covered) ---
+  var bgCol = vec3f(0.0);
+  var bgHaze = 0.0;
+  if (covP < 0.999) {
+    var colB = skyCol;
+    if (shellHit) {
+      let tA = max(hitS.x, 0.0);
+      let tB = min(hitS.y, ringT);
+      let at = atmosphere(ro, rd, tA, tB, L, ap, jitter);
+      colB = colB * at.transmit + at.inscatter * params.radiance * 0.35;
+      // Heat-haze mask on the annulus just outside the limb, fading with the
+      // closest-approach altitude (the glow itself is raymarched below).
+      let hm = ap.hR;
+      let h = max(dmin - 1.0, 0.0);
+      let lit = smoothstep(-0.30, 0.45, dot(pc / max(dmin, 1e-4), L));
+      let fade = 1.0 - smoothstep(5.0 * hm, 9.0 * hm, h);
+      bgHaze = max(bgHaze, ap.hazeMask * exp(-h / (1.4 * hm)) * (0.45 + 0.55 * lit) * fade);
+    }
+    bgCol = colB;
+  }
+
+  // --- Planet limb: blend foreground (surface) and background (miss) by coverage ---
+  var col = bgCol;
+  var haze = bgHaze;
+  if (covP >= 0.999) {
+    col = fgCol;
+    haze = fgHaze;
+  } else if (covP > 0.0) {
+    col = mix(bgCol, fgCol, covP);
+    haze = mix(bgHaze, fgHaze, covP);
   }
 
   // Rings in front of whatever is behind them (planet, atmosphere or sky).
   if (ringT < 1e8 && ringT < planetT) {
-    col = mix(col, ringEmit * params.radiance * 0.9, clamp(ringAlpha, 0.0, 1.0));
-    haze = haze * (1.0 - clamp(ringAlpha, 0.0, 1.0));
+    let ra = clamp(ringAlpha, 0.0, 1.0);
+    col = mix(col, ringEmit * params.radiance * 0.9, ra);
+    haze = haze * (1.0 - ra);
   }
 
-  // Moons: opaque, in front of everything behind them.
+  // Moons: opaque, in front of everything behind them (analytic limb coverage).
   if (moonHit >= 0 && bestT < planetT) {
     let k = moonHit;
-    let a = mph[k] + t * mspd[k] * 6.2831;
-    let lc = vec3f(cos(a) * morb[k], 0.012 * sin(a * 3.0 + f32(k)), sin(a) * morb[k]);
-    let wc = toWorldDir(lc);
+    let wc = moonWorld(k, t, L);
     let pw = ro + rd * bestT;
     let nw = normalize(pw - wc);
     let nl = normalize(toLocal(nw));
     let Vm = normalize(toLocal(ro - pw));
     let mum = max(dot(nl, Vm), 0.0);
-    let gm = footprint(nl, bestT, mum, mrad[k], pixAng);
+    let gm = footprint(nl, bestT, mum, moonRad(k), pixAng);
     let alb = moonAlbedo(k, uvOf(nl), gm) * GAIN_MOON;
-    let li = airlessLight(nl, nl, Vm, lLocal);
-    col = (alb * (li * SUN_LIT + NIGHT_AMBIENT)) * params.radiance * 0.35;
-    haze = 0.0;
+    var li = airlessLight(nl, nl, Vm, lLocal);
+    // Eclipses (Jupiter's shadow on the moon) + moon-on-moon shadows.
+    let pWorld = wc + nw * moonRad(k);
+    let pixFootM = pixAng * bestT / max(mum, 0.25);
+    li = li * moonShadowOnMoon(pWorld, k, t, L, pixFootM);
+    let moonCol = (alb * (li * SUN_LIT + NIGHT_AMBIENT)) * params.radiance * 0.35;
+    col = mix(col, moonCol, moonC);
+    haze = haze * (1.0 - moonC);
   }
 
   return vec4f(col, haze);

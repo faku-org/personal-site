@@ -32,6 +32,7 @@ struct VOut {
   @location(1) along: f32,
   @location(2) fade: f32,
   @location(3) id: f32,
+  @location(4) wpx: f32,
 }
 
 fn shellL(shell: u32) -> f32 {
@@ -107,6 +108,7 @@ fn linePoint(line: u32, s: f32) -> vec3f {
   out.along = sc;
   out.fade = pc.z * smoothstep(0.0, 0.05, sc) * (1.0 - smoothstep(0.95, 1.0, sc));
   out.id = f32(line);
+  out.wpx = wpx;
   return out;
 }
 
@@ -128,6 +130,10 @@ fn linePoint(line: u32, s: f32) -> vec3f {
   let head = exp(-pow(d / 0.006, 2.0));
   let tail = select(0.0, exp(d / 0.05), d < 0.0) * 0.25;
   col = col + vec3f(0.75, 0.9, 1.0) * (head * 6.0 + tail) * on;
-  let a = prof * in.fade;
+  // Analytic 1 px coverage across the ribbon edge (across is in half-widths of
+  // wpx pixels): the Gaussian profile is no longer clipped by the quad edge.
+  let edgePx = (1.0 - abs(in.across)) * in.wpx;
+  let cov = clamp(edgePx + 0.5, 0.0, 1.0);
+  let a = prof * in.fade * cov;
   return vec4f(col * params.radiance * a, 0.0);
 }

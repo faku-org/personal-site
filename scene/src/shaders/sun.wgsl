@@ -227,7 +227,12 @@ fn chromosphere(rho: f32, a: f32, t: f32) -> vec3f {
   let disc = b * b - c;
   let t = params.time;
   let rho = sqrt(max(dot(ro, ro) - b * b, 0.0));
-  let px = max(fwidth(rho), 1e-5);
+  // Angular footprint of one pixel (uniform control flow).
+  let pixAng = abs(dpdy(uv.y)) * 2.0 * params.tanHalf;
+  // Signed distance to the photosphere limb in pixels: d(rho)/d(angle) =
+  // sqrt(dist^2 - rho^2) for a sphere centred on the optical axis.
+  let limbGrad = max(pixAng * sqrt(max(params.dist * params.dist - rho * rho, 1e-4)), 1e-6);
+  let px = limbGrad;
   let jitter = hash1(dot(frag.xy, vec2f(0.1031, 0.11369)));
   let a = atan2(rd.y, rd.x);
 
@@ -240,11 +245,11 @@ fn chromosphere(rho: f32, a: f32, t: f32) -> vec3f {
   if (rho > 0.985) {
     let co = corona(ro, rd, tEnd, jitter, t);
     let chrom = chromosphere(rho, a, t);
-    let sky = starfield(rd, 1.0) * 1.6;
+    let sky = starfield(rd, 1.0, pixAng) * 1.6;
     outside = spaceColor + sky + co * params.radiance * 0.4 + chrom * 1.6;
   }
 
-  let cov = clamp((1.0 - rho) / px + 0.5, 0.0, 1.0);
+  let cov = clamp((1.0 - rho) / px + 0.5, 0.0, 1.0); // 1 px analytic coverage
   var col = outside;
   if (cov > 0.0 && disc > 0.0) {
     let th = -b - sqrt(max(disc, 0.0));

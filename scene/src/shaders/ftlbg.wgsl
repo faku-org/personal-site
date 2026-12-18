@@ -14,8 +14,9 @@ struct Params {
 
 @fragment fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
   let rd = cameraRay(uv, params.aspect, params.tanHalf);
+  let pixAng = abs(dpdy(uv.y)) * 2.0 * params.tanHalf;
   let v = params.velocity;
-  var col = spaceColor + starfield(rd, 1.0) * 0.7 * (1.0 - smoothstep(0.05, 0.55, v));
+  var col = spaceColor + starfield(rd, 1.0, pixAng) * 0.7 * (1.0 - smoothstep(0.05, 0.55, v));
 
   let r = length(rd.xy) / max(-rd.z, 0.05);
   let ang = atan2(rd.y, rd.x + 1e-5);

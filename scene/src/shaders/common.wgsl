@@ -75,7 +75,31 @@ fn starTemp(h: f32) -> f32 {
   return mix(2900.0, 11000.0, pow(h, 2.2)) + 22000.0 * pow(h, 30.0);
 }
 
-fn starLayer(lon: f32, lat: f32, cell: f32, prob: f32, seed: f32, sigma: f32, peak: f32) -> vec3f {
+// Abramowitz-Stegun erf approximation (max error ~1.5e-7).
+fn erfApprox(z: f32) -> f32 {
+  let x = abs(z);
+  let t = 1.0 / (1.0 + 0.3275911 * x);
+  let poly = (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t +
+    0.254829592) * t);
+  let y = 1.0 - poly * exp(-x * x);
+  return select(-y, y, z >= 0.0);
+}
+
+// Pixel-box average of a unit-peak Gaussian (1D), footprint px wide.
+// Conserves the star's total flux and removes sub-pixel sparkle/crawl.
+fn gaussBox(x: f32, sigma: f32, px: f32) -> f32 {
+  if (px <= 1e-6) {
+    return exp(-x * x / (2.0 * sigma * sigma));
+  }
+  let inv = 1.0 / (sigma * 1.41421356);
+  let a = inv * (x - 0.5 * px);
+  let b = inv * (x + 0.5 * px);
+  return (sigma * 1.25331414 / px) * (erfApprox(b) - erfApprox(a));
+}
+
+fn starLayer(
+  lon: f32, lat: f32, cell: f32, prob: f32, seed: f32, sigma: f32, peak: f32, px: f32,
+) -> vec3f {
   let g = vec2f(lon, lat) / cell;
   let base = floor(g);
   var acc = vec3f(0.0);
@@ -89,7 +113,7 @@ fn starLayer(lon: f32, lat: f32, cell: f32, prob: f32, seed: f32, sigma: f32, pe
       let h2 = hash2(id + vec2f(seed * 7.0, 13.0));
       let center = (id + 0.12 + h2 * 0.76) * cell;
       let d = vec2f((lon - center.x) * cos(center.y), lat - center.y);
-      let w = exp(-dot(d, d) / (2.0 * sigma * sigma));
+      let w = gaussBox(d.x, sigma, px) * gaussBox(d.y, sigma, px);
       // Power-law magnitudes: many faint stars, a handful of bright ones.
       let mag = 0.02 + peak * pow(h.y, 9.0);
       acc = acc + blackbodyWB(starTemp(h.x), 6500.0) * mag * w;
@@ -99,14 +123,17 @@ fn starLayer(lon: f32, lat: f32, cell: f32, prob: f32, seed: f32, sigma: f32, pe
 }
 
 // dir: unit view direction. sigmaMul > 1 widens stars where the lens
-// compresses the mapping so they do not fall between pixels. HDR output: the
-// brightest stars exceed 1 and pick up bloom.
-export fn starfield(dir: vec3f, sigmaMul: f32) -> vec3f {
+// compresses the mapping so they do not fall between pixels. px is the
+// angular footprint of one pixel (radians, in the same space as sigma): each
+// star is integrated over the pixel box so nothing sparkles or crawls at
+// sub-pixel scale. HDR output: the brightest stars exceed 1 and pick up bloom.
+export fn starfield(dir: vec3f, sigmaMul: f32, px: f32) -> vec3f {
   let lon = atan2(dir.x, -dir.z);
   let lat = asin(clamp(dir.y, -1.0, 1.0));
-  var c = starLayer(lon, lat, 0.075, 0.55, 1.0, 0.0010 * sigmaMul, 4.0);
-  c = c + starLayer(lon, lat, 0.032, 0.55, 2.0, 0.00085 * sigmaMul, 0.8);
-  c = c + starLayer(lon, lat, 0.015, 0.45, 3.0, 0.0007 * sigmaMul, 0.25);
+  let fp = max(px, 0.0);
+  var c = starLayer(lon, lat, 0.075, 0.55, 1.0, 0.0010 * sigmaMul, 4.0, fp);
+  c = c + starLayer(lon, lat, 0.032, 0.55, 2.0, 0.00085 * sigmaMul, 0.8, fp);
+  c = c + starLayer(lon, lat, 0.015, 0.45, 3.0, 0.0007 * sigmaMul, 0.25, fp);
   return c;
 }
 

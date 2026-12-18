@@ -8,6 +8,7 @@ import {
   SCENES,
   LOOK,
   PULSAR_K,
+  findMoonTransit,
   type RenderState,
   type Renderer,
   type SceneId,
@@ -140,6 +141,9 @@ let pendingResize = false
 let frozenU: number | undefined // test hook: pins the transition clock
 let sunsetOn = false // test hook: camera with the Sun right behind the limb
 let sunsetOffDeg: number | undefined
+let transitOn = false // test hook: moon shadow fixed on Jupiter's disc
+let transitTime = 0
+let transitCamTime = 0
 
 // Eye adaptation: when the exposure target changes, start from the previous
 // scene's adaptation and relax toward the new one.
@@ -148,6 +152,15 @@ function adaptTo(from: SceneId, to: SceneId) {
 }
 
 function stateAt(dt: number): RenderState {
+  const st = stateAtRaw(dt)
+  if (transitOn) {
+    st.time = transitTime
+    st.camTime = transitCamTime
+  }
+  return st
+}
+
+function stateAtRaw(dt: number): RenderState {
   adaptEV *= Math.exp(-dt / ADAPT_TAU)
   const st: RenderState = {
     time: simTime,
@@ -218,7 +231,7 @@ function syncButtons() {
 
 function stillState(): RenderState {
   return {
-    time: STILL_TIME[scene],
+    time: transitOn ? transitTime : STILL_TIME[scene],
     dt: 0,
     a: scene,
     mix: 0,
@@ -230,6 +243,7 @@ function stillState(): RenderState {
     pulsar: store.get().pulsar,
     sunset: sunsetOn,
     sunsetOffDeg,
+    ...(transitOn ? { camTime: transitCamTime } : {}),
   }
 }
 
@@ -611,6 +625,22 @@ async function main() {
         sunsetOn = true
         sunsetOffDeg = offDeg
       },
+      // transit(moonIndex 0..3): freeze time + camera with that Galilean moon's
+      // shadow on Jupiter's disc; transit(null) restores the live loop.
+      transit: (moonIndex: number | null) => {
+        if (moonIndex === null) {
+          transitOn = false
+          return
+        }
+        const t = findMoonTransit(moonIndex)
+        transitOn = true
+        transitTime = t.time
+        transitCamTime = t.camTime
+        simTime = t.time
+        if (scene !== 'jupiter') changeScene('jupiter')
+      },
+      // Screen-space geometry of the framed body (CSS px, relative to the canvas).
+      bodyScreen: () => renderer?.getBodyScreen() ?? null,
       store,
       resolved: () => R,
       autoState: () => autoState,

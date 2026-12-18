@@ -102,7 +102,9 @@ fn beams(ro: vec3f, rd: vec3f, rho: f32, tEnd: f32, mw: vec3f, jitter: f32) -> v
 // differential rotation (inner edge laps the outer), filamentary streaks
 // along the orbit, hot inner rim, segmented arcs. Additive; the far side is
 // occluded by the star analytically.
-fn accretionDisk(ro: vec3f, rd: vec3f, rho: f32, b: f32, omega: vec3f, t: f32) -> vec3f {
+fn accretionDisk(
+  ro: vec3f, rd: vec3f, rho: f32, b: f32, omega: vec3f, t: f32, pixAng: f32,
+) -> vec3f {
   if (params.diskOn < 0.5 || params.diskI <= 0.001) {
     return vec3f(0.0);
   }
@@ -114,14 +116,13 @@ fn accretionDisk(ro: vec3f, rd: vec3f, rho: f32, b: f32, omega: vec3f, t: f32) -
   if (tt <= 0.0) {
     return vec3f(0.0);
   }
-  // Occlusion: if this ray meets the star (radius 1) before the disk plane
-  // crossing, the disk there is behind the star.
-  if (rho < 1.0) {
-    let tStar = -b - sqrt(max(1.0 - rho * rho, 0.0));
-    if (tt > tStar) {
-      return vec3f(0.0);
-    }
-  }
+  // Occlusion by the star (geometric radius 1): analytic 1 px coverage of the
+  // limb so the shadow edge on the disk is antialiased instead of a hard arc.
+  let tStar = -b - sqrt(max(1.0 - rho * rho, 0.0));
+  let dist2 = dot(ro, ro);
+  let limbGrad = max(pixAng * sqrt(max(dist2 - rho * rho, 1e-4)), 1e-6);
+  let starCov = clamp((1.0 - rho) / limbGrad + 0.5, 0.0, 1.0);
+  let diskVis = 1.0 - select(0.0, starCov, tt > tStar);
   let pos = ro + rd * tt;
   let r = length(pos);
   if (r < 1.32 || r > 3.3) {
@@ -150,7 +151,7 @@ fn accretionDisk(ro: vec3f, rd: vec3f, rho: f32, b: f32, omega: vec3f, t: f32) -
   let hotIn = blackbodyWB(params.temp * 0.9, 12000.0);
   let coolOut = vec3f(0.45, 0.62, 1.0);
   let tint = mix(hotIn, coolOut, smoothstep(1.35, 2.8, r));
-  return tint * (prof * fil * arcs * dop) * params.diskI * params.radiance * 0.09;
+  return tint * (prof * fil * arcs * dop * diskVis) * params.diskI * params.radiance * 0.09;
 }
 
 @fragment fn fs_main(@location(0) uv: vec2f, @builtin(position) frag: vec4f) -> @location(0) vec4f {
@@ -162,7 +163,10 @@ fn accretionDisk(ro: vec3f, rd: vec3f, rho: f32, b: f32, omega: vec3f, t: f32) -
 
   let b = dot(ro, rd);
   let rho = sqrt(max(dot(ro, ro) - b * b, 0.0));
-  let px = max(fwidth(rho), 1e-4);
+  // Angular footprint of one pixel (uniform control flow).
+  let pixAng = abs(dpdy(uv.y)) * 2.0 * params.tanHalf;
+  let limbGrad = max(pixAng * sqrt(max(params.dist * params.dist - rho * rho, 1e-4)), 1e-6);
+  let px = limbGrad;
 
   // Apparent radius of a star of radius 1 with rs/R = compactness.
   let k = 1.0 - params.compactness;
@@ -176,7 +180,7 @@ fn accretionDisk(ro: vec3f, rd: vec3f, rho: f32, b: f32, omega: vec3f, t: f32) -
   let stretch = clamp(theta / max(abs(thS), 1e-4), 1.0, 4.0);
   let az = normalize(rd.xy + vec2f(1e-6, 0.0));
   let src = vec3f(sin(thS) * az.x, sin(thS) * az.y, -cos(thS));
-  var col = spaceColor + starfield(src, stretch) * 0.8;
+  var col = spaceColor + starfield(src, stretch, pixAng) * 0.8;
 
   // Star surface.
   let cov = clamp((robs - rho) / px + 0.5, 0.0, 1.0);
@@ -229,7 +233,7 @@ fn accretionDisk(ro: vec3f, rd: vec3f, rho: f32, b: f32, omega: vec3f, t: f32) -
   }
   let jit = hash1(dot(frag.xy, vec2f(0.1031, 0.11369)));
   col = col + beams(ro, rd, rho, tEnd, mw, jit) * params.radiance * 0.11;
-  col = col + accretionDisk(ro, rd, rho, b, omega, params.time);
+  col = col + accretionDisk(ro, rd, rho, b, omega, params.time, pixAng);
 
   // Faint haze around the star (hot magnetosphere).
   let haze = exp(-max(rho - robs, 0.0) * 1.2) * 0.35;

@@ -78,6 +78,7 @@ export interface RenderConfig {
   atmoViewSteps: number // atmosphere view-ray steps
   atmoLightSteps: number // atmosphere sun-ray steps per view step
   exposure: number // global exposure multiplier (1 = art-directed)
+  fxaa: boolean // post-AA pass after tonemap/composite (on at Media and above)
 }
 
 // Particle budgets at "scale 1". Buffers are allocated once for MAX_PARTICLE_SCALE.

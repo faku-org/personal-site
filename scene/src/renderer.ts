@@ -67,6 +67,7 @@ export interface Shaders {
   bloomUp: ShaderSource
   blend: ShaderSource
   composite: ShaderSource
+  fxaa: ShaderSource
 }
 
 export interface RenderState {
@@ -545,6 +546,192 @@ function mipChain(data: Uint8Array, w: number, h: number, ch: number) {
   return levels
 }
 
+// --- Planet scenes: slow orbiting camera, fixed sun direction in world space ---
+export const PLANET_BODY: Partial<Record<SceneId, number>> = {
+  luna: 0,
+  marte: 1,
+  jupiter: 2,
+  saturno: 3,
+  neptuno: 4,
+}
+export const PLANET_DIST: Record<number, number> = { 0: 3.9, 1: 4.1, 2: 5.3, 3: 7.2, 4: 4.3 }
+export const PLANET_SPIN: Record<number, number> = { 0: 0.01, 1: 0.02, 2: 0.05, 3: 0.045, 4: 0.04 }
+export const PLANET_TILT: Record<number, number> = { 0: 0.12, 1: 0.44, 2: 0.05, 3: -0.45, 4: 0.49 }
+// Initial spin phase (rad): puts Jupiter's Great Red Spot in view at the still time.
+export const PLANET_SPIN0: Record<number, number> = { 2: 4.2 }
+export const SUN_DIR: V3 = norm([0.75, 0.38, 0.42])
+export function planetCam(t: number, body: number) {
+  const az = 0.85 + t * 0.045
+  const el = 0.16 + 0.05 * Math.sin(t * 0.02)
+  const d = PLANET_DIST[body]!
+  const pos: V3 = [
+    d * Math.sin(az) * Math.cos(el),
+    d * Math.sin(el),
+    d * Math.cos(az) * Math.cos(el),
+  ]
+  const fwd = norm([-pos[0], -pos[1], -pos[2]])
+  const right = norm(cross(fwd, [0, 1, 0]))
+  const up = cross(right, fwd)
+  return { pos, fwd, right, up }
+}
+
+// --- Galilean moons (must match planets.wgsl) --------------------------------
+const MOON_RAD = [0.115, 0.1, 0.16, 0.155]
+const MOON_ORB = [1.75, 2.05, 2.45, 2.85]
+const MOON_SPD = [0.055, 0.04, 0.027, 0.019]
+const MOON_PH = [0.7, 2.4, 4.1, 5.3]
+const MOON_PLANE_TILT = (15 * Math.PI) / 180
+const MOON_PHASE0 = 2.64
+function moonOrbit() {
+  const up: V3 = [0, 1, 0]
+  const L = SUN_DIR
+  const hl: V3 = [L[0], 0, L[2]]
+  const hlLen = Math.hypot(hl[0], hl[1], hl[2]) || 1
+  const h: V3 = [hl[0] / hlLen, 0, hl[2] / hlLen]
+  const cb = Math.cos(MOON_PLANE_TILT)
+  const sb = Math.sin(MOON_PLANE_TILT)
+  const n = norm([up[0] * cb - h[0] * sb, up[1] * cb - h[1] * sb, up[2] * cb - h[2] * sb])
+  const e1 = norm(cross(h, up))
+  const e2 = cross(n, e1)
+  return { e1, e2, n }
+}
+const MOON_BASIS = moonOrbit()
+function moonWorld(k: number, t: number): V3 {
+  const b = MOON_BASIS
+  const a = MOON_PHASE0 + MOON_PH[k]! + t * MOON_SPD[k]! * 6.2831853
+  const orb = MOON_ORB[k]!
+  const wob = 0.012 * Math.sin(a * 3 + k)
+  return [
+    b.e1[0] * Math.cos(a) * orb + b.e2[0] * Math.sin(a) * orb + b.n[0] * wob,
+    b.e1[1] * Math.cos(a) * orb + b.e2[1] * Math.sin(a) * orb + b.n[1] * wob,
+    b.e1[2] * Math.cos(a) * orb + b.e2[2] * Math.sin(a) * orb + b.n[2] * wob,
+  ]
+}
+
+// Find a time + camera for `transit(moonIndex)` so that moon's shadow lands
+// on Jupiter's disc, well framed, isolated and not hidden behind the moon.
+export function findMoonTransit(moonIndex: number): { time: number; camTime: number } {
+  const k = Math.max(0, Math.min(3, Math.floor(moonIndex)))
+  const camTime = 16
+  const cam = planetCam(camTime, 2)
+  const tanHalf = Math.tan((34 * Math.PI) / 360)
+  const proj = (P: V3): [number, number] => {
+    const v: V3 = [P[0] - cam.pos[0], P[1] - cam.pos[1], P[2] - cam.pos[2]]
+    const z = dot(v, cam.fwd)
+    return [dot(v, cam.right) / (z * tanHalf), dot(v, cam.up) / (z * tanHalf)]
+  }
+  const shadowPoint = (j: number, T: number): V3 | null => {
+    const wc = moonWorld(j, T)
+    const c = dot(wc, SUN_DIR)
+    const b2 = dot(wc, wc) - c * c
+    if (c <= 0 || b2 >= 1) return null
+    const s = c - Math.sqrt(Math.max(1 - b2, 0))
+    return [wc[0] - SUN_DIR[0] * s, wc[1] - SUN_DIR[1] * s, wc[2] - SUN_DIR[2] * s]
+  }
+  const scoreAt = (T: number): number => {
+    const wc = moonWorld(k, T)
+    const c = dot(wc, SUN_DIR)
+    const b2 = dot(wc, wc) - c * c
+    if (c <= 0 || b2 >= 1) return -1e9
+    const s = c - Math.sqrt(Math.max(1 - b2, 0))
+    const p: V3 = [wc[0] - SUN_DIR[0] * s, wc[1] - SUN_DIR[1] * s, wc[2] - SUN_DIR[2] * s]
+    const vis = dot(p, cam.pos) - 1
+    if (vis <= 0.15) return -1e9
+    const pp = proj(p)
+    const pw = proj(wc)
+    const rDisc = Math.hypot(pp[0], pp[1])
+    const sep = Math.hypot(pp[0] - pw[0], pp[1] - pw[1])
+    const vv: V3 = [wc[0] - cam.pos[0], wc[1] - cam.pos[1], wc[2] - cam.pos[2]]
+    const len = Math.hypot(vv[0], vv[1], vv[2])
+    const rm = MOON_RAD[k]! / (Math.max(len, 0.1) * tanHalf)
+    let others = 0
+    for (let j = 0; j < 4; j++) {
+      if (j === k) continue
+      const pj = shadowPoint(j, T)
+      if (!pj) continue
+      if (dot(pj, cam.pos) - 1 <= 0.15) continue
+      const q = proj(pj)
+      if (Math.hypot(q[0], q[1]) < 0.68) others++
+    }
+    const target =
+      -Math.abs(rDisc - 0.35) + Math.min(sep - rm * 2, 1) * 2 + Math.min(Math.max(vis, 0), 2) * 0.5
+    return target - 5 * others
+  }
+  const period = 1 / MOON_SPD[k]!
+  let bestScore = -1e9
+  let bestT = 0
+  const coarse = 0.05
+  for (let T = 0; T < period * 10; T += coarse) {
+    const sc = scoreAt(T)
+    if (sc > bestScore) {
+      bestScore = sc
+      bestT = T
+    }
+  }
+  for (let T = bestT - coarse; T <= bestT + coarse; T += 0.0025) {
+    const sc = scoreAt(T)
+    if (sc > bestScore) {
+      bestScore = sc
+      bestT = T
+    }
+  }
+  return { time: bestT, camTime }
+}
+
+// --- getBodyScreen(): exact perspective silhouette of a framed sphere ------
+export interface BodyScreen {
+  x: number // CSS px, relative to the canvas left edge
+  y: number // CSS px, relative to the canvas top edge
+  r: number // CSS px radius (Saturn: the planet, not the rings)
+}
+function sphereScreen(
+  ro: V3,
+  fwd: V3,
+  right: V3,
+  up: V3,
+  rad: number,
+  tanHalf: number,
+  cssW: number,
+  cssH: number,
+): BodyScreen {
+  const f = (cssH * 0.5) / tanHalf
+  const v: V3 = [-ro[0], -ro[1], -ro[2]]
+  const cx = dot(v, right)
+  const cy = dot(v, up)
+  const cz = dot(v, fwd)
+  const d2 = cx * cx + cy * cy + cz * cz
+  const K = d2 - rad * rad
+  // Silhouette conic in image-plane coordinates (u, v) in tan units:
+  // A u^2 + B v^2 + C u v + D u + E v + F = 0.
+  const A = cx * cx - K
+  const B = cy * cy - K
+  const Cc = 2 * cx * cy
+  const D = 2 * cx * cz
+  const E = 2 * cy * cz
+  const F = cz * cz - K
+  const det = 4 * A * B - Cc * Cc
+  let u0 = 0
+  let v0 = 0
+  if (Math.abs(det) > 1e-12) {
+    u0 = (Cc * E - 2 * B * D) / det
+    v0 = (Cc * D - 2 * A * E) / det
+  }
+  const F0 = A * u0 * u0 + B * v0 * v0 + Cc * u0 * v0 + D * u0 + E * v0 + F
+  const Kc = -F0
+  const tr = A + B
+  const diff = A - B
+  const disc = Math.sqrt(Math.max(diff * diff + Cc * Cc, 0))
+  const l1 = 0.5 * (tr + disc)
+  const l2 = 0.5 * (tr - disc)
+  const a = Kc / l1 > 0 ? Math.sqrt(Kc / l1) : 0
+  const b = Kc / l2 > 0 ? Math.sqrt(Kc / l2) : 0
+  return {
+    x: cssW * 0.5 + u0 * f,
+    y: cssH * 0.5 - v0 * f,
+    r: 0.5 * (a + b) * f,
+  }
+}
+
 export function createRenderer(
   api: Api,
   gpu: Gpu,
@@ -789,6 +976,10 @@ export function createRenderer(
       },
     },
   })
+  const fxaa = effect(gpu, sh.fxaa, {
+    label: 'fxaa',
+    set: { samp, params: { texel: [1, 1], threshold: 0.0312, pad: 0 } },
+  })
 
   // --- Size-dependent targets ----------------------------------------------
   type T = {
@@ -796,6 +987,7 @@ export function createRenderer(
     sceneA: Target
     sceneB: Target
     hazed: Target
+    ldr: Target
     down: Target[]
     up: Target[]
   }
@@ -814,12 +1006,13 @@ export function createRenderer(
       sceneA: mk(size, 'scene-a'),
       sceneB: mk(size, 'scene-b'),
       hazed: mk(size, 'hazed'),
+      ldr: target(gpu, { size, format: 'rgba8unorm', label: 'ldr' }),
       down: Array.from({ length: levels }, (_, i) => mk(lv(i), `down-${i}`)),
       up: Array.from({ length: levels - 1 }, (_, i) => mk(lv(i), `up-${i}`)),
     }
   }
   const destroyTargets = (t: T) => {
-    for (const x of [t.scene, t.sceneA, t.sceneB, t.hazed, ...t.down, ...t.up])
+    for (const x of [t.scene, t.sceneA, t.sceneB, t.hazed, t.ldr, ...t.down, ...t.up])
       (x as unknown as { destroy?: () => void }).destroy?.()
   }
   const bind = () => {
@@ -839,6 +1032,7 @@ export function createRenderer(
       bloomTex: tg.up[0]!,
       params: { aspect: size[0] / size[1], bloomNorm: 1 / levels },
     })
+    fxaa.set({ src: tg.ldr, params: { texel: [1 / size[0], 1 / size[1]] } })
     ftlStars.set({ view: { resolution: [size[0], size[1]], aspect: size[0] / size[1] } })
   }
   tg = makeTargets()
@@ -864,35 +1058,7 @@ export function createRenderer(
   // --- Frame ---------------------------------------------------------------
   let frameIndex = 0
   const tanOf = (deg: number) => Math.tan((deg * Math.PI) / 360)
-
-  // Planet scenes: slow orbiting camera, fixed sun direction in world space.
-  const PLANET_BODY: Partial<Record<SceneId, number>> = {
-    luna: 0,
-    marte: 1,
-    jupiter: 2,
-    saturno: 3,
-    neptuno: 4,
-  }
-  const PLANET_DIST: Record<number, number> = { 0: 3.9, 1: 4.1, 2: 5.3, 3: 7.2, 4: 4.3 }
-  const PLANET_SPIN: Record<number, number> = { 0: 0.01, 1: 0.02, 2: 0.05, 3: 0.045, 4: 0.04 }
-  const PLANET_TILT: Record<number, number> = { 0: 0.12, 1: 0.44, 2: 0.05, 3: -0.45, 4: 0.49 }
-  // Initial spin phase (rad): puts Jupiter's Great Red Spot in view at the still time.
-  const PLANET_SPIN0: Record<number, number> = { 2: 4.2 }
-  const SUN_DIR: V3 = norm([0.75, 0.38, 0.42])
-  const planetCam = (t: number, body: number) => {
-    const az = 0.85 + t * 0.045
-    const el = 0.16 + 0.05 * Math.sin(t * 0.02)
-    const d = PLANET_DIST[body]!
-    const pos: V3 = [
-      d * Math.sin(az) * Math.cos(el),
-      d * Math.sin(el),
-      d * Math.cos(az) * Math.cos(el),
-    ]
-    const fwd = norm([-pos[0], -pos[1], -pos[2]])
-    const right = norm(cross(fwd, [0, 1, 0]))
-    const up = cross(right, fwd)
-    return { pos, fwd, right, up }
-  }
+  let bodyScreen: BodyScreen | null = null
 
   // --- Sunset test camera (window.__spike.sunset) -----------------------------
   // Looks at the body centre with the Sun `offDeg` inside the geometric limb,
@@ -1151,6 +1317,52 @@ export function createRenderer(
 
   const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 
+  function computeBodyScreen(st: RenderState, cssW: number, cssH: number): BodyScreen | null {
+    if (
+      st.a === 'ftl' ||
+      st.b === 'ftl' ||
+      st.velocity > 0 ||
+      (st.b !== undefined && st.mix > 0 && st.mix < 1)
+    ) {
+      return null
+    }
+    if (st.a === 'sol') {
+      return sphereScreen(
+        [0, 0, SUN.dist],
+        [0, 0, -1],
+        [1, 0, 0],
+        [0, 1, 0],
+        1,
+        tanOf(SUN.fov),
+        cssW,
+        cssH,
+      )
+    }
+    if (st.a === 'pulsar') {
+      const robs = 1 / Math.sqrt(1 - 0.42)
+      return sphereScreen(
+        [0, 0, PULSAR.dist],
+        [0, 0, -1],
+        [1, 0, 0],
+        [0, 1, 0],
+        robs,
+        tanOf(PULSAR.fov),
+        cssW,
+        cssH,
+      )
+    }
+    if (st.a === 'tierra') {
+      const c = earthCamFor(st)
+      return sphereScreen(c.pos, c.fwd, c.right, c.up, 1, tanOf(EARTH.fov), cssW, cssH)
+    }
+    const body = PLANET_BODY[st.a]
+    if (body !== undefined) {
+      const cam = planetCamFor(st, body)
+      return sphereScreen(cam.pos, cam.fwd, cam.right, cam.up, 1, tanOf(34), cssW, cssH)
+    }
+    return null
+  }
+
   let lastTime = 0
   function render(f: Frame, out: Target, st: RenderState) {
     lastTime = st.time
@@ -1233,7 +1445,19 @@ export function createRenderer(
         veilR: dominant.veilR,
       },
     })
-    f.pass({ target: out, clear: [0, 0, 0, 1], ...span('composite') }, (p) => p.draw(composite))
+    const compTarget = cfg.fxaa ? tg.ldr : out
+    f.pass({ target: compTarget, clear: [0, 0, 0, 1], ...span('composite') }, (p) =>
+      p.draw(composite),
+    )
+    if (cfg.fxaa) {
+      f.pass({ target: out, clear: [0, 0, 0, 1], ...span('fxaa') }, (p) => p.draw(fxaa))
+    }
+    const dpr =
+      typeof (out as unknown as { dpr?: number }).dpr === 'number' &&
+      (out as unknown as { dpr: number }).dpr > 0
+        ? (out as unknown as { dpr: number }).dpr
+        : 1
+    bodyScreen = computeBodyScreen(st, size[0] / dpr, size[1] / dpr)
   }
 
   function setEarthImages(img: EarthImages) {
@@ -1323,6 +1547,7 @@ export function createRenderer(
       ups[0]!.compile(tg.up[0]!),
       blend.compile(tg.scene),
       composite.compile(out),
+      fxaa.compile(out),
     ])
   }
 
@@ -1367,6 +1592,9 @@ export function createRenderer(
     get config() {
       return cfg
     },
+    // Screen geometry of the framed body in CSS pixels relative to the canvas
+    // (updated every frame; null during FTL travel / transitions / no body).
+    getBodyScreen: (): BodyScreen | null => (bodyScreen ? { ...bodyScreen } : null),
   }
 }
 

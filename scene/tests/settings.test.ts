@@ -116,6 +116,7 @@ describe('apply: tier mapping', () => {
       atmoViewSteps: 16,
       atmoLightSteps: 6,
       exposure: 1,
+      fxaa: true,
     })
   })
 

@@ -197,6 +197,18 @@ fn ggx(nh: f32, a: f32) -> f32 {
   return a2 / (PI * d * d);
 }
 
+// Analytic 1 px coverage of the unit sphere limb from the pixel footprint:
+// returns (coverage, tangent distance) for a ray and a sphere at the origin.
+fn sphereCover(ro: vec3f, rd: vec3f, rad: f32, pixAng: f32) -> vec2f {
+  let tca = -dot(ro, rd);
+  let r2 = dot(ro, ro);
+  let h = sqrt(max(r2 - tca * tca, 0.0));
+  // d(distance to axis)/d(pixel angle) = |tca| at the closest-approach point.
+  let grad = max(pixAng * abs(tca), 1e-6);
+  let cov = select(0.0, clamp((rad - h) / grad + 0.5, 0.0, 1.0), tca > 0.0);
+  return vec2f(cov, tca);
+}
+
 @fragment fn fs_main(@location(0) uv: vec2f, @builtin(position) frag: vec4f) -> @location(0) vec4f {
   let ndc = vec2f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
   let ro = params.camPos.xyz;
@@ -204,16 +216,21 @@ fn ggx(nh: f32, a: f32) -> f32 {
     params.camUp.xyz * ndc.y * params.tanHalf);
   let L = normalize(params.sunDir.xyz);
   let jitter = hash1(dot(frag.xy, vec2f(0.1031, 0.11369)));
+  // Angular footprint of one pixel (uniform control flow).
+  let pixAng = abs(dpdy(uv.y)) * 2.0 * params.tanHalf;
 
   let hitG = raySphere(ro, rd, 1.0);
   let hitA = raySphere(ro, rd, R_TOP);
   let hitC = raySphere(ro, rd, 1.0 + CLOUD_H);
-  let ground = hitG.x > 0.0 && hitG.x < 1e8;
+  let covHit = sphereCover(ro, rd, 1.0, pixAng);
+  let cov = covHit.x;
+  let groundHit = hitG.x > 0.0 && hitG.x < 1e8;
+  let tSurf = select(covHit.y, hitG.x, groundHit);
 
   // Texture coordinates (computed in uniform control flow for derivatives).
-  let pG = ro + rd * select(max(-dot(ro, rd), 0.0), hitG.x, ground);
-  let nG = normalize(pG);
-  let eG = toEarth(nG, params.spin);
+  let pG = ro + rd * tSurf;
+  let nGe = normalize(pG);
+  let eG = toEarth(nGe, params.spin);
   let tuv = equirect(eG);
   // Seam-safe gradients: take the smaller of u and wrapped u derivatives.
   let u2 = fract(tuv.x + 0.5);
@@ -226,19 +243,18 @@ fn ggx(nh: f32, a: f32) -> f32 {
   let dtex = textureSampleGrad(day, samp, tuv, dx, dy);
   let ocn = textureSampleGrad(ocean, samp, tuv, dx, dy).r;
 
-  var col = vec3f(0.0);
-  var haze = 0.0;
-  var tEnd = hitA.y;
-  if (ground) {
-    tEnd = hitG.x;
-    let n = nG;
+  var fgCol = vec3f(0.0);
+  var fgHaze = 0.0;
+  if (cov > 0.0) {
+    let n = nGe;
     let V = -rd;
     let NdotL = dot(n, L);
     let sunT = trans(sunDepth(pG + n * 0.0004, L));
     let E = params.sunE * sunT;
 
     // Clouds seen along the view ray (parallax: separate intersection).
-    let pC = ro + rd * hitC.x;
+    let cT = select(tSurf, hitC.x, hitC.x > 0.0 && hitC.x < 1e8);
+    let pC = ro + rd * cT;
     let nC = normalize(pC);
     let cView = cloudDensity(nC, dx, dy);
     // Cloud shadow: walk from the ground to the cloud shell toward the sun.
@@ -270,45 +286,67 @@ fn ggx(nh: f32, a: f32) -> f32 {
     surf = surf + city * (1.0 - 0.85 * cView);
     // City light scattered inside the clouds above them.
     let cloudCol = vec3f(cloudLit) + city * 0.35;
-    col = mix(surf, cloudCol, cView * 0.9);
+    var colG = mix(surf, cloudCol, cView * 0.9);
     // Disc-limb shimmer.
-    haze = AURA_LIMB_MASK * pow(1.0 - max(dot(n, V), 0.0), 3.0);
-  } else {
+    fgHaze = AURA_LIMB_MASK * pow(1.0 - max(dot(n, V), 0.0), 3.0);
+    // Atmosphere between the camera and the ground (tangent point for the
+    // partial-coverage pixels just outside/inside the limb).
+    if (hitA.x < 1e8) {
+      let tA = max(hitA.x, 0.0);
+      let at = atmosphere(ro, rd, tA, tSurf, L, jitter);
+      colG = colG * at.transmit + at.inscatter;
+    }
+    fgCol = colG;
+  }
+
+  var bgCol = vec3f(0.0);
+  var bgHaze = 0.0;
+  if (cov < 0.999) {
     // Space behind the atmosphere: stars and (if in view) the sun disc.
     // Per-ray: the sky behind the limb is sampled along the refracted direction,
     // so the setting Sun is flattened (bottom lifted more than top) and stars
     // near the limb are displaced; scintillation is tangential to the limb.
     let rdS = limbRefract(ro, rd, REFR_K, H_R, params.quality.z, params.time);
-    col = spaceColor + starfield(rdS, 1.0) * params.starGain;
+    var colS = spaceColor + starfield(rdS, 1.0, pixAng) * params.starGain;
     let sd = dot(rdS, L);
-    col = col + blackbodyWB(5800.0, 5800.0) * smoothstep(0.99998, 0.999985, sd) * 4000.0;
+    colS = colS + blackbodyWB(5800.0, 5800.0) * smoothstep(0.99998, 0.999985, sd) * 4000.0;
+    // Atmosphere through the limb air (full shell chord for the miss path).
+    if (hitA.x < 1e8) {
+      let tA = max(hitA.x, 0.0);
+      let atmo = atmosphere(ro, rd, tA, hitA.y, L, jitter);
+      colS = colS * atmo.transmit + atmo.inscatter;
+    }
+    // Aura outside the limb: exp(-h/H) glow with a Rayleigh lobe on the lit side
+    // and a Henyey-Greenstein forward crescent when the Sun is behind the planet.
+    let tca = -dot(ro, rd);
+    if (tca > 0.0) {
+      let pc = ro + rd * tca;
+      let dmin = length(pc);
+      let h = max(dmin - 1.0, 0.0);
+      if (h < 9.0 * AURA_H) {
+        let dens = exp(-h / AURA_H);
+        let cosT = dot(pc / max(dmin, 1e-4), L);
+        let lit = smoothstep(-0.30, 0.45, cosT);
+        let mu = dot(rd, L);
+        let g2 = AURA_G * AURA_G;
+        let hg = (1.0 - g2) / pow(1.0 + g2 - 2.0 * AURA_G * mu, 1.5);
+        let fwdLit = 0.18 + 0.82 * smoothstep(-0.25, 0.05, cosT); // faint full ring even deep in the shadow cone
+        colS = colS + AURA_COL * AURA_I * params.sunE * dens * (0.75 * (1.0 + mu * mu) * lit + 0.12 * hg * fwdLit);
+        let fade = 1.0 - smoothstep(5.0 * AURA_H, 9.0 * AURA_H, h);
+        bgHaze = AURA_MASK * exp(-h / (1.4 * AURA_H)) * (0.45 + 0.55 * max(lit, fwdLit * clamp(hg * 0.2, 0.0, 1.0))) * fade;
+      }
+    }
+    bgCol = colS;
   }
 
-  // Atmosphere between the camera and the surface (or through the limb).
-  let tA = max(hitA.x, 0.0);
-  let atmo = atmosphere(ro, rd, tA, tEnd, L, jitter);
-  if (hitA.x < 1e8) {
-    col = col * atmo.transmit + atmo.inscatter;
-  }
-  // Aura outside the limb: exp(-h/H) glow with a Rayleigh lobe on the lit side
-  // and a Henyey-Greenstein forward crescent when the Sun is behind the planet.
-  let tca = -dot(ro, rd);
-  if (!ground && tca > 0.0) {
-    let pc = ro + rd * tca;
-    let dmin = length(pc);
-    let h = dmin - 1.0;
-    if (h > 0.0 && h < 9.0 * AURA_H) {
-      let dens = exp(-h / AURA_H);
-      let cosT = dot(pc / dmin, L);
-      let lit = smoothstep(-0.30, 0.45, cosT);
-      let mu = dot(rd, L);
-      let g2 = AURA_G * AURA_G;
-      let hg = (1.0 - g2) / pow(1.0 + g2 - 2.0 * AURA_G * mu, 1.5);
-      let fwdLit = 0.18 + 0.82 * smoothstep(-0.25, 0.05, cosT); // faint full ring even deep in the shadow cone
-      col = col + AURA_COL * AURA_I * params.sunE * dens * (0.75 * (1.0 + mu * mu) * lit + 0.12 * hg * fwdLit);
-      let fade = 1.0 - smoothstep(5.0 * AURA_H, 9.0 * AURA_H, h);
-      haze = AURA_MASK * exp(-h / (1.4 * AURA_H)) * (0.45 + 0.55 * max(lit, fwdLit * clamp(hg * 0.2, 0.0, 1.0))) * fade;
-    }
+  var col = bgCol;
+  var haze = bgHaze;
+  if (cov >= 0.999) {
+    col = fgCol;
+    haze = fgHaze;
+  } else if (cov > 0.0) {
+    col = mix(bgCol, fgCol, cov);
+    haze = mix(bgHaze, fgHaze, cov);
   }
   return vec4f(col, haze);
 }

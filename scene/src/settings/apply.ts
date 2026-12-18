@@ -69,6 +69,7 @@ export function renderConfigFor(
     atmoViewSteps: t.atmoView,
     atmoLightSteps: t.atmoLight,
     exposure,
+    fxaa: tier !== 'baja',
   }
 }
 

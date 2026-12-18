@@ -10,8 +10,33 @@
 
 scene(s) rgba16float HDR (alpha legacy, ignored) -> [crossfade] -> haze (FTL exit burst + reserved warp-bubble slot; NO atmosphere/gravity resampling)
 -> bloom: N-level (`bloomMips`, 5-8; 7 at Alta) 13-tap downsample (Karis on level 0) + 3x3 tent upsample, energy-conserving mix
--> composite: lens veil + 6-spike starburst, exposure (+ eye adaptation), AgX / ACES fitted (blended per scene), dither.
+-> composite: lens veil + 6-spike starburst, exposure (+ eye adaptation), AgX / ACES fitted (blended per scene), dither
+-> [optional] FXAA 3.11-style post pass on the display-encoded LDR frame (`fxaa.wgsl`, `RenderConfig.fxaa`, on at Media and above; composite writes `ldr` then FXAA resolves to the output).
 Per-scene look lives in `LOOK` (renderer.ts). Blackbody fit in common.wgsl (`blackbody`, `blackbodyWB`), mirrored in JS (`blackbodyRGB`).
+
+## Antialiasing, moon shadows & body screen rect
+
+- Analytic pixel-footprint coverage (1 px signed distance, `pixAng`, no fixed smoothstep widths):
+  - sphere limbs of every planet, the Galilean moons, Earth (each foreground hit vs miss path blended by pixel coverage), the Sun (`sqrt(dist^2-rho^2)` limb gradient) and the pulsar (apparent photosphere radius `robs`).
+  - Saturn ring inner/outer edges (exact `fwidth/du/dv` footprint, mip LOD via `textureSampleGrad`), ring shadow on the planet (footprint-filtered radial lookup + edge coverage), planet shadow on rings (extended-Sun disc overlap, broadened by ring-plane pixel footprint).
+  - pulsar field lines (ribbon edge coverage from interpolated `wpx`), pulsar disk occlusion edge (analytic coverage of the geometric star limb), FTL streak/dot capsules (analytical SDF coverage in pixels, round dots at rest).
+  - starfield: each star is integrated over the pixel box (`gaussBox` + `erfApprox` in common.wgsl), conserving flux and killing sub-pixel sparkle/crawl. `starfield(dir, sigmaMul, px)` takes the angular pixel footprint.
+  - FXAA 3.11-style post pass (`fxaa.wgsl`): luma gradient along edge, 4 bilinear taps, threshold ~0.0312. Toggle `RenderConfig.fxaa` (Baja off, Media+ on); costs ~0.01 ms at 720p.
+- Galilean moon shadows (`planets.wgsl`): circle-circle disc overlap (`discOverlap`) of the Sun's disc (angular radius 0.05 deg at Jupiter, 0.027 deg at Saturn) by the occluder's disc, with pixel-footprint broadening so the sub-pixel physical penumbra blends over ~1 px:
+  - moon shadows on Jupiter's cloud tops (`moonShadowOnPlanet`, all four moons multiply),
+  - Jupiter's shadow on each moon (eclipses) and moon-on-moon shadows (`moonShadowOnMoon`),
+  - the moons orbit in one world-frame plane tilted 15 deg toward the Sun (`MOON_PLANE_TILT`, `MOON_PHASE0 = 2.64`) and are no longer spun with the planet's surface rotation; this guarantees all four moons can transit Jupiter's disc.
+- `getBodyScreen(): { x, y, r } | null` on the renderer's public object, updated every frame: framed body centre and radius in CSS pixels relative to the canvas, from the exact perspective silhouette conic of the shader sphere (Saturn = planet radius, no rings; Earth is off-axis so its projected silhouette is a slight ellipse: we return the ellipse centre and mean semi-axis radius, residual ±2.4 px). Null during FTL / transitions / when no body is framed (`ftl`). Also exposed for tests as `window.__spike.bodyScreen()`.
+- Test hook `window.__spike.transit(moonIndex 0..3 | null)`: freezes time and camera on a transit where that moon's shadow is centred and isolated on Jupiter's disc; `null` restores the live loop.
+
+### Measured GPU ms after AA + FXAA + shadows (Edge, RTX 5070, 1280x720, tier Alta)
+
+| frame         | sol  | pulsar | tierra | luna | marte | jupiter | saturno | neptuno | ftl  |
+| ------------- | ---- | ------ | ------ | ---- | ----- | ------- | ------- | ------- | ---- |
+| before (HEAD) | 1.39 | 0.57   | 0.34   | 0.27 | 0.39  | 0.36    | 0.31    | 0.40    | 0.33 |
+| after         | 1.53 | 0.67   | 0.42   | 0.38 | 0.49  | 0.48    | 0.42    | 0.50    | 0.47 |
+
+(All under 2 ms; FXAA itself ~0.01 ms.)
 
 ## Art-direction choices worth knowing
 

@@ -14,6 +14,7 @@ import bloomDown from './shaders/bloomdown.wgsl'
 import bloomUp from './shaders/bloomup.wgsl'
 import blend from './shaders/blend.wgsl'
 import composite from './shaders/composite.wgsl'
+import fxaa from './shaders/fxaa.wgsl'
 
 export const shaders: Shaders = {
   sun,
@@ -31,4 +32,5 @@ export const shaders: Shaders = {
   bloomUp,
   blend,
   composite,
+  fxaa,
 }

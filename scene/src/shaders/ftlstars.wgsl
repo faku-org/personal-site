@@ -17,6 +17,8 @@ struct VOut {
   @location(0) across: f32,
   @location(1) along: f32,
   @location(2) color: vec3f,
+  @location(3) wpx: f32,
+  @location(4) lenPx: f32,
 }
 
 @vertex fn vs_main(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
@@ -60,11 +62,21 @@ struct VOut {
   let shifted = mix(tint, vec3f(0.55, 0.78, 1.0), view.velocity * 0.75);
   let bright = (0.30 + 1.1 * s.w * s.w) * (1.0 + view.velocity * 0.9) * clamp(5.0 / zw, 0.4, 2.2);
   out.color = shifted * bright * fadeFar / (1.0 + pxLen * 0.012);
+  out.wpx = widthPx;
+  out.lenPx = pxLen;
   return out;
 }
 
 @fragment fn fs_main(in: VOut) -> @location(0) vec4f {
+  // Analytic coverage of a capsule (pixel-space signed distance to the
+  // head-tail segment, radius = half-width): blends over ~1 px so the streak
+  // / dot silhouette is antialiased and dots stay round at rest.
+  let x = in.along * (in.lenPx + 2.0 * in.wpx) - in.wpx;
+  let y = in.across * in.wpx;
+  let dx = max(max(-x, x - in.lenPx), 0.0);
+  let sd = sqrt(dx * dx + y * y) - in.wpx;
+  let cov = clamp(0.5 - sd, 0.0, 1.0);
   let prof = exp(-in.across * in.across * 2.6);
   let tailFade = pow(clamp(in.along, 0.0, 1.0), 1.7);
-  return vec4f(in.color * prof * tailFade, 0.0);
+  return vec4f(in.color * prof * tailFade * cov, 0.0);
 }

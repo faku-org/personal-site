@@ -60,6 +60,7 @@ const names = {
   bloomUp: 'bloomup',
   blend: 'blend',
   composite: 'composite',
+  fxaa: 'fxaa',
 } as const
 const shaders = {} as Shaders
 for (const [k, n] of Object.entries(names)) (shaders as any)[k] = await load(n)
