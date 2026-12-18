@@ -23,5 +23,14 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      # typecheck + lint + format:check + test (same as local `bun run check`)
+      # typecheck + lint + format:check + test + build + site check (same as local `bun run check`)
       - run: bun run check
+
+      # Publish the machine-readable report even when the check failed.
+      - name: Upload site check report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-check-report
+          path: reports/site-check.json
+          if-no-files-found: ignore

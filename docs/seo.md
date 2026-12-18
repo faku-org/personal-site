@@ -50,6 +50,29 @@ the HTML they download.
 - **A new social card**: edit `scripts/generate-og.py`, run `python -I scripts/generate-og.py`
   (needs Pillow; uses Arial Bold from `C:\Windows\Fonts` in place of Inter).
 
+## Publication gate
+
+`bun scripts/site-check.ts` checks the built site for the pieces above and writes
+`reports/site-check.json` (a list of `failures` with `id`, `category`, `target`, `message`,
+`expected` and `found`). It exits non-zero when anything is missing. `bun run check` runs it
+through `bun run site:check` (which builds first), and `.github/workflows/checks.yml` uploads
+the JSON as the `site-check-report` artifact even when the job fails.
+
+- **Open Graph**: required `og:*` tags on every page, a real 1200x630 card in `dist/` with declared
+  dimensions and type, Twitter card tags, `article:published_time` on article pages.
+- **Favicon**: icon, touch icon and manifest links resolve to valid images with matching sizes;
+  the manifest lists 192x192 and 512x512 icons; nothing is the Vite template logo.
+- **SEO**: title, description, canonical, `lang`, one `h1`, robots meta, `og:url`, JSON-LD,
+  unique titles/descriptions per page, `sitemap.xml` covering every indexable page, `robots.txt`.
+- **GEO/AEO**: readable `#root` content without JavaScript, `/llms.txt` alternate link,
+  `llms.txt` and `llms-full.txt`, explicit `Allow: /` groups for the main AI crawlers, and a
+  complete `Person`/`WebSite` entity graph.
+- **House code rules**: strict TypeScript, Bun only (lockfile, scripts, docs), no Vite template
+  leftovers, no production sourcemaps, no `console.log`/`debugger` in `src/`, required scripts and
+  the `check` wiring.
+- **Workflows**: `checks.yml` and `format.yml` run on PRs and `main` on GitHub-hosted runners with
+  Bun and a frozen lockfile, run the checks, and upload the report with `if: always()`.
+
 ## Verify after deploy
 
 ```bash
