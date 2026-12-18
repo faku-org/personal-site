@@ -155,17 +155,49 @@ export default function TimelinePage() {
   )
 }
 
+/** An era with more projects than this gets a filter by organisation above the list. */
+const FILTER_FROM = 6
+
 function EraSection({ era, onOpen }: { era: Era; onOpen: (p: Project) => void }) {
   const { t } = useLocale()
-  const items = byEra(era.id)
+  const all = byEra(era.id)
+  const [org, setOrg] = useState<string | null>(null)
+  const orgs = [...new Set(all.map((p) => p.org))]
+  const filterable = all.length >= FILTER_FROM && orgs.length > 1
+  const items = filterable && org ? all.filter((p) => p.org === org) : all
   return (
     <>
       <header className="tl__head">
         <p className="tl__eyebrow tabular">{era.range}</p>
         <h2 className="tl__heading">{t(era.label)}</h2>
         <p className="tl__blurb">{t(era.blurb)}</p>
-        <p className="tl__count tabular">{t(ui.projectCount)(items.length)}</p>
+        <p className="tl__count tabular" aria-live="polite">
+          {t(ui.projectCount)(items.length)}
+        </p>
       </header>
+      {filterable && (
+        <div className="tl__filter" role="group" aria-label={t(ui.orgsLabel)}>
+          <button
+            type="button"
+            className="tag"
+            aria-pressed={org === null}
+            onClick={() => setOrg(null)}
+          >
+            {t(ui.blogDateAll)}
+          </button>
+          {orgs.map((id) => (
+            <button
+              key={id}
+              type="button"
+              className="tag"
+              aria-pressed={org === id}
+              onClick={() => setOrg(org === id ? null : id)}
+            >
+              {orgById[id].name}
+            </button>
+          ))}
+        </div>
+      )}
       <ol className="tl__projects">
         {items.map((p) => (
           <li key={p.id}>

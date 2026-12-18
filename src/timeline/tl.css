@@ -121,6 +121,13 @@
   font-stretch: 118%;
 }
 
+.tl__filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -12px;
+}
+
 /* Rows: orgs and projects. No fill; the glass stroke appears on hover and focus. */
 .tl__orgs,
 .tl__projects {
@@ -264,16 +271,21 @@
   animation: dock-in var(--dur-panel) var(--ease-out);
 }
 
-/* The page dims behind the dock, nearly to black under it, so nothing reads through its text. */
+/* The page recedes behind the dock: a flat dim over it. The dock itself paints nothing. */
 .dock::backdrop {
-  background: linear-gradient(
-    to left,
-    rgb(3 5 11 / 0.98) 0,
-    rgb(3 5 11 / 0.97) min(500px, 100vw),
-    rgb(3 5 11 / 0.8) calc(min(500px, 100vw) + 120px),
-    rgb(3 5 11 / 0.78)
-  );
+  background: rgb(3 5 11 / 0.72);
   animation: fade-in var(--dur-panel) var(--ease-out);
+}
+
+/* The dock's own edge scrim: the sky colour, solid under the column and easing off over 96 px beside
+   it, so nothing of the page reads through the dock's text. */
+.dock::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 -96px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(to right, transparent, rgb(3 5 11) 96px);
 }
 
 .dock__frame {
@@ -471,12 +483,14 @@
     overflow-x: auto;
     scrollbar-width: none;
     margin: 0 -16px;
-    padding: 0 16px;
+    padding: 0 40px 0 16px;
     border-bottom: var(--stroke-hair) solid var(--color-line);
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
   }
 
   .tl__group {
     display: flex;
+    flex: none;
   }
 
   .tl__group:last-child {

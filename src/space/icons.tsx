@@ -14,13 +14,13 @@ import {
   ChevronRight,
   CircleAlert,
   Compass,
-  Cross,
   History,
   Mail,
   RotateCw,
   Search,
   SkipForward,
   SlidersHorizontal,
+  X,
 } from 'runeicons-react'
 
 type P = { size?: number }
@@ -35,7 +35,7 @@ function wrap(Rune: ComponentType<{ size?: number }>) {
 }
 
 export const SettingsIcon = wrap(SlidersHorizontal)
-export const CloseIcon = wrap(Cross)
+export const CloseIcon = wrap(X)
 export const ChevronLeftIcon = wrap(ChevronLeft)
 export const ChevronRightIcon = wrap(ChevronRight)
 export const ArrowLeftIcon = wrap(ArrowLeft)

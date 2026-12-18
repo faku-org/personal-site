@@ -58,6 +58,7 @@ export default function SpaceShell() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [startHint, setStartHint] = useState(() => bodyFromHash() === null)
   const panelRef = useRef<HTMLElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
   const booted = useRef(false)
 
   // First load: deep link -> that stop; otherwise the FTL exit into the map (once per session).
@@ -120,21 +121,38 @@ export default function SpaceShell() {
     ),
   )
 
-  // The panel takes part of the canvas; the scene keeps the body centred in what is left.
+  // The panel (and the route column beside it on desktop) takes part of the canvas; the scene keeps the
+  // body centred in what is left. The halo fades out where that free area ends.
   useEffect(() => {
-    if (!scene) return
+    const root = rootRef.current
+    if (!scene || !root) return
     const el = panelRef.current
-    if (!panelOpen || !el) {
+    if (!panelOpen || view.trip || !el) {
       scene.setViewInset({})
       return
     }
-    const apply = () =>
-      scene.setViewInset(narrow ? { bottom: el.offsetHeight } : { right: el.offsetWidth + 16 })
+    const apply = () => {
+      if (narrow) {
+        scene.setViewInset({ bottom: el.offsetHeight })
+        root.style.setProperty('--clip-r', '0px')
+        root.style.setProperty('--fade-r', '0px')
+        root.style.setProperty('--clip-b', `${el.offsetHeight}px`)
+        root.style.setProperty('--fade-b', '48px')
+        return
+      }
+      const route = document.getElementById('space-route')
+      const left = route ? Math.round(route.getBoundingClientRect().right) + 16 : 0
+      scene.setViewInset({ left, right: el.offsetWidth + 16 })
+      root.style.setProperty('--clip-r', `${el.offsetWidth + 16}px`)
+      root.style.setProperty('--fade-r', '56px')
+      root.style.setProperty('--clip-b', '0px')
+      root.style.setProperty('--fade-b', '0px')
+    }
     apply()
     const ro = new ResizeObserver(apply)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [scene, panelOpen, narrow])
+  }, [scene, panelOpen, narrow, view.trip])
 
   // Keyboard: arrows walk the route, Esc closes the topmost layer (the dialog handles its own).
   useEffect(() => {
@@ -169,7 +187,9 @@ export default function SpaceShell() {
 
   return (
     <div
+      ref={rootRef}
       className="space"
+      data-dialog={settingsOpen ? 'open' : 'closed'}
       data-panel={showPanel ? 'open' : 'closed'}
       data-trip={view.trip ? 'on' : 'off'}
       data-map={view.camera === 'map' ? 'on' : 'off'}

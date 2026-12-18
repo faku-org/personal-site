@@ -60,6 +60,7 @@ export interface ScreenCircle {
 
 /** Space the host's UI takes over the canvas; the scene keeps the focused body centred in the rest. */
 export interface ViewInset {
+  left?: number
   right?: number
   bottom?: number
 }

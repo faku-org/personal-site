@@ -2,12 +2,14 @@
 
 | File                                                            | What                                                              |
 | --------------------------------------------------------------- | ----------------------------------------------------------------- |
-| [`design-system.md`](design-system.md)                          | Design system of the site                                         |
+| [`../DESIGN.md`](../DESIGN.md)                                  | Design language of the site (night glass): tokens, glass, motion  |
+| [`design-system.md`](design-system.md)                          | Superseded: the old Swiss system, kept for history                |
 | [`seo.md`](seo.md)                                              | Head tags, JSON-LD, sitemap, llms files                           |
 | [`content-sources.md`](content-sources.md)                      | Where every date, stack and story in `src/config.ts` comes from   |
 | [`scene-architecture.md`](scene-architecture.md)                | Scene as the site's navigation: API, data, audio, SEO, migration  |
 | [`../scene/NOTES.md`](../scene/NOTES.md)                        | WebGPU space scene (vgpu): pipeline, shaders, quality tiers       |
 | [`fixes-2026-12-18-v0.2.3/`](fixes-2026-12-18-v0.2.3/README.md) | Batch of fixes for the space scene                                |
+| [`fixes-2026-12-18-v0.4.0/`](fixes-2026-12-18-v0.4.0/README.md) | Faku's review of v0.4.0: UI, halo, scene, blog and timeline       |
 | [`../scene/ASSETS.md`](../scene/ASSETS.md)                      | Planet and Earth textures: sources, licences, credits, processing |
 
 Version: see `package.json`.

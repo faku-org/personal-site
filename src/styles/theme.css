@@ -36,18 +36,18 @@
 
   /* Colour roles. Ratios are text over --color-sky (#03050b); over the scene they are measured, see DESIGN.md. */
   --color-sky: #03050b; /* the canvas: night behind everything */
-  --color-ink: #f4f1ea; /* starlight. 18.4:1 */
-  --color-ink-2: #c8c5be; /* secondary text. 12.0:1 */
+  --color-ink: #f4f1ea; /* starlight. 18.1:1 */
+  --color-ink-2: #c8c5be; /* secondary text. 11.8:1 */
   --color-ink-3: #9a978f; /* tertiary, meta and captions. 7.0:1 */
   --color-line: rgb(244 241 234 / 0.2); /* hairline, decorative (non-text) */
   --color-line-strong: rgb(
     244 241 234 / 0.48
-  ); /* control outline, 3.4:1 against sky (non-text, ≥ 3:1) */
+  ); /* control outline, 4.5:1 against sky (non-text, ≥ 3:1) */
   --color-glint: rgb(255 255 255 / 0.92); /* specular highlight on a glass stroke */
   --color-shade: rgb(0 0 0 / 0.45); /* edge darkening just inside a glass stroke */
-  --color-live: #8fe0b4; /* status: live. 13.4:1 */
-  --color-building: #f0c97e; /* status: in progress. 12.6:1 */
-  --color-danger: #ff9d92; /* destructive and errors. 9.6:1 */
+  --color-live: #8fe0b4; /* status: live. 13.1:1 */
+  --color-building: #f0c97e; /* status: in progress. 13.0:1 */
+  --color-danger: #ff9d92; /* destructive and errors. 10.2:1 */
 
   /* Type: one family (Archivo, width + weight axes), mono only for code. */
   --font-sans: 'Archivo', ui-sans-serif, system-ui, sans-serif;
@@ -93,7 +93,7 @@
   --dur-panel: 180ms;
   --dur-layout: 240ms;
   --dur-section: 200ms;
-  --dur-halo-turn: 72s;
+  --dur-halo-turn: 28s;
   --press: 0.98;
 
   /* The scene's light comes from the upper right on every framed body (Sun to the right of the camera). */
@@ -215,6 +215,7 @@
     inset: var(--stroke-hair);
     border-radius: calc(var(--r, var(--radius-control)) - var(--stroke-hair));
     box-shadow: inset 0 0 0 var(--stroke-hair) var(--color-shade);
+    opacity: min(1, calc(var(--glass) * 2));
   }
 
   /* Controls: text and an outline, never a fill. */

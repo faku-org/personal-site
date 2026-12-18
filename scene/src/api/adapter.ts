@@ -181,7 +181,7 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
   }
   let phase: ScenePhase = 'booting'
   let cameraMode: CameraMode = 'focus'
-  let inset: Required<ViewInset> = { right: 0, bottom: 0 }
+  let inset: Required<ViewInset> = { left: 0, right: 0, bottom: 0 }
   let simTime = 0
   let scroll = 0
   let lastNow = 0
@@ -718,7 +718,7 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     // Earth is framed off-centre (camera looks at x = 0.62, ~9.4 deg left of the planet).
     const cxFrac = s === 'tierra' ? 0.5 - 0.5 * (0.1655 / (0.3057 * aspect)) : 0.5
     return {
-      x: box.left + cxFrac * box.w - inset.right / 2,
+      x: box.left + cxFrac * box.w + (inset.left - inset.right) / 2,
       y: box.top + 0.5 * box.h - inset.bottom / 2,
       r: frac * box.h,
     }
@@ -784,11 +784,17 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       return cameraMode
     },
     setViewInset(i) {
-      inset = { right: Math.max(0, i.right ?? 0), bottom: Math.max(0, i.bottom ?? 0) }
+      inset = {
+        left: Math.max(0, i.left ?? 0),
+        right: Math.max(0, i.right ?? 0),
+        bottom: Math.max(0, i.bottom ?? 0),
+      }
       if (!canvas) return
       canvas.style.transition = isReduced() ? '' : 'translate 240ms cubic-bezier(0.2, 0, 0, 1)'
       canvas.style.translate =
-        inset.right || inset.bottom ? `${-inset.right / 2}px ${-inset.bottom / 2}px` : ''
+        inset.left || inset.right || inset.bottom
+          ? `${(inset.left - inset.right) / 2}px ${-inset.bottom / 2}px`
+          : ''
     },
     pick(x, y) {
       let hit: BodyId | null = null
