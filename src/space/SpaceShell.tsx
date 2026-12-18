@@ -132,6 +132,8 @@ export default function SpaceShell() {
       return
     }
     const apply = () => {
+      root.style.setProperty('--panel-b', `${Math.round(el.getBoundingClientRect().bottom)}px`)
+      root.style.setProperty('--panel-h', `${el.offsetHeight}px`)
       if (narrow) {
         scene.setViewInset({ bottom: el.offsetHeight })
         root.style.setProperty('--clip-r', '0px')

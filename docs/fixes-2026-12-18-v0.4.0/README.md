@@ -26,3 +26,23 @@ Faku's review of PR #9 at v0.4.0. Earlier batch: [`../fixes-2026-12-18-v0.2.3/`]
 
 - [~] Redesign Blog and Línea del tiempo in the new language: visual first, then content. Visual done; content
   waits on the copy rewrite; the 11-project "Velocidad" era still scrolls on desktop.
+
+## Batch 2: camera, panel, sky, sound (Faku)
+
+Reference: Faku's camera diagram (approach path that swings around the planet into the final view) and his earlier
+concept (planet centred, the Sun visible far off when the camera rotates).
+
+- [ ] Drag to rotate around the planet (full turn, the Sun comes into view), same for every body.
+- [ ] Arrival at a planet: the camera approaches along a curve that passes the planet, swings around it and settles
+      into the final view (diagram).
+- [ ] Arrival at the Sun: the camera drops from above, then settles into its final view.
+- [x] The planet panel stretched to the bottom of the screen and left a large black empty area under short content.
+      Now the panel and its scrim end where the content ends (desktop + phone, verified on shots).
+- [ ] The cosmic background is low resolution.
+- [ ] Sounds.
+- [ ] FTL: blur + distortion at the screen edges during travel.
+- [ ] Found while checking: the view inset moves the canvas with a CSS translate, which leaves an uncovered strip at
+      the right edge; on phones a big body (the Sun) is cropped at the sides. Move the inset into the camera
+      (principal-point offset) and fit the body inside the free area.
+- [ ] Map side: the Sun goes on the right and the planets in order toward the left (Faku's concept puts the Sun to
+      the right; confirm).

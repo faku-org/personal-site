@@ -102,6 +102,12 @@
   bottom: 0;
   width: 540px;
   opacity: 0;
+  /* Darken only as far down as the panel reaches (--panel-b, set by SpaceShell), then fade out. */
+  mask-image: linear-gradient(
+    to bottom,
+    #000 calc(var(--panel-b, 100%) - 40px),
+    transparent calc(var(--panel-b, 100%) + 160px)
+  );
   background: linear-gradient(
     to left,
     rgb(3 5 11 / 0.9) 0%,
@@ -402,7 +408,8 @@
   position: absolute;
   top: 84px;
   right: 24px;
-  bottom: 24px;
+  /* Height follows the content, capped by the viewport: a short panel never leaves an empty column. */
+  max-height: calc(100dvh - 108px);
   width: min(392px, calc(100vw - 48px));
   display: flex;
   flex-direction: column;
@@ -463,7 +470,7 @@
 }
 
 .panel__body {
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1169,7 +1176,8 @@
     top: auto;
     left: 0;
     width: auto;
-    height: min(78dvh, 660px);
+    height: calc(var(--panel-h, 62dvh) + 120px);
+    mask-image: none;
     background: linear-gradient(
       to top,
       rgb(3 5 11 / 0.92) 0%,
@@ -1255,7 +1263,7 @@
     right: 0;
     bottom: 0;
     width: auto;
-    height: min(62dvh, 560px);
+    max-height: min(62dvh, 560px);
     padding: 8px 16px 0;
     animation-name: sheet-in;
   }
