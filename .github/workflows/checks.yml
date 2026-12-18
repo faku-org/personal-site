@@ -25,3 +25,9 @@ jobs:
 
       # typecheck + lint + format:check + test (same as local `bun run check`)
       - run: bun run check
+
+  site:
+    # Temporary test of the shared gate on the wefaber/.github feature branch.
+    uses: wefaber/.github/.github/workflows/site.yml@feat/site-gate
+    with:
+      gate-ref: feat/site-gate
