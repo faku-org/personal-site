@@ -1,0 +1,13 @@
+name: Site gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  site:
+    uses: wefaber/.github/.github/workflows/site.yml@main

@@ -50,6 +50,29 @@ the HTML they download.
 - **A new social card**: edit `scripts/generate-og.py`, run `python -I scripts/generate-og.py`
   (needs Pillow; uses Arial Bold from `C:\Windows\Fonts` in place of Inter).
 
+## Publication gate
+
+`.github/workflows/site.yml` calls the shared reusable workflow
+`wefaber/.github/.github/workflows/site.yml@main` on every pull request and push to `main`. The
+workflow installs, builds and runs the site gate from `wefaber/.github` against `dist/` and the
+repo; it fails when anything below is missing and uploads `reports/site-check.json` as the
+`site-check-report` artifact even when it fails. The JSON shows every failure with `id`,
+`category`, `target`, `message`, `expected` and `found`.
+
+- **Open Graph**: required `og:*` tags on every page, a real 1200x630 card in `dist/` with declared
+  dimensions and type, Twitter card tags, `article:published_time` on article pages.
+- **Favicon**: icon, touch icon and manifest links resolve to valid images with matching sizes;
+  the manifest lists 192x192 and 512x512 icons; nothing is the Vite template logo.
+- **SEO**: title, description, canonical, `lang`, one `h1`, robots meta, `og:url`, JSON-LD,
+  unique titles/descriptions per page, `sitemap.xml` covering every indexable page, `robots.txt`.
+- **GEO/AEO**: readable `#root` content without JavaScript, `/llms.txt` alternate link,
+  `llms.txt` and `llms-full.txt`, explicit `Allow: /` groups for the main AI crawlers, and a
+  complete `Person`/`WebSite` entity graph.
+- **House code rules**: strict TypeScript, Bun only (lockfile, scripts, docs), no Vite template
+  leftovers, no production sourcemaps, no `console.log`/`debugger` in `src/`.
+- **Workflows**: a workflow calls the shared site gate on `pull_request` and `push` to `main` with
+  `contents: read`.
+
 ## Verify after deploy
 
 ```bash
