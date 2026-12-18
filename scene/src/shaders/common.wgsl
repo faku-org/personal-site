@@ -110,6 +110,48 @@ export fn starfield(dir: vec3f, sigmaMul: f32) -> vec3f {
   return c;
 }
 
+// Atmospheric limb refraction of the BACKGROUND, per ray (never a screen-space
+// resample, so nothing in the foreground is bent). A ray that misses the solid
+// unit sphere centred at the origin but crosses its air is deflected toward the
+// centre by delta = K * exp(-h / H), h = altitude of its closest approach. The
+// returned direction is where that light really came from: sample the stars and
+// the Sun with it, keep the geometry on `rd`. A disc behind the limb is lifted
+// most at its bottom edge (flattened), the way ISS photos show the setting Sun.
+// Scintillation: below ~1-2 H the deflection gets a small time-varying noise that
+// is elongated ALONG the limb (slow along the tangent, fast with altitude), so
+// it reads as layered shimmer parallel to the limb, never as radial streaks.
+// K in radians, H in body radii, strength = cfg.hazeStrength (0 = none).
+export fn limbRefract(ro: vec3f, rd: vec3f, K: f32, H: f32, strength: f32, time: f32) -> vec3f {
+  let tca = -dot(ro, rd);
+  if (tca <= 0.0 || strength <= 0.0 || K <= 0.0) {
+    return rd;
+  }
+  let pc = ro + rd * tca;
+  let dmin = length(pc);
+  let h = dmin - 1.0;
+  if (h <= 0.0 || h > 9.0 * H) {
+    return rd;
+  }
+  let u = pc / dmin; // radial "up" at the closest-approach point (perpendicular to rd)
+  var delta = K * exp(-h / H);
+  let w = 1.0 - smoothstep(0.5 * H, 2.0 * H, h);
+  if (w > 0.0) {
+    // Limb frame around the camera -> centre axis; the angle around it is the
+    // along-limb coordinate (encoded as a circle: no atan2 seam).
+    let c = normalize(-ro);
+    let e1 = normalize(cross(c, vec3f(0.0, 1.0, 0.0)) + vec3f(1e-5, 0.0, 0.0));
+    let e2 = cross(c, e1);
+    let ring = normalize(vec2f(dot(u, e1), dot(u, e2)) + vec2f(1e-6, 0.0));
+    let kT = 1.0 / (4.0 * H); // along the limb: cells ~4 H long
+    let kH = 1.5 / H;         // with altitude: cells ~H/1.5 tall (6:1, parallel to the limb)
+    let q = vec3f(ring * kT, h * kH + time * 0.9);
+    let n = clamp(perlin3d(q) * 2.6, -1.0, 1.0);
+    delta = delta * (1.0 + 0.35 * n * w);
+  }
+  delta = delta * strength;
+  return normalize(rd * cos(delta) - u * sin(delta));
+}
+
 // Neutron-star body frame: m = magnetic axis (inclined from the spin axis),
 // p1/p2 complete the basis. All three rotate rigidly about omega with the star.
 export struct BodyFrame {

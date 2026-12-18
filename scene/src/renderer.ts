@@ -3,8 +3,8 @@
 // execute exactly the same WGSL.
 //
 // Pipeline per frame:
-//   scene(s) -> rgba16float HDR (alpha is legacy; the lens pass ignores it)
-//   [crossfade]  -> haze (analytic screen-space lensing + FTL exit burst)
+//   scene(s) -> rgba16float HDR (alpha is legacy, ignored). Background lensing/refraction is per ray in the scene shaders.
+//   [crossfade]  -> haze (FTL exit burst + reserved warp-bubble slot; no atmospheric/gravity resampling)
 //   -> bloom: N-level (RenderConfig.bloomMips) 13-tap downsample (Karis on the first) + tent upsample
 //   -> composite: bloom mix, lens glare/starburst, exposure, AgX, dither.
 
@@ -79,6 +79,8 @@ export interface RenderState {
   velocity: number // FTL velocity 0..1
   fovDeg: number // FTL field of view
   scroll: number // FTL tunnel scroll (integrated on the CPU)
+  sunset?: boolean // test hook: camera with the Sun right behind the limb (planets with air, Earth)
+  sunsetOffDeg?: number // override: how far inside the geometric limb the Sun centre sits, deg
   camTime?: number // planet scenes: time used for camera + body spin (flow still runs on `time`); test/bake hook
   adaptEV?: number // eye-adaptation offset in stops (0 = adapted)
   starK?: number // pulsar surface temperature override (test hook), K
@@ -176,6 +178,9 @@ const HDR = 'rgba16float' as const
 const CLEAR = [0, 0, 0, 0] as const
 const SUN = { fov: 40, dist: 5.0 }
 const PULSAR = { fov: 34, dist: 18 }
+// Einstein angle (rad) of the per-ray point-mass lens in pulsar.wgsl/pulsarlines.wgsl;
+// scaled by sqrt(cfg.hazeStrength) so 0 = no lensing (theta_E^2 is what deflects).
+const PULSAR_THETA_E = 0.06
 const EARTH = { fov: 34 }
 
 // Per-scene look: exposure (linear), bloom mix (energy-conserving), lens.
@@ -183,7 +188,6 @@ interface Look {
   tonemap: number // 0 = AgX, 1 = ACES fitted
   exposure: number
   bloom: number
-  haze: number // lens-pass multiplier (0 = no lens for this scene, e.g. the Sun in vacuum)
   saturation: number
   veil: number
   burst: number
@@ -196,7 +200,6 @@ export const LOOK: Record<SceneId, Look> = {
     tonemap: 1,
     exposure: 0.16,
     bloom: 0.12,
-    haze: 0, // no lensing in vacuum: corona plasma does not refract like air
     saturation: 1.25,
     veil: 0.4,
     burst: 0.25,
@@ -208,7 +211,6 @@ export const LOOK: Record<SceneId, Look> = {
     tonemap: 0,
     exposure: 0.6,
     bloom: 0.14,
-    haze: 1,
     saturation: 1.3,
     veil: 0.6,
     burst: 0.2,
@@ -220,7 +222,6 @@ export const LOOK: Record<SceneId, Look> = {
     tonemap: 0,
     exposure: 1.25,
     bloom: 0.05,
-    haze: 1,
     saturation: 1.12,
     veil: 0.0,
     burst: 0.0,
@@ -232,7 +233,6 @@ export const LOOK: Record<SceneId, Look> = {
     tonemap: 0,
     exposure: 0.85,
     bloom: 0.04,
-    haze: 0,
     saturation: 1.25,
     veil: 0,
     burst: 0,
@@ -244,7 +244,6 @@ export const LOOK: Record<SceneId, Look> = {
     tonemap: 0,
     exposure: 0.85,
     bloom: 0.04,
-    haze: 1,
     saturation: 1.25,
     veil: 0,
     burst: 0,
@@ -256,7 +255,6 @@ export const LOOK: Record<SceneId, Look> = {
     tonemap: 0,
     exposure: 0.85,
     bloom: 0.04,
-    haze: 1,
     saturation: 1.25,
     veil: 0,
     burst: 0,
@@ -268,7 +266,6 @@ export const LOOK: Record<SceneId, Look> = {
     tonemap: 0,
     exposure: 0.85,
     bloom: 0.04,
-    haze: 1,
     saturation: 1.25,
     veil: 0,
     burst: 0,
@@ -280,7 +277,6 @@ export const LOOK: Record<SceneId, Look> = {
     tonemap: 0,
     exposure: 0.85,
     bloom: 0.04,
-    haze: 1,
     saturation: 1.25,
     veil: 0,
     burst: 0,
@@ -292,7 +288,6 @@ export const LOOK: Record<SceneId, Look> = {
     tonemap: 1,
     exposure: 0.95,
     bloom: 0.05,
-    haze: 0,
     saturation: 1.15,
     veil: 0,
     burst: 0,
@@ -751,21 +746,11 @@ export function createRenderer(
       samp,
       params: {
         time: 0,
-        strength: 0,
         aspect: 1,
         burst: 0,
-        c0: [0, 0, 0, 0],
-        p0: [0, 0, 0, 0],
-        c1: [0, 0, 0, 0],
-        p1: [0, 0, 0, 0],
-        c2: [0, 0, 0, 0],
-        p2: [0, 0, 0, 0],
-        c3: [0, 0, 0, 0],
-        p3: [0, 0, 0, 0],
-        c4: [0, 0, 0, 0],
-        p4: [0, 0, 0, 0],
-        c5: [0, 0, 0, 0],
-        p5: [0, 0, 0, 0],
+        pad: 0,
+        warpC: [0, 0, 0, 0],
+        warpP: [0, 0, 0, 0],
       },
     },
   })
@@ -909,10 +894,56 @@ export function createRenderer(
     return { pos, fwd, right, up }
   }
 
-  const glareFor = (id: SceneId, aspect: number): [number, number] | null => {
+  // --- Sunset test camera (window.__spike.sunset) -----------------------------
+  // Looks at the body centre with the Sun `offDeg` inside the geometric limb,
+  // above the body: only limb refraction (and the sliver of disc that clears the
+  // limb) can show it. Sun centre sits at theta_limb - offDeg from the view axis.
+  const SUNSET_OFF_DEG: Record<number | 'earth', number> = {
+    earth: 0.45,
+    1: 1.0,
+    2: 1.2,
+    3: 1.2,
+    4: 2.6,
+  }
+  const sunsetBasis = (L: V3, dist: number, offDeg: number) => {
+    const phi = Math.asin(Math.min(1 / dist, 1)) - (offDeg * Math.PI) / 180
+    const lp = L[1]
+    const P = norm([-L[0] * lp, 1 - L[1] * lp, -L[2] * lp]) // world up, perpendicular to L
+    const fwd = norm([
+      L[0] * Math.cos(phi) - P[0] * Math.sin(phi),
+      L[1] * Math.cos(phi) - P[1] * Math.sin(phi),
+      L[2] * Math.cos(phi) - P[2] * Math.sin(phi),
+    ])
+    const pos: V3 = [-fwd[0] * dist, -fwd[1] * dist, -fwd[2] * dist]
+    const right = norm(cross(fwd, [0, 1, 0]))
+    const up = cross(right, fwd)
+    return { pos, fwd, right, up }
+  }
+  const earthSunsetCache = new Map<number, typeof earthCam>()
+  const earthCamFor = (st: RenderState): typeof earthCam => {
+    if (!st.sunset) return earthCam
+    const off = st.sunsetOffDeg ?? SUNSET_OFF_DEG.earth
+    let c = earthSunsetCache.get(off)
+    if (!c) {
+      const b = sunsetBasis(earthCam.sun, 4.6, off) // farther than the default framing: room for the Sun above the limb
+      const east = cross(earthCam.north, earthCam.prime)
+      const v0 = norm(b.pos)
+      // Same longitude (+18E) faces the camera as in the default framing.
+      const spin0 = Math.atan2(dot(v0, east), dot(v0, earthCam.prime)) - (18 * Math.PI) / 180
+      c = { ...earthCam, ...b, spin0 }
+      earthSunsetCache.set(off, c)
+    }
+    return c
+  }
+  const planetCamFor = (st: RenderState, body: number) =>
+    st.sunset
+      ? sunsetBasis(SUN_DIR, PLANET_DIST[body]!, st.sunsetOffDeg ?? SUNSET_OFF_DEG[body] ?? 1)
+      : planetCam(st.camTime ?? st.time, body)
+
+  const glareFor = (id: SceneId, aspect: number, st: RenderState): [number, number] | null => {
     if (id === 'sol' || id === 'pulsar' || PLANET_BODY[id] !== undefined) return [0.5, 0.5]
     if (id === 'tierra') {
-      const c = earthCam
+      const c = earthCamFor(st)
       const z = dot(c.sun, c.fwd)
       if (z <= 0.05) return null
       const th = tanOf(EARTH.fov)
@@ -921,81 +952,6 @@ export function createRenderer(
       return [x * 0.5 + 0.5, 0.5 - y * 0.5]
     }
     return null
-  }
-
-  // --- Analytic lenses for the haze pass (haze.wgsl) -------------------------
-  // One lens per scene: c = (centre uv, radius in uv-y units, kind), p =
-  // (strength, H in uv-y units, aux, aux). Kinds: 1 atmosphere, 2 gravity,
-  // 3 warp bubble (reserved). The Sun and airless bodies get no lens (kind 0):
-  // in vacuum nothing refracts, and there is no "up" for heat to rise along.
-  type Lens = { c: [number, number, number, number]; p: [number, number, number, number] }
-  const NO_LENS: Lens = { c: [0.5, 0.5, 0, 0], p: [0, 0, 0, 0] }
-  // Screen-space centre + apparent radius (uv-y) of a unit sphere at the
-  // origin, seen from a camera basis {pos, fwd, right, up} with tan(fov/2)=th.
-  const sphereOnScreen = (
-    cam: { pos: V3; fwd: V3; right: V3; up: V3 },
-    th: number,
-    aspect: number,
-  ): { centre: [number, number]; radius: number } | null => {
-    const toC = norm([-cam.pos[0]!, -cam.pos[1]!, -cam.pos[2]!])
-    const z = dot(toC, cam.fwd)
-    if (z <= 0.05) return null
-    const distC = Math.hypot(cam.pos[0]!, cam.pos[1]!, cam.pos[2]!)
-    const theta = Math.asin(Math.min(1 / distC, 1))
-    return {
-      centre: [
-        (dot(toC, cam.right) / (z * th * aspect)) * 0.5 + 0.5,
-        0.5 - (dot(toC, cam.up) / (z * th)) * 0.5,
-      ],
-      radius: (0.5 * Math.tan(theta)) / th,
-    }
-  }
-  // Atmospheric refraction at the limb, in uv-y: a horizon ray is bent by
-  // roughly this angle (Earth ~0.5 deg at sea level; thinner air, less).
-  const refrUv = (deg: number, th: number) => Math.tan((deg * Math.PI) / 180) / (2 * th)
-  // Per planet body (0 luna, 1 marte, 2 jupiter, 3 saturno, 4 neptuno):
-  // scale height as a fraction of the body radius (matches AURA_H in
-  // planets.wgsl) and limb refraction angle in degrees.
-  const ATMO_H: Record<number, number> = { 1: 0.009, 2: 0.011, 3: 0.011, 4: 0.016 }
-  const REFR_DEG: Record<number, number> = { 1: 0.06, 2: 0.3, 3: 0.25, 4: 0.2 }
-  const lensFor = (id: SceneId, st: RenderState, aspect: number): Lens => {
-    if (id === 'pulsar') {
-      // Apparent radius: impact parameter robs = 1/sqrt(1-rs/R), rs/R = 0.42
-      // (compactness in pulsarFx.set), star radius 1 at PULSAR.dist.
-      const th = tanOf(PULSAR.fov)
-      const robs = 1 / Math.sqrt(1 - 0.42)
-      const thetaApp = Math.asin(Math.min(robs / PULSAR.dist, 1))
-      const radius = (0.5 * Math.tan(thetaApp)) / th
-      // p = (thetaE/theta_app, unused, deflection clamp / radius, ring gain).
-      // thetaE sits just outside the apparent disc so the ring is visible.
-      return { c: [0.5, 0.5, radius, 2], p: [1.08, 0, 0.3, 0.55] }
-    }
-    if (id === 'tierra') {
-      const th = tanOf(EARTH.fov)
-      const s = sphereOnScreen(earthCam, th, aspect)
-      if (!s) return NO_LENS
-      // H = AURA_H in earth.wgsl (0.022 body radii); Earth horizon refraction.
-      // Grazing rays integrate over sqrt(R*H), wider than the glow layer:
-      // widen H and cap the offset gradient (strength/H <= 0.6 keeps the
-      // sample mapping monotonic, no folding comb at the limb).
-      const hUv = s.radius * 0.022 * 2.5
-      return {
-        c: [s.centre[0], s.centre[1], s.radius, 1],
-        p: [Math.min(refrUv(0.5, th), 0.6 * hUv), hUv, 0, 0],
-      }
-    }
-    const body = PLANET_BODY[id]
-    if (body !== undefined && ATMO_H[body] !== undefined) {
-      const th = tanOf(34)
-      const s = sphereOnScreen(planetCam(st.camTime ?? st.time, body), th, aspect)
-      if (!s) return NO_LENS
-      const hUv = s.radius * ATMO_H[body]! * 2.5 // grazing-layer width, as for Earth
-      return {
-        c: [s.centre[0], s.centre[1], s.radius, 1],
-        p: [Math.min(refrUv(REFR_DEG[body]!, th), 0.6 * hUv), hUv, 0, 0],
-      }
-    }
-    return NO_LENS // sol, luna (airless), ftl: no lens
   }
 
   const sunLoopParticles = () => LOOPS * cfg.arcPerLoop
@@ -1086,7 +1042,7 @@ export function createRenderer(
           phase,
           incl: 0.9,
           compactness: 0.42,
-          thetaE: 0.06,
+          thetaE: PULSAR_THETA_E * Math.sqrt(cfg.hazeStrength),
           beamCore: 0.035,
           beamHalo: 0.16,
           beamLen: 12,
@@ -1106,7 +1062,7 @@ export function createRenderer(
           dist: PULSAR.dist,
           phase,
           incl: 0.9,
-          thetaE: 0.06,
+          thetaE: PULSAR_THETA_E * Math.sqrt(cfg.hazeStrength),
           widthPx: 0.9,
           resolution: [size[0], size[1]],
           radiance: 6,
@@ -1117,7 +1073,7 @@ export function createRenderer(
     } else if (PLANET_BODY[id] !== undefined) {
       const body = PLANET_BODY[id]!
       const ct = st.camTime ?? st.time
-      const cam = planetCam(ct, body)
+      const cam = planetCamFor(st, body)
       planetsFx.set({
         params: {
           time: st.time,
@@ -1127,7 +1083,7 @@ export function createRenderer(
           radiance: 2.0,
           spin: ct * PLANET_SPIN[body]! + (PLANET_SPIN0[body] ?? 0),
           tilt: PLANET_TILT[body]!,
-          pad: 0,
+          refr: cfg.hazeStrength,
           sunDir: [...SUN_DIR, 0],
           camPos: [...cam.pos, 0],
           camRight: [...cam.right, 0],
@@ -1137,7 +1093,7 @@ export function createRenderer(
         },
       })
     } else if (id === 'tierra') {
-      const c = earthCam
+      const c = earthCamFor(st)
       earthFx.set({
         params: {
           time: st.time,
@@ -1155,7 +1111,7 @@ export function createRenderer(
           sunDir: [...c.sun, 0],
           north: [...c.north, 0],
           prime: [...c.prime, 0],
-          quality: [cfg.atmoViewSteps, cfg.atmoLightSteps, 0, 0],
+          quality: [cfg.atmoViewSteps, cfg.atmoLightSteps, cfg.hazeStrength, 0],
         },
       })
     } else {
@@ -1218,37 +1174,17 @@ export function createRenderer(
     const m = mixing ? st.mix : 0
     const aspect = size[0] / size[1]
 
-    // The lens pass also carries the FTL exit burst, so it always runs;
-    // cfg.hazeStrength = 0 ("Distorsión de calor" off) zeroes the lensing only.
-    // Crossfading: scene a takes slot 0 scaled by (1-m), scene b slot 1 by m;
-    // the shader sums the (at most two) active lenses.
-    const laLens = lensFor(st.a, st, aspect)
-    const lbLens = st.b ? lensFor(st.b, st, aspect) : NO_LENS
-    const scaled = (l: Lens, w: number): Lens => ({
-      c: l.c,
-      // Gravity: fade the deflection clamp, keep thetaE fixed; atmosphere: fade its offset.
-      p: [l.c[3] === 2 ? l.p[0] : l.p[0] * w, l.p[1], l.p[2] * w, l.p[3] * w],
-    })
-    const l0 = scaled(laLens, 1 - m)
-    const l1 = scaled(lbLens, m)
+    // The haze pass only carries the FTL exit burst (so it blooms) and the
+    // reserved warp-bubble slot; background lensing is per ray in the scene
+    // shaders (cfg.hazeStrength is passed to them).
     haze.set({
       params: {
         time: st.time,
-        strength: lerp(la.haze, lb.haze, m) * cfg.hazeStrength,
         aspect,
         burst: st.flash,
-        c0: l0.c,
-        p0: l0.p,
-        c1: l1.c,
-        p1: l1.p,
-        c2: NO_LENS.c,
-        p2: NO_LENS.p,
-        c3: NO_LENS.c,
-        p3: NO_LENS.p,
-        c4: NO_LENS.c,
-        p4: NO_LENS.p,
-        c5: NO_LENS.c,
-        p5: NO_LENS.p,
+        pad: 0,
+        warpC: [0.5, 0.5, 0, 0],
+        warpP: [0, 0, 0, 0],
       },
     })
     f.pass({ target: tg.hazed, clear: CLEAR, ...span('haze') }, (p) => p.draw(haze))
@@ -1263,8 +1199,8 @@ export function createRenderer(
     }
 
     // Lens glare follows the dominant light source.
-    const ga = glareFor(st.a, aspect)
-    const gb = st.b ? glareFor(st.b, aspect) : ga
+    const ga = glareFor(st.a, aspect, st)
+    const gb = st.b ? glareFor(st.b, aspect, st) : ga
     const wa = ga ? 1 - m : 0
     const wb = gb ? m : 0
     const gpos = (m < 0.5 ? ga : gb) ?? ga ?? gb ?? [0.5, 0.5]

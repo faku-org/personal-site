@@ -8,7 +8,7 @@
 
 ## Pipeline (src/renderer.ts)
 
-scene(s) rgba16float HDR (alpha legacy, ignored by the lens pass) -> [crossfade] -> haze (analytic screen-space lensing + FTL exit burst)
+scene(s) rgba16float HDR (alpha legacy, ignored) -> [crossfade] -> haze (FTL exit burst + reserved warp-bubble slot; NO atmosphere/gravity resampling)
 -> bloom: N-level (`bloomMips`, 5-8; 7 at Alta) 13-tap downsample (Karis on level 0) + 3x3 tent upsample, energy-conserving mix
 -> composite: lens veil + 6-spike starburst, exposure (+ eye adaptation), AgX / ACES fitted (blended per scene), dither.
 Per-scene look lives in `LOOK` (renderer.ts). Blackbody fit in common.wgsl (`blackbody`, `blackbodyWB`), mirrored in JS (`blackbodyRGB`).
@@ -20,7 +20,9 @@ Per-scene look lives in `LOOK` (renderer.ts). Blackbody fit in common.wgsl (`bla
 - Pulsar: Universe-Sandbox-like look (bubbly Voronoi cells with relief, crisp white rim, wide lavender veil). HUD slider sets
   its temperature (3000-60000 K); preset button = 54000 K. The blackbody fit saturates above 40000 K.
 - Plasma in front of the solar disc is dimmed to 12% (seen against the photosphere it is mostly absorption).
-- Test hooks on `window.__spike`: setScene, jump, stats (fps, gpuMs, spans), setVelocity, setTime, setStarK, freezeTransition(u).
+- Test hooks on `window.__spike`: setScene, jump, stats (fps, gpuMs, spans), setVelocity, setTime, setStarK, freezeTransition(u),
+  `sunset(body | null, offDeg?)`: camera with the Sun right behind the limb of tierra/marte/jupiter/saturno/neptuno (`offDeg` = how far
+  inside the geometric limb the Sun centre sits; defaults in `SUNSET_OFF_DEG`, renderer.ts), `null` restores.
 
 ## Settings (src/settings, src/ui/settings-panel.ts)
 
@@ -33,8 +35,8 @@ localStorage key `sun-ftl:settings:v1`, migration of unknown/older shapes incl. 
 Test hooks: `window.__spike.{store, resolved(), autoState(), initialTier()}`. Tests: `bun test` (tests/), UI check: `bun check-settings.ts`.
 
 Overrides: Resplandor / Distorsión de calor / Partículas are `null` = follow the tier; moving them stores an override.
-Restablecer clears everything. Particles off = no sun arcs/CME; FTL stars drop to 15 %. Haze off only zeroes the lensing (`cfg.hazeStrength`; the pass also carries the FTL exit burst, so it still runs). The lens pass is analytic, not noise: no Sun lens in vacuum, gravitational lensing at the pulsar, atmospheric limb refraction for bodies with air (see haze.wgsl header).
-(the pass also carries the FTL exit burst, so it still runs). Resplandor scales the bloom mix and the veiling glare/starburst;
+Restablecer clears everything. Particles off = no sun arcs/CME; FTL stars drop to 15 %. Haze off zeroes the per-ray lensing/refraction (`cfg.hazeStrength` is the global multiplier passed to the planet, earth and pulsar shaders; 0 = none).
+The haze pass itself only carries the FTL exit burst, so it still runs. Resplandor scales the bloom mix and the veiling glare/starburst;
 at 0 % the bloom pyramid is skipped entirely. Fewer particles keep the same energy: per-particle brightness x(1/scale), size x(1/scale)^0.25
 (applied in sunsim.wgsl `gains`). Particle/FTL buffers are allocated once for x1.5; DPR change recreates the surface; only a
 bloom depth change reallocates targets.
@@ -86,15 +88,33 @@ after 60 s. A 1.5 s settle window follows every change, and an upgrade that gets
   Earth: `CLOUD_FLOW_T`, `CLOUD_WIND`, `CLOUD_TURB`, cloud shadows sampled along the sun direction.
 - Atmosphere (Marte + gas giants): physically based single scattering, same raymarch as earth.wgsl but per body
   (`atmoParams(body)` in planets.wgsl: shell top, Rayleigh/Mie/absorption scale heights + spectral betas, spectral
-  Mie g, inscatter gain, haze gain). One continuous march across the limb: aerial perspective over the disc, glow
-  outside it, forward-scattering crescent sunward. Surface sunlight is multiplied by `transmittance(sunDepth(p, L))`,
-  so terminators soften/redden (Júpiter/Saturno warm haze, Neptuno deep blue via Rayleigh + methane red absorption,
-  Marte butterscotch dust limb/terminator, forward lobe tilted blue by spectral g) from the optical depth, not a smoothstep.
-  Airless bodies (Luna, Galilean moons) skip the march entirely (zero cost). Steps from `RenderConfig`
-  (`atmoViewSteps` x `atmoLightSteps`, passed as `quality` in both planet and Earth Params). Saturn ring points get
-  their own sun-path transmittance on top of the geometric planet shadow. The scene alpha written here is
-  legacy: the lens pass ignores alpha and gets per-body lenses (centre, radius, scale height, strength)
-  from renderer.ts. With haze off the atmosphere is still drawn; only the lensing is skipped.
+  Mie g, inscatter gain). One continuous march across the limb: aerial perspective over the disc, glow outside it,
+  forward-scattering crescent sunward. Surface sunlight is multiplied by the sun-path transmittance, so terminators
+  soften/redden (Júpiter/Saturno warm haze, Neptuno deep blue via Rayleigh + methane red absorption, Marte butterscotch
+  terminator) from the optical depth, not a smoothstep. Airless bodies (Luna, Galilean moons) skip the march entirely.
+  Steps from `RenderConfig` (`atmoViewSteps` x `atmoLightSteps`, `quality.xy`). Saturn ring points get their own sun-path
+  transmittance on top of the geometric planet shadow. The scene alpha written here is legacy (ignored downstream).
+  - Tuning rules (v3, against Voyager/Cassini/MRO): both the sun-path and the view transmittance on the lit disc are
+    divided by `zenithT(ap)` (two vertical columns, airmass 2) and clamped to 1, so the lit disc keeps the brightness and
+    saturation of the maps and only slant paths (twilight below mu ~ 0.5, the limb) pay extinction. Twilight width is set by
+    the zenith optical depths: half of v2 (betas x scale heights). Crescent thickness = scale heights, brightness = `gain`
+    and forward lobe `g` (Júpiter/Saturno g 0.86, gain 13: thin bright rim; Marte g ~0.66 spectral, whitish-blue rim).
+  - Marte: shell only 4 % thick (`hR` 0.0035 ~ real 11 km / 3390 km): crisp limb with a thin bluish haze line, almost no
+    aerial perspective on the disc, disc keeps its saturation.
+- Haze / lensing (v3): NO screen-space resample of the frame (it bent foreground geometry, e.g. the pulsar field lines,
+  and doubled per-ray lensing). Everything bends `rd` before sampling the background (stars, Sun disc, glare):
+  - Pulsar: only pulsar.wgsl / pulsarlines.wgsl, thetaE^2/theta deflection (`thetaE` = 0.06 x sqrt(`cfg.hazeStrength`)); the
+    Beloborodov surface mapping is unchanged. No Einstein-ring gaussian.
+  - Planets with gas + Earth: `limbRefract(ro, rd, K, H, strength, time)` in common.wgsl. A ray that misses the body but
+    crosses the shell is bent toward the centre by `delta = K exp(-h/H)` (h = altitude of closest approach, H = Rayleigh
+    scale height); the returned direction is the true source direction, used only for `starfield` and the Sun.
+    Earth K = 1.1 deg (`REFR_K`), others = 1.1 deg x surface density rel. to Earth (`refrK`: Marte 0.02, Júpiter 0.15,
+    Saturno 0.18, Neptuno 0.40) x `REFR_ART` = 5 (the scene's Sun disc is ~35x its real size at those planets, so the physical
+    angle would never visibly flatten it). The setting Sun is flattened (bottom lifted more than top) by this alone.
+  - Scintillation: below ~1-2 H, delta gets +-35 % time-varying noise whose cells are ~6x longer along the limb than across
+    it (layers parallel to the limb, never radial streaks). Subtle: the whole layer is ~2 px thick at 720p on Earth.
+  - haze.wgsl keeps the FTL exit burst and a reserved, unimplemented warp-bubble slot (`warpC`/`warpP`, `warpUv`).
+  - `cfg.hazeStrength` multiplies all of it (0 = none): `params.refr` (planets), `quality.z` (Earth), `thetaE` (pulsar).
 - Saturn rings: radial lookup in saturno_rings.png (`RING_IN` 1.2362 .. `RING_OUT` 2.3267), slant optical depth, lit
   face (Lommel-Seeliger), unlit face (warm transmission), planet shadow on rings, ring shadow on the planet.
 - Posters: `PLANET_T` = 30 s (phase angle ~63 deg); Saturno 116 s (camera above the ring plane, lit face).

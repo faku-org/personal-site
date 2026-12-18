@@ -27,7 +27,7 @@
 
 import { perlin3d } from "@vgpu/wgsl-std/noise/perlin";
 import { hash1 } from "@vgpu/wgsl-std/hash";
-import { starfield, rotY, spaceColor } from "./common.wgsl";
+import { starfield, rotY, spaceColor, limbRefract } from "./common.wgsl";
 
 struct Params {
   time: f32,
@@ -37,7 +37,7 @@ struct Params {
   radiance: f32,
   spin: f32,
   tilt: f32,
-  pad: f32,
+  refr: f32, // cfg.hazeStrength: global multiplier of the per-ray limb refraction (0 = none)
   sunDir: vec4f, // world direction TO the sun
   camPos: vec4f,
   camRight: vec4f,
@@ -318,39 +318,55 @@ struct AtmoP {
 fn atmoParams(body: i32) -> AtmoP {
   var ap: AtmoP;
   if (body == 1) {
-    // Marte: tauR (0.004,0.007,0.013), tauM scat (0.19,0.14,0.11), tauA (0.05,0.10,0.25)
-    ap.rTop = 1.07; ap.hR = 0.020; ap.hM = 0.012; ap.hA = 0.005;
-    ap.betaR = vec3f(0.20, 0.35, 0.65);
-    ap.betaM = vec3f(16.0, 12.0, 9.0);
-    ap.betaA = vec3f(10.0, 20.0, 50.0);
-    ap.g = vec3f(0.50, 0.55, 0.60); ap.gain = 3.5; ap.hazeMask = 0.70;
+    // Marte: real scale height ~11 km of 3390 (0.003): thin shell, crisp limb with a
+    // thin whitish-blue haze line (MRO), almost no aerial perspective on the disc.
+    // tauR (0.004,0.007,0.013), tauM scat (0.05,0.05,0.054), tauA (0.025,0.055,0.15)
+    ap.rTop = 1.04; ap.hR = 0.0035; ap.hM = 0.0045; ap.hA = 0.0025;
+    ap.betaR = vec3f(1.6, 3.3, 7.5);
+    ap.betaM = vec3f(11.0, 11.0, 12.0);
+    ap.betaA = vec3f(10.0, 22.0, 60.0);
+    ap.g = vec3f(0.60, 0.66, 0.74); ap.gain = 10.0; ap.hazeMask = 0.70;
   } else if (body == 2) {
-    // Júpiter: tauR (0.008,0.006,0.004), tauM scat (0.12,0.105,0.084), tauA (0.015,0.05,0.15)
-    ap.rTop = 1.06; ap.hR = 0.012; ap.hM = 0.010; ap.hA = 0.010;
+    // Júpiter: tauR (0.005,0.004,0.003), tauM scat (0.07,0.06,0.05), tauA (0.008,0.025,0.075)
+    ap.rTop = 1.05; ap.hR = 0.008; ap.hM = 0.006; ap.hA = 0.005;
     ap.betaR = vec3f(0.67, 0.50, 0.33);
     ap.betaM = vec3f(12.0, 10.5, 8.4);
     ap.betaA = vec3f(1.5, 5.0, 15.0);
-    ap.g = vec3f(0.55); ap.gain = 3.0; ap.hazeMask = 0.45;
+    ap.g = vec3f(0.86); ap.gain = 13.0; ap.hazeMask = 0.45;
   } else if (body == 3) {
-    // Saturno: tauR (0.006,0.005,0.004), tauM scat (0.14,0.13,0.11), tauA (0.01,0.04,0.13)
-    ap.rTop = 1.09; ap.hR = 0.016; ap.hM = 0.014; ap.hA = 0.014;
+    // Saturno: tauR (0.004,0.003,0.002), tauM scat (0.09,0.084,0.071), tauA (0.006,0.026,0.084)
+    ap.rTop = 1.06; ap.hR = 0.010; ap.hM = 0.009; ap.hA = 0.009;
     ap.betaR = vec3f(0.38, 0.31, 0.22);
     ap.betaM = vec3f(10.0, 9.3, 7.9);
     ap.betaA = vec3f(0.7, 2.9, 9.3);
-    ap.g = vec3f(0.50); ap.gain = 3.0; ap.hazeMask = 0.45;
+    ap.g = vec3f(0.86); ap.gain = 13.0; ap.hazeMask = 0.45;
   } else if (body == 4) {
-    // Neptuno: tauR (0.03,0.08,0.19), tauM scat (0.045,0.045,0.045), tauA (0.16,0.06,0)
-    ap.rTop = 1.10; ap.hR = 0.020; ap.hM = 0.009; ap.hA = 0.020;
+    // Neptuno: tauR (0.014,0.036,0.086), tauM scat (0.013,0.013,0.013), tauA (0.072,0.027,0)
+    ap.rTop = 1.05; ap.hR = 0.009; ap.hM = 0.005; ap.hA = 0.009;
     ap.betaR = vec3f(1.5, 4.0, 9.5);
-    ap.betaM = vec3f(5.0, 5.0, 5.0);
+    ap.betaM = vec3f(2.5, 2.5, 2.5);
     ap.betaA = vec3f(8.0, 3.0, 0.0);
-    ap.g = vec3f(0.50); ap.gain = 3.0; ap.hazeMask = 0.80;
+    ap.g = vec3f(0.60); ap.gain = 5.5; ap.hazeMask = 0.80;
   } else {
     ap.rTop = 1.0; ap.hR = 0.01; ap.hM = 0.01; ap.hA = 0.01;
     ap.betaR = vec3f(0.0); ap.betaM = vec3f(0.0); ap.betaA = vec3f(0.0);
     ap.g = vec3f(0.5); ap.gain = 0.0; ap.hazeMask = 0.0;
   }
   return ap;
+}
+
+// Limb refraction angle at the surface (rad), per body: Earth's 1.1 deg scaled by
+// the surface density relative to Earth (Marte 0.02, Jupiter 0.15, Saturn 0.18,
+// Neptuno 0.40), times REFR_ART. Airless bodies: none.
+const REFR_EARTH: f32 = 0.0192;
+const REFR_ART: f32 = 5.0;
+fn refrK(body: i32) -> f32 {
+  var rel = 0.0;
+  if (body == 1) { rel = 0.02; }
+  else if (body == 2) { rel = 0.15; }
+  else if (body == 3) { rel = 0.18; }
+  else if (body == 4) { rel = 0.40; }
+  return REFR_EARTH * rel * REFR_ART;
 }
 
 // Optical depths (Rayleigh, Mie, absorption) from p toward the sun, integrated
@@ -377,6 +393,16 @@ fn sunDepth(p: vec3f, L: vec3f, ap: AtmoP) -> vec3f {
 
 fn transmittance(od: vec3f, ap: AtmoP) -> vec3f {
   return exp(-(ap.betaR * od.x + ap.betaM * od.y + ap.betaA * od.z));
+}
+
+// Reference transmittance: two vertical columns of air (airmass 2, i.e. mu = 0.5).
+// The albedo maps are defined as seen with the Sun and the camera on the lit disc
+// at mid elevation, so the lit disc is normalised by this: brightness and
+// saturation stay as drawn there, and only slant paths (twilight below
+// mu ~ 0.5, the limb) pay the extra extinction.
+fn zenithT(ap: AtmoP) -> vec3f {
+  let z = transmittance(vec3f(ap.hR, ap.hM, ap.hA), ap);
+  return z * z;
 }
 
 struct Atmo {
@@ -475,11 +501,20 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f) -> f32 {
   // Radians per pixel (uniform control flow).
   let pixAng = abs(dpdy(uv.y)) * 2.0 * params.tanHalf;
 
-  var col = spaceColor + starfield(rd, 1.0) * 1.3;
+  // Atmosphere shell (airless bodies: zero cost, never marched).
+  let hasAtmo = body >= 1;
+  let ap = atmoParams(body);
+  let hitS = sphereHit(ro, rd, vec3f(0.0), ap.rTop);
+  let shellHit = hasAtmo && hitS.x > 0.0 && hitS.x < 1e8;
+
+  // Background (stars, Sun disc and glare) is seen through the limb air: rays
+  // that miss the body but cross the shell are bent toward the centre per ray.
+  let rdS = select(rd, limbRefract(ro, rd, refrK(body), ap.hR, params.refr, t), hasAtmo);
+  var col = spaceColor + starfield(rdS, 1.0) * 1.3;
   var haze = 0.0;
 
   // Sun disc + glare when looking sunward.
-  let sunDot = dot(rd, L);
+  let sunDot = dot(rdS, L);
   if (sunDot > 0.90) {
     let ang = acos(clamp(sunDot, -1.0, 1.0));
     let disc = 1.0 - smoothstep(0.028, 0.036, ang);
@@ -518,12 +553,6 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f) -> f32 {
     planetT = ph.x;
     pLocal = toLocal(normalize(ro + rd * ph.x));
   }
-
-  // Atmosphere shell (airless bodies: zero cost, never marched).
-  let hasAtmo = body >= 1;
-  let ap = atmoParams(body);
-  let hitS = sphereHit(ro, rd, vec3f(0.0), ap.rTop);
-  let shellHit = hasAtmo && hitS.x > 0.0 && hitS.x < 1e8;
 
   // --- Saturn rings: plane intersection, radial lookup ---
   var ringEmit = vec3f(0.0);
@@ -600,7 +629,7 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f) -> f32 {
     var sunTrans = vec3f(1.0);
     if (hasAtmo) {
       let pw = normalize(ro + rd * planetT);
-      sunTrans = transmittance(sunDepth(pw, L, ap), ap);
+      sunTrans = min(transmittance(sunDepth(pw, L, ap), ap) / zenithT(ap), vec3f(1.0));
     }
     if (body == 0) {
       let alb = texG(lunaTex, uvc, g).rgb * GAIN_LUNA;
@@ -664,7 +693,9 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f) -> f32 {
     let tA = max(hitS.x, 0.0);
     let tB = min(tEnd, ringT);
     let at = atmosphere(ro, rd, tA, tB, L, ap, hash1(dot(frag.xy, vec2f(0.1031, 0.11369))));
-    col = col * at.transmit + at.inscatter * params.radiance * 0.35;
+    // On the disc the view column is normalised like the sun column (see zenithT).
+    let tv = select(at.transmit, min(at.transmit / zenithT(ap), vec3f(1.0)), tEnd == planetT);
+    col = col * tv + at.inscatter * params.radiance * 0.35;
   }
 
   // Rings in front of whatever is behind them (planet, atmosphere or sky).

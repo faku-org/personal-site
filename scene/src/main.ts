@@ -138,6 +138,8 @@ const gpuTimes: number[] = []
 let lastSpans: Record<string, number> = {}
 let pendingResize = false
 let frozenU: number | undefined // test hook: pins the transition clock
+let sunsetOn = false // test hook: camera with the Sun right behind the limb
+let sunsetOffDeg: number | undefined
 
 // Eye adaptation: when the exposure target changes, start from the previous
 // scene's adaptation and relax toward the new one.
@@ -159,6 +161,8 @@ function stateAt(dt: number): RenderState {
     adaptEV,
     starK,
     pulsar: store.get().pulsar,
+    sunset: sunsetOn,
+    sunsetOffDeg,
   }
   if (!tl) return st
   const u = frozenU ?? (performance.now() - tl.t0) / 1000
@@ -224,6 +228,8 @@ function stillState(): RenderState {
     scroll: 3,
     starK,
     pulsar: store.get().pulsar,
+    sunset: sunsetOn,
+    sunsetOffDeg,
   }
 }
 
@@ -591,6 +597,20 @@ async function main() {
       setTime: (t: number) => (simTime = t),
       erupt: () => renderer?.triggerEruption(),
       freezeTransition: (u?: number) => (frozenU = u),
+      // sunset('tierra' | 'marte' | 'jupiter' | 'saturno' | 'neptuno' | 'earth', offDeg?):
+      // switch to that body and put the camera so the Sun sits right behind its limb
+      // (offDeg = how far inside the geometric limb the Sun centre is). sunset(null) restores.
+      sunset: (body: string | null, offDeg?: number) => {
+        if (!body) {
+          sunsetOn = false
+          sunsetOffDeg = undefined
+          return
+        }
+        const id = (body === 'earth' ? 'tierra' : body) as SceneId
+        if (id !== scene) changeScene(id)
+        sunsetOn = true
+        sunsetOffDeg = offDeg
+      },
       store,
       resolved: () => R,
       autoState: () => autoState,

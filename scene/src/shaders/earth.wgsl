@@ -6,14 +6,16 @@
 // - Clouds: tierra_clouds.jpg on a shell above the ground (own intersection ->
 //   parallax), advected in-shader (exact zonal drift + curl turbulence)
 //   and casting shadows offset along the sun direction.
-// - Aura: faint glow outside the limb; its alpha is the heat-haze mask.
+// - Aura: faint glow outside the limb (its alpha is a legacy mask, ignored downstream).
+// - Limb refraction: the sky behind the limb (stars, Sun) is sampled along a ray bent
+//   toward the planet per pixel, with tangential scintillation (common.wgsl).
 // - Atmosphere: single scattering Rayleigh + Mie, raymarched in a shell
 //   (view x light steps from params.quality; 16 x 6 at the default tier). Blue limb, orange band at the terminator.
 // - Night side: city lights (~2700 K sodium) dimmed by clouds.
 
 import { perlin3d } from "@vgpu/wgsl-std/noise/perlin";
 import { hash1 } from "@vgpu/wgsl-std/hash";
-import { starfield, spaceColor, blackbodyWB, fbm3 } from "./common.wgsl";
+import { starfield, spaceColor, blackbodyWB, fbm3, limbRefract } from "./common.wgsl";
 
 struct Params {
   time: f32,
@@ -31,7 +33,7 @@ struct Params {
   sunDir: vec4f,
   north: vec4f,
   prime: vec4f,
-  quality: vec4f, // x = atmosphere view steps, y = sun steps per view step
+  quality: vec4f, // x = atmosphere view steps, y = sun steps per view step, z = limb refraction strength (cfg.hazeStrength)
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var day: texture_2d<f32>;
@@ -47,6 +49,9 @@ const BETA_R: vec3f = vec3f(8.5, 19.8, 48.3);
 const BETA_M: f32 = 21.0;
 const MIE_G: f32 = 0.78;
 const CLOUD_H: f32 = 0.008;
+// Limb refraction of the background: 1.1 deg at the surface (doubled seen from
+// orbit), scale height = H_R. See limbRefract in common.wgsl.
+const REFR_K: f32 = 0.0192;
 // Cloud flow: zonal wind scale (uv.x / s), curl amplitude (rad).
 const CLOUD_WIND: f32 = 0.0010; // exact accumulated zonal drift: offset = wind(lat) * CLOUD_WIND * t
 const CLOUD_TURB: f32 = 0.010;
@@ -270,8 +275,12 @@ fn ggx(nh: f32, a: f32) -> f32 {
     haze = AURA_LIMB_MASK * pow(1.0 - max(dot(n, V), 0.0), 3.0);
   } else {
     // Space behind the atmosphere: stars and (if in view) the sun disc.
-    col = spaceColor + starfield(rd, 1.0) * params.starGain;
-    let sd = dot(rd, L);
+    // Per-ray: the sky behind the limb is sampled along the refracted direction,
+    // so the setting Sun is flattened (bottom lifted more than top) and stars
+    // near the limb are displaced; scintillation is tangential to the limb.
+    let rdS = limbRefract(ro, rd, REFR_K, H_R, params.quality.z, params.time);
+    col = spaceColor + starfield(rdS, 1.0) * params.starGain;
+    let sd = dot(rdS, L);
     col = col + blackbodyWB(5800.0, 5800.0) * smoothstep(0.99998, 0.999985, sd) * 4000.0;
   }
 
