@@ -1,0 +1,75 @@
+import type { BodyId } from '@site/scene/api'
+import { useLocale } from '../i18n/useLocale'
+import { MapIcon } from './icons'
+import { START_STOP, stops } from './stops'
+import { s } from './strings'
+
+interface RouteLegendProps {
+  current: BodyId
+  traveling: boolean
+  mapMode: boolean
+  /** "Empezá acá" on the first stop, for a new visitor on the map. */
+  startHint: boolean
+  hidden: boolean
+  onTravel: (to: BodyId) => void
+  onMap: () => void
+}
+
+/**
+ * The route through the system: every stop, in order, as a button that travels there. It is the
+ * keyboard and screen-reader way to move (the canvas pick is the pointer shortcut). Desktop: a
+ * floating index on the left. Phone: a strip of stops along the bottom.
+ */
+export default function RouteLegend({
+  current,
+  traveling,
+  mapMode,
+  startHint,
+  hidden,
+  onTravel,
+  onMap,
+}: RouteLegendProps) {
+  const { t } = useLocale()
+  return (
+    <nav id="space-route" className="route" aria-label={t(s.routeNav)} hidden={hidden}>
+      <div className="route__head">
+        <h2 className="route__title">{t(s.routeLabel)}</h2>
+        <button
+          type="button"
+          className="space-btn space-btn--ghost space-btn--small"
+          aria-pressed={mapMode}
+          onClick={onMap}
+          disabled={traveling}
+        >
+          <MapIcon size={16} />
+          <span>{t(s.map)}</span>
+        </button>
+      </div>
+      {mapMode && <p className="route__hint">{t(s.mapHint)}</p>}
+      <ol className="route__list">
+        {stops.map((stop) => {
+          const here = stop.id === current && !mapMode
+          const start = startHint && stop.id === START_STOP
+          return (
+            <li key={stop.id} className="route__item">
+              <button
+                type="button"
+                className="route__stop"
+                data-here={here || undefined}
+                data-start={start || undefined}
+                aria-current={here ? 'location' : undefined}
+                aria-label={`${t(s.travelTo)(t(stop.body))}: ${t(stop.title)}${start ? `. ${t(s.startHere)}` : ''}`}
+                onClick={() => onTravel(stop.id)}
+              >
+                <span className="route__mark" aria-hidden="true" />
+                <span className="route__body">{t(stop.body)}</span>
+                <span className="route__what">{t(stop.title)}</span>
+                {start && <span className="route__start">{t(s.startHere)}</span>}
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+    </nav>
+  )
+}

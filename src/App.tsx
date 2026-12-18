@@ -1,4 +1,4 @@
-import { Routes, Route } from 'react-router-dom'
+import { Link, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import './App.css'
 import { siteConfig, socialLinks } from './config'
 import { useLocale } from './i18n/useLocale'
@@ -10,6 +10,10 @@ import Orgs from './timeline/Orgs'
 import Timeline from './timeline/Timeline'
 import BlogIndex from './blog/BlogIndex'
 import BlogPost from './blog/BlogPost'
+import { MapIcon } from './space/icons'
+import SceneStage from './space/SceneStage'
+import SpaceShell from './space/SpaceShell'
+import { s as spaceStrings } from './space/strings'
 
 /* ─── Icon Registry ─── */
 
@@ -115,13 +119,17 @@ function HomePage() {
   )
 }
 
-function App() {
+/** The pages outside the scene: the timeline and the blog, in their own (Swiss) layout. */
+function PortfolioLayout() {
   const [dark, toggleTheme] = useTheme()
   const { locale, toggleLocale, t } = useLocale()
 
   return (
     <div className="portfolio">
       <div className="controls">
+        <Link to="/" className="control" aria-label={t(spaceStrings.map)}>
+          <MapIcon />
+        </Link>
         <button
           className="control control--locale"
           onClick={toggleLocale}
@@ -139,12 +147,27 @@ function App() {
         </button>
       </div>
 
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/blog" element={<BlogIndex />} />
-        <Route path="/blog/:slug" element={<BlogPost />} />
-      </Routes>
+      <Outlet />
     </div>
+  )
+}
+
+function App() {
+  // The scene stays mounted on every route; it only renders on the space routes.
+  const { pathname } = useLocation()
+
+  return (
+    <>
+      <SceneStage active={pathname === '/'} />
+      <Routes>
+        <Route path="/" element={<SpaceShell />} />
+        <Route element={<PortfolioLayout />}>
+          <Route path="/timeline" element={<HomePage />} />
+          <Route path="/blog" element={<BlogIndex />} />
+          <Route path="/blog/:slug" element={<BlogPost />} />
+        </Route>
+      </Routes>
+    </>
   )
 }
 

@@ -1,0 +1,175 @@
+// The boundary between the site (React) and the WebGPU scene.
+//
+// Types and plain constants only: no DOM, no vgpu, no renderer. The host type-checks against this file (through
+// `public.d.ts`) and never sees the renderer, so the renderer and its WGSL can change freely as long
+// as this contract holds. `index.ts` is the runtime entry; `adapter.ts` implements the contract over
+// the current one-body-per-frame renderer. Everything marked STUB is accepted by the contract but
+// only approximated until the renderer supports it (see docs/scene-architecture.md).
+
+import type { Resolved } from '../settings/apply'
+import type { DeepPartial } from '../settings/store'
+import type { Settings, SystemPrefs } from '../settings/schema'
+
+/** A place the camera can be. Stops on the site map 1:1 onto bodies; `salto` is deep space (the FTL tunnel). */
+export type BodyId =
+  | 'sol'
+  | 'tierra'
+  | 'luna'
+  | 'marte'
+  | 'jupiter'
+  | 'saturno'
+  | 'neptuno'
+  | 'salto'
+  | 'pulsar'
+
+export const BODY_IDS: readonly BodyId[] = [
+  'sol',
+  'tierra',
+  'luna',
+  'marte',
+  'jupiter',
+  'saturno',
+  'neptuno',
+  'salto',
+  'pulsar',
+]
+
+/**
+ * - `map`: the whole system, every body visible and pickable. STUB: renders the Sun.
+ * - `focus`: framed on the current body (what the renderer does today).
+ * - `orbit`: free orbit around the current body (pointer, touch, keyboard). STUB: same as `focus`.
+ */
+export type CameraMode = 'map' | 'focus' | 'orbit'
+
+/** How a trip is drawn. `ftl` = warp bubble; `fade` = crossfade (skip-travel or reduced motion); `cut` = poster swap. */
+export type TravelMode = 'ftl' | 'fade' | 'cut'
+
+export interface TravelOptions {
+  /** Total trip length in ms for `ftl` trips (default 6500, minimum 2500). */
+  durationMs?: number
+  /** Ignore the trip and arrive now (same as `setBody`). */
+  instant?: boolean
+}
+
+/** A circle in CSS pixels, relative to the canvas' layout box. */
+export interface ScreenCircle {
+  x: number
+  y: number
+  r: number
+}
+
+/** Space the host's UI takes over the canvas; the scene keeps the focused body centred in the rest. */
+export interface ViewInset {
+  right?: number
+  bottom?: number
+}
+
+export interface SceneCapabilities {
+  /** WebGPU is up and the live scene renders. False = posters only. */
+  live: boolean
+  /** The `map` camera shows every body. False while it is stubbed. */
+  map: boolean
+  /** The `orbit` camera takes input. False while it is stubbed. */
+  freeCamera: boolean
+  /** `ray` = per-body ray picking; `focused` = only the body in frame can be picked (approximate circle). */
+  picking: 'ray' | 'focused'
+  /** `bodyScreenCircle` comes from the renderer's camera (true) or a per-body estimate (false). */
+  exactScreenCircles: boolean
+}
+
+export type ScenePhase = 'booting' | 'idle' | 'traveling'
+
+export type FallbackReason = 'no-webgpu' | 'disabled' | 'error'
+
+export type SceneEvent =
+  | { type: 'ready'; capabilities: SceneCapabilities }
+  | { type: 'fallback'; reason: FallbackReason; message?: string }
+  | {
+      type: 'travel-start'
+      from: BodyId
+      to: BodyId
+      mode: TravelMode
+      durationMs: number
+      /** True for the first-load arrival (FTL exit into the system). */
+      arrival: boolean
+    }
+  | { type: 'travel-end'; at: BodyId; skipped: boolean }
+  | { type: 'pick'; body: BodyId | null; circle: ScreenCircle | null }
+  | { type: 'camera'; mode: CameraMode }
+  | { type: 'resolved'; resolved: Resolved }
+
+export type SceneListener = (event: SceneEvent) => void
+
+/** Storage the settings are persisted to. The host injects it (autosave with a visible state). */
+export interface SceneStorage {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+  removeItem(key: string): void
+}
+
+/** The settings store the host binds its panel to (the scene's own store, framework-free). */
+export interface SceneSettings {
+  get(): Settings
+  getSystem(): SystemPrefs
+  update(patch: DeepPartial<Settings>): void
+  reset(): void
+  subscribe(listener: (settings: Settings, system: SystemPrefs) => void): () => void
+}
+
+export interface SceneStats {
+  fps: number
+  gpuMs: number
+  size: readonly [number, number]
+  dpr: number
+  body: BodyId
+  phase: ScenePhase
+  tier: Resolved['tier']
+  auto: boolean
+}
+
+export interface SceneControllerOptions {
+  /** Where settings live. Default: `localStorage` (or memory when blocked). */
+  storage?: SceneStorage | null
+  /** Body shown before the first trip. Default `sol`. */
+  initialBody?: BodyId
+}
+
+export interface SceneController {
+  /** Attach to a canvas and start WebGPU. Idempotent for the same canvas. Never rejects: failures emit `fallback`. */
+  init(canvas: HTMLCanvasElement): Promise<void>
+  readonly body: BodyId
+  readonly phase: ScenePhase
+  readonly capabilities: SceneCapabilities
+  readonly settings: SceneSettings
+  resolved(): Resolved
+
+  /** Show a body now, without a trip (crossfade when live). */
+  setBody(body: BodyId): void
+  /** Travel to a body. Resolves on arrival (or immediately when already there). A new trip waits for the current one. */
+  travelTo(body: BodyId, opts?: TravelOptions): Promise<void>
+  /** First load: start inside the FTL bubble and exit into the system at `body`. */
+  arrive(body: BodyId, opts?: TravelOptions): Promise<void>
+  /** End the current trip now (the exit still plays, short). */
+  skipTravel(): void
+
+  setCameraMode(mode: CameraMode): void
+  readonly cameraMode: CameraMode
+  /** Keep the focused body centred in the part of the canvas the UI leaves free. */
+  setViewInset(inset: ViewInset): void
+
+  /** Pick at client coordinates. Emits `pick` and returns the body (or null). */
+  pick(clientX: number, clientY: number): BodyId | null
+  /** Where a body is on screen, in canvas CSS pixels; null when it is not in view. */
+  bodyScreenCircle(body: BodyId): ScreenCircle | null
+  /** Baked still for a body (fallback and first paint). */
+  posterUrl(body: BodyId): string
+
+  /** Stop rendering (route without the scene, hidden tab). The canvas keeps its last frame. */
+  pause(): void
+  resume(): void
+  stats(): SceneStats
+  on(listener: SceneListener): () => void
+  dispose(): void
+}
+
+export type { Resolved, Settings, SystemPrefs, DeepPartial }

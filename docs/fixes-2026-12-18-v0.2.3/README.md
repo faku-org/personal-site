@@ -15,6 +15,10 @@ Faku's batch on the vgpu scene (`scene/`). Research notes at the end.
       earthshine on the Moon's night side (faint, blue-grey) and planetshine on the Jupiter moons.
 - [ ] Shadows: the Sun is an extended source, so cast shadows have umbra + penumbra (ring shadow on Saturn, moon
       shadows on Jupiter). No soft ambient fill in vacuum.
+- [ ] The Galilean moons cast no shadows (Faku, 2026-12-18). `planets.wgsl` only has ring <-> planet shadows. Add:
+      moon shadows on Jupiter's disc (sun ray vs each moon sphere; at 5.2 AU the Sun is ~0.05 deg in radius, so the
+      penumbra is a thin rim and the umbra is nearly moon-sized), Jupiter's shadow on the moons (eclipses) and
+      moon-on-moon shadows. The shadow falls on the cloud tops, so it is sharp: no atmospheric blur beyond the penumbra.
 
 ## Distortion
 
@@ -47,10 +51,9 @@ Faku's batch on the vgpu scene (`scene/`). Research notes at the end.
       the house design (`~/.claude/standards/DESIGN.md` + faku-design): tokens, flat UI over the scene, left-menu
       sections in Ajustes, autosave (no buttons for saving), runeicons. Debug controls only behind `?debug`.
 
-## Decision pending
+## Decisions
 
-- [ ] Host for the scene: Astro rebuild (`feat/astro-base`, reverted on main) or the current Vite + React app. See the
-      PR #9 thread.
+- [x] Host for the scene: the current Vite + React app (Faku, 2026-12-18). Astro (`feat/astro-base`) is out.
 
 ## Research
 
