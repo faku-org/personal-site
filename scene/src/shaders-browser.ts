@@ -1,0 +1,34 @@
+import type { Shaders } from './renderer'
+import sun from './shaders/sun.wgsl'
+import sunSim from './shaders/sunsim.wgsl'
+import sunParticles from './shaders/sunparticles.wgsl'
+import pulsar from './shaders/pulsar.wgsl'
+import pulsarLines from './shaders/pulsarlines.wgsl'
+import earth from './shaders/earth.wgsl'
+import planets from './shaders/planets.wgsl'
+import ftlSim from './shaders/ftlsim.wgsl'
+import ftlStars from './shaders/ftlstars.wgsl'
+import ftlBg from './shaders/ftlbg.wgsl'
+import haze from './shaders/haze.wgsl'
+import bloomDown from './shaders/bloomdown.wgsl'
+import bloomUp from './shaders/bloomup.wgsl'
+import blend from './shaders/blend.wgsl'
+import composite from './shaders/composite.wgsl'
+
+export const shaders: Shaders = {
+  sun,
+  sunSim,
+  sunParticles,
+  pulsar,
+  pulsarLines,
+  earth,
+  planets,
+  ftlSim,
+  ftlStars,
+  ftlBg,
+  haze,
+  bloomDown,
+  bloomUp,
+  blend,
+  composite,
+}

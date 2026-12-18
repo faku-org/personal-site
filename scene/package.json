@@ -1,0 +1,25 @@
+{
+  "name": "sun-ftl-spike",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "bake": "bun bake.ts",
+    "measure": "bun measure.ts"
+  },
+  "devDependencies": {
+    "@types/pngjs": "^6.0.5",
+    "@vgpu/wgsl": "0.6.0",
+    "playwright": "^1.66.0",
+    "sharp": "^0.35.6",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0"
+  },
+  "dependencies": {
+    "pngjs": "^7.0.0",
+    "vgpu": "0.6.0"
+  }
+}

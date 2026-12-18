@@ -1,0 +1,130 @@
+// Shared pure helpers: blackbody colour, procedural starfield sampled by
+// direction (stars carry a temperature and a magnitude), rotations, camera ray.
+
+import { hash2, hash3 } from "@vgpu/wgsl-std/hash";
+import { perlin3d } from "@vgpu/wgsl-std/noise/perlin";
+
+// Deep space floor, linear light (kept almost black: the HDR range is for the stars).
+export const spaceColor: vec3f = vec3f(0.0006, 0.0009, 0.0022);
+
+fn srgbToLin(c: vec3f) -> vec3f {
+  return select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
+}
+
+// Temperature (K) -> linear sRGB chromaticity, max channel 1. Fit of the
+// CIE 1931 blackbody locus (Helland), decoded from sRGB to linear.
+export fn blackbody(kelvin: f32) -> vec3f {
+  let t = clamp(kelvin, 1000.0, 40000.0) / 100.0;
+  var r = 1.0;
+  var g = 0.0;
+  var b = 1.0;
+  if (t <= 66.0) {
+    g = 0.39008157 * log(t) - 0.63184144;
+    if (t <= 19.0) {
+      b = 0.0;
+    } else {
+      b = 0.54320679 * log(t - 10.0) - 1.19625409;
+    }
+  } else {
+    r = 1.29293619 * pow(t - 60.0, -0.1332047592);
+    g = 1.12989086 * pow(t - 60.0, -0.0755148492);
+  }
+  return srgbToLin(clamp(vec3f(r, g, b), vec3f(0.0), vec3f(1.0)));
+}
+
+// Blackbody seen by a camera white-balanced to `white` K. Max channel 1.
+export fn blackbodyWB(kelvin: f32, white: f32) -> vec3f {
+  let c = blackbody(kelvin) / max(blackbody(white), vec3f(1e-3));
+  return c / max(c.r, max(c.g, c.b));
+}
+
+export fn rotY(p: vec3f, a: f32) -> vec3f {
+  let c = cos(a);
+  let s = sin(a);
+  return vec3f(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
+}
+
+// Rodrigues rotation of v about a unit axis.
+export fn rotAxis(v: vec3f, axis: vec3f, a: f32) -> vec3f {
+  let c = cos(a);
+  let s = sin(a);
+  return v * c + cross(axis, v) * s + axis * dot(axis, v) * (1.0 - c);
+}
+
+// Pinhole camera at (0,0,dist) looking down -z. uv.y = 0 is the top of the image.
+export fn cameraRay(uv: vec2f, aspect: f32, tanHalf: f32) -> vec3f {
+  let ndc = vec2f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+  return normalize(vec3f(ndc.x * aspect * tanHalf, ndc.y * tanHalf, -1.0));
+}
+
+// fBm on perlin3d remapped to roughly [-1, 1] (perlin sigma is ~0.26).
+export fn fbm3(p: vec3f, octaves: i32) -> f32 {
+  var sum = 0.0;
+  var amp = 0.5;
+  var q = p;
+  for (var i = 0; i < octaves; i = i + 1) {
+    sum = sum + amp * perlin3d(q);
+    q = q * 2.03 + vec3f(1.7, 9.2, 3.1);
+    amp = amp * 0.5;
+  }
+  return sum * 2.6;
+}
+
+// Star temperature: most stars are K/G/M, a few hot O/B ones.
+fn starTemp(h: f32) -> f32 {
+  return mix(2900.0, 11000.0, pow(h, 2.2)) + 22000.0 * pow(h, 30.0);
+}
+
+fn starLayer(lon: f32, lat: f32, cell: f32, prob: f32, seed: f32, sigma: f32, peak: f32) -> vec3f {
+  let g = vec2f(lon, lat) / cell;
+  let base = floor(g);
+  var acc = vec3f(0.0);
+  for (var j = -1; j <= 1; j = j + 1) {
+    for (var i = -1; i <= 1; i = i + 1) {
+      let id = base + vec2f(f32(i), f32(j));
+      let h = hash3(vec3f(id, seed));
+      if (h.z > prob) {
+        continue;
+      }
+      let h2 = hash2(id + vec2f(seed * 7.0, 13.0));
+      let center = (id + 0.12 + h2 * 0.76) * cell;
+      let d = vec2f((lon - center.x) * cos(center.y), lat - center.y);
+      let w = exp(-dot(d, d) / (2.0 * sigma * sigma));
+      // Power-law magnitudes: many faint stars, a handful of bright ones.
+      let mag = 0.02 + peak * pow(h.y, 9.0);
+      acc = acc + blackbodyWB(starTemp(h.x), 6500.0) * mag * w;
+    }
+  }
+  return acc;
+}
+
+// dir: unit view direction. sigmaMul > 1 widens stars where the lens
+// compresses the mapping so they do not fall between pixels. HDR output: the
+// brightest stars exceed 1 and pick up bloom.
+export fn starfield(dir: vec3f, sigmaMul: f32) -> vec3f {
+  let lon = atan2(dir.x, -dir.z);
+  let lat = asin(clamp(dir.y, -1.0, 1.0));
+  var c = starLayer(lon, lat, 0.075, 0.55, 1.0, 0.0010 * sigmaMul, 4.0);
+  c = c + starLayer(lon, lat, 0.032, 0.55, 2.0, 0.00085 * sigmaMul, 0.8);
+  c = c + starLayer(lon, lat, 0.015, 0.45, 3.0, 0.0007 * sigmaMul, 0.25);
+  return c;
+}
+
+// Neutron-star body frame: m = magnetic axis (inclined from the spin axis),
+// p1/p2 complete the basis. All three rotate rigidly about omega with the star.
+export struct BodyFrame {
+  m: vec3f,
+  p1: vec3f,
+  p2: vec3f,
+}
+
+export fn bodyFrame(omega: vec3f, incl: f32) -> BodyFrame {
+  let e1 = normalize(cross(omega, vec3f(0.0, 0.0, 1.0)));
+  let m0 = cos(incl) * omega + sin(incl) * e1;
+  let p1 = -sin(incl) * omega + cos(incl) * e1;
+  var f: BodyFrame;
+  f.m = m0;
+  f.p1 = p1;
+  f.p2 = cross(m0, p1);
+  return f;
+}

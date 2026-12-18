@@ -1,0 +1,1347 @@
+// Scene renderer shared by the browser (vgpu) and the Node bake (vgpu/node).
+// It only receives the vgpu API surface + prepared shaders, so both runtimes
+// execute exactly the same WGSL.
+//
+// Pipeline per frame:
+//   scene(s) -> rgba16float HDR (alpha = heat-haze mask)
+//   [crossfade]  -> haze (screen-space refraction + FTL exit burst)
+//   -> bloom: N-level (RenderConfig.bloomMips) 13-tap downsample (Karis on the first) + tent upsample
+//   -> composite: bloom mix, lens glare/starburst, exposure, AgX, dither.
+
+import type * as V from 'vgpu'
+import type { ShaderSource } from 'vgpu'
+import { ALTA_CONFIG } from './settings/apply'
+import {
+  BASE_ARC_PER_LOOP,
+  BASE_CME,
+  BASE_FTL,
+  MAX_BLOOM_MIPS,
+  MAX_PARTICLE_SCALE,
+  type RenderConfig,
+} from './settings/schema'
+
+export type Api = Pick<
+  typeof V,
+  'effect' | 'draw' | 'compute' | 'storage' | 'target' | 'sampler' | 'texture'
+>
+type Gpu = V.Gpu
+type Target = V.Target
+type Frame = V.Frame
+type Timer = V.Timer
+
+export type SceneId =
+  | 'sol'
+  | 'pulsar'
+  | 'tierra'
+  | 'luna'
+  | 'marte'
+  | 'jupiter'
+  | 'saturno'
+  | 'neptuno'
+  | 'ftl'
+export const SCENES: SceneId[] = [
+  'sol',
+  'pulsar',
+  'tierra',
+  'luna',
+  'marte',
+  'jupiter',
+  'saturno',
+  'neptuno',
+  'ftl',
+]
+
+export interface Shaders {
+  sun: ShaderSource
+  sunSim: ShaderSource
+  sunParticles: ShaderSource
+  pulsar: ShaderSource
+  pulsarLines: ShaderSource
+  earth: ShaderSource
+  planets: ShaderSource
+  ftlSim: ShaderSource
+  ftlStars: ShaderSource
+  ftlBg: ShaderSource
+  haze: ShaderSource
+  bloomDown: ShaderSource
+  bloomUp: ShaderSource
+  blend: ShaderSource
+  composite: ShaderSource
+}
+
+export interface RenderState {
+  time: number // seconds since start; frozen for still frames
+  dt: number // seconds; 0 for still frames
+  a: SceneId
+  b?: SceneId // second scene while crossfading
+  mix: number // 0 = a, 1 = b
+  flash: number // exit flash 0..1
+  velocity: number // FTL velocity 0..1
+  fovDeg: number // FTL field of view
+  scroll: number // FTL tunnel scroll (integrated on the CPU)
+  camTime?: number // planet scenes: time used for camera + body spin (flow still runs on `time`); test/bake hook
+  adaptEV?: number // eye-adaptation offset in stops (0 = adapted)
+  starK?: number // pulsar surface temperature override (test hook), K
+  pulsar?: PulsarState
+}
+
+export interface PulsarState {
+  tempK: number
+  axisTiltX: number // degrees about camera X
+  axisTiltY: number // degrees about world Y
+  spinPeriod: number // seconds per rotation
+  disk: boolean
+  diskIntensity: number // 0..100
+}
+
+export const PULSAR_DEFAULT_STATE: PulsarState = {
+  tempK: 54000,
+  axisTiltX: 20,
+  axisTiltY: 18,
+  spinPeriod: 1.25,
+  disk: true,
+  diskIntensity: 40,
+}
+
+export const PULSAR_K = 54000
+
+// Same blackbody fit as common.wgsl (Helland, sRGB -> linear, max channel 1),
+// white-balanced to 6500 K. Used to tint the lens veil like the star.
+export function blackbodyRGB(kelvin: number): [number, number, number] {
+  const f = (k: number): [number, number, number] => {
+    const t = Math.min(Math.max(k, 1000), 40000) / 100
+    let r = 1,
+      g: number,
+      b = 1
+    if (t <= 66) {
+      g = 0.39008157 * Math.log(t) - 0.63184144
+      b = t <= 19 ? 0 : 0.54320679 * Math.log(t - 10) - 1.19625409
+    } else {
+      r = 1.29293619 * Math.pow(t - 60, -0.1332047592)
+      g = 1.12989086 * Math.pow(t - 60, -0.0755148492)
+    }
+    const lin = (c: number) => {
+      c = Math.min(Math.max(c, 0), 1)
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    }
+    return [lin(r), lin(g), lin(b)]
+  }
+  const c = f(kelvin)
+  const w = f(6500)
+  const v = c.map((x, i) => x / Math.max(w[i]!, 1e-3))
+  const m = Math.max(...v)
+  return [v[0]! / m, v[1]! / m, v[2]! / m]
+}
+
+export interface EarthImages {
+  day: { width: number; height: number; rgba: Uint8Array } // day RGB + night lights in A
+  ocean: { width: number; height: number; r: Uint8Array }
+}
+
+// Planet map slots (binding names in planets.wgsl). Colour maps are sRGB.
+export type PlanetTexKey =
+  | 'lunaTex'
+  | 'lunaHeight'
+  | 'marsTex'
+  | 'marsHeight'
+  | 'jupiterTex'
+  | 'saturnTex'
+  | 'ringTex'
+  | 'neptuneTex'
+  | 'ioTex'
+  | 'europaTex'
+  | 'ganymedeTex'
+  | 'callistoTex'
+export type PlanetImages = Partial<
+  Record<PlanetTexKey, { width: number; height: number; rgba: Uint8Array }>
+>
+export const PLANET_FILES: Record<PlanetTexKey, string> = {
+  lunaTex: 'luna_albedo.jpg',
+  lunaHeight: 'luna_height.png',
+  marsTex: 'marte_albedo.jpg',
+  marsHeight: 'marte_height.png',
+  jupiterTex: 'jupiter_albedo.jpg',
+  saturnTex: 'saturno_albedo.jpg',
+  ringTex: 'saturno_rings.png',
+  neptuneTex: 'neptuno_albedo.jpg',
+  ioTex: 'io_albedo.jpg',
+  europaTex: 'europa_albedo.jpg',
+  ganymedeTex: 'ganymedes_albedo.jpg',
+  callistoTex: 'calisto_albedo.jpg',
+}
+
+export const REQUIRED_LIMITS = { maxStorageBuffersInVertexStage: 1 } as const
+
+const HDR = 'rgba16float' as const
+const CLEAR = [0, 0, 0, 0] as const
+const SUN = { fov: 40, dist: 5.0 }
+const PULSAR = { fov: 34, dist: 18 }
+const EARTH = { fov: 34 }
+
+// Per-scene look: exposure (linear), bloom mix (energy-conserving), lens.
+interface Look {
+  tonemap: number // 0 = AgX, 1 = ACES fitted
+  exposure: number
+  bloom: number
+  haze: number
+  saturation: number
+  veil: number
+  burst: number
+  spike: number
+  tint: [number, number, number]
+  veilR: number // veiling-glare radius (uv units)
+}
+export const LOOK: Record<SceneId, Look> = {
+  sol: {
+    tonemap: 1,
+    exposure: 0.16,
+    bloom: 0.12,
+    haze: 0.0135,
+    saturation: 1.25,
+    veil: 0.4,
+    burst: 0.25,
+    spike: 0.07,
+    tint: [1.0, 0.72, 0.4],
+    veilR: 0.3,
+  },
+  pulsar: {
+    tonemap: 0,
+    exposure: 0.6,
+    bloom: 0.14,
+    haze: 0.0032,
+    saturation: 1.3,
+    veil: 0.6,
+    burst: 0.2,
+    spike: 0.08,
+    tint: [0.75, 0.85, 1.0],
+    veilR: 0.16,
+  },
+  tierra: {
+    tonemap: 0,
+    exposure: 1.25,
+    bloom: 0.05,
+    haze: 0.0032,
+    saturation: 1.12,
+    veil: 0.0,
+    burst: 0.0,
+    spike: 0.2,
+    tint: [1.0, 0.9, 0.75],
+    veilR: 0.9,
+  },
+  luna: {
+    tonemap: 0,
+    exposure: 0.85,
+    bloom: 0.04,
+    haze: 0,
+    saturation: 1.25,
+    veil: 0,
+    burst: 0,
+    spike: 0.1,
+    tint: [0.85, 0.88, 1.0],
+    veilR: 0.25,
+  },
+  marte: {
+    tonemap: 0,
+    exposure: 0.85,
+    bloom: 0.04,
+    haze: 0.0038,
+    saturation: 1.25,
+    veil: 0,
+    burst: 0,
+    spike: 0.1,
+    tint: [1.0, 0.8, 0.65],
+    veilR: 0.28,
+  },
+  jupiter: {
+    tonemap: 0,
+    exposure: 0.85,
+    bloom: 0.04,
+    haze: 0.0038,
+    saturation: 1.25,
+    veil: 0,
+    burst: 0,
+    spike: 0.12,
+    tint: [1.0, 0.85, 0.65],
+    veilR: 0.3,
+  },
+  saturno: {
+    tonemap: 0,
+    exposure: 0.85,
+    bloom: 0.04,
+    haze: 0.0038,
+    saturation: 1.25,
+    veil: 0,
+    burst: 0,
+    spike: 0.12,
+    tint: [1.0, 0.88, 0.7],
+    veilR: 0.32,
+  },
+  neptuno: {
+    tonemap: 0,
+    exposure: 0.85,
+    bloom: 0.04,
+    haze: 0.0038,
+    saturation: 1.25,
+    veil: 0,
+    burst: 0,
+    spike: 0.12,
+    tint: [0.7, 0.85, 1.0],
+    veilR: 0.28,
+  },
+  ftl: {
+    tonemap: 1,
+    exposure: 0.95,
+    bloom: 0.05,
+    haze: 0,
+    saturation: 1.15,
+    veil: 0,
+    burst: 0,
+    spike: 0.2,
+    tint: [1, 1, 1],
+    veilR: 0.04,
+  },
+}
+
+// Sun particle budget. Buffers are allocated once for the largest tier; the
+// active counts come from RenderConfig and can change every frame.
+const LOOPS = 46
+const SPIN_RATE = 0.012
+const FLARE_LOOPS = 4 // the last loops are moved to each eruption site
+const MAX_PER_LOOP = Math.ceil(BASE_ARC_PER_LOOP * MAX_PARTICLE_SCALE)
+const MAX_SUN_PARTICLES = LOOPS * MAX_PER_LOOP + Math.ceil(BASE_CME * MAX_PARTICLE_SCALE)
+const FTL_STARS = Math.ceil(BASE_FTL * MAX_PARTICLE_SCALE) // allocation size
+const CME_DUR = 11
+
+function mulberry32(seed: number) {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+type V3 = [number, number, number]
+const norm = (v: number[]): V3 => {
+  const l = Math.hypot(v[0]!, v[1]!, v[2]!) || 1
+  return [v[0]! / l, v[1]! / l, v[2]! / l]
+}
+const cross = (a: number[], b: number[]): V3 => [
+  a[1]! * b[2]! - a[2]! * b[1]!,
+  a[2]! * b[0]! - a[0]! * b[2]!,
+  a[0]! * b[1]! - a[1]! * b[0]!,
+]
+const dot = (a: number[], b: number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!
+
+function loopAt(A: V3, rnd: () => number, theta: number, tilt?: V3) {
+  const t = norm(cross(A, tilt ?? norm([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5])))
+  const B = norm([
+    A[0] * Math.cos(theta) + t[0] * Math.sin(theta),
+    A[1] * Math.cos(theta) + t[1] * Math.sin(theta),
+    A[2] * Math.cos(theta) + t[2] * Math.sin(theta),
+  ])
+  return B
+}
+
+// --- Sunspots: 32 seeded groups over the whole sphere (main spots + satellites).
+// Stride 8 floats: posRad xyzw, meta = umbra ratio, period (s), phase, seed.
+const SPOT_N = 32
+function makeSpots() {
+  const rnd = mulberry32(2024)
+  const out = new Float32Array(SPOT_N * 8)
+  const dirs: V3[] = []
+  let idx = 0
+  const push = (dir: V3, rad: number) => {
+    const o = idx * 8
+    out.set([dir[0], dir[1], dir[2], rad], o)
+    out.set([0.34 + rnd() * 0.18, 150 + rnd() * 200, rnd(), rnd()], o + 4)
+    dirs.push(dir)
+    idx++
+  }
+  for (let g = 0; g < 12 && idx < SPOT_N; g++) {
+    // Active-latitude weighted directions, all longitudes.
+    const y = (rnd() * 2 - 1) * (rnd() < 0.85 ? 0.8 : 0.97)
+    const phi = rnd() * Math.PI * 2
+    const r = Math.sqrt(Math.max(0, 1 - y * y))
+    const main = norm([r * Math.cos(phi), y, r * Math.sin(phi)])
+    const rad = 0.028 + rnd() * 0.03
+    push(main, rad)
+    const sats = idx < SPOT_N ? (rnd() < 0.7 ? 2 : 1) : 0
+    for (let k = 0; k < sats && idx < SPOT_N; k++) {
+      const t1 = norm(cross(main, [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]))
+      const t2 = cross(main, t1)
+      const a = rnd() * Math.PI * 2
+      const off = rad * (1.3 + rnd() * 1.3)
+      const dir = norm([
+        main[0] + (t1[0] * Math.cos(a) + t2[0] * Math.sin(a)) * off,
+        main[1] + (t1[1] * Math.cos(a) + t2[1] * Math.sin(a)) * off,
+        main[2] + (t1[2] * Math.cos(a) + t2[2] * Math.sin(a)) * off,
+      ])
+      push(dir, rad * (0.35 + rnd() * 0.3))
+    }
+  }
+  while (idx < SPOT_N) push(norm([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]), 0.016 + rnd() * 0.016)
+  return { data: out, dirs }
+}
+const SPOT_LIST = makeSpots()
+
+// --- Magnetic loop pool with per-cycle regeneration -------------------------
+// The loop buffer is regenerated deterministically per (slot, cycle): the
+// spec for a cycle containing time t is a pure function of (slot, cycle), so
+// setTime jumps and poster bakes stay reproducible. Each cycle lasts
+// 30-56 s: birth growth, mature sway/strands, death sink+fade, then recycle
+// with a fresh random location/tint/size.
+const SLOT_PERIOD = new Float32Array(LOOPS)
+const SLOT_ANCHOR = new Float32Array(LOOPS)
+{
+  const rnd = mulberry32(41)
+  for (let i = 0; i < LOOPS; i++) {
+    SLOT_PERIOD[i] = 30 + rnd() * 26
+    SLOT_ANCHOR[i] = -rnd() * 56
+  }
+}
+const slotCycle = new Int32Array(LOOPS).fill(1 << 30)
+
+function rotYSun(v: V3, ang: number): V3 {
+  const c = Math.cos(ang),
+    sn = Math.sin(ang)
+  return [c * v[0] + sn * v[2], v[1], -sn * v[0] + c * v[2]]
+}
+// World (camera-facing) direction -> sun frame at the given scene time.
+const worldToSun = (w: V3, time: number): V3 => rotYSun(w, -time * SPIN_RATE)
+const sunToWorld = (v: V3, time: number): V3 => rotYSun(v, time * SPIN_RATE)
+
+function loopSpec(slot: number, cycle: number, cycleStart: number, out: Float32Array) {
+  const rnd = mulberry32((Math.imul(slot + 1, 0x9e3779b1) ^ Math.imul(cycle + 7, 0x85ebca6b)) >>> 0)
+  let worldA: V3
+  if (rnd() < 0.25) {
+    // Rooted near a sunspot group (world position of the spot at cycle start).
+    const sd = SPOT_LIST.dirs[Math.floor(rnd() * SPOT_LIST.dirs.length)]!
+    const sw = sunToWorld(sd, cycleStart)
+    worldA = norm([
+      sw[0] + (rnd() - 0.5) * 0.16,
+      sw[1] + (rnd() - 0.5) * 0.16,
+      sw[2] + (rnd() - 0.5) * 0.16,
+    ])
+  } else if (rnd() < 0.72) {
+    // Limb-hugging at birth so prominences read beyond the disc.
+    const phi = rnd() * Math.PI * 2
+    const y = (rnd() * 2 - 1) * 0.8
+    const zx = Math.sqrt(Math.max(0.05, 1 - y * y - 0.12))
+    worldA = norm([Math.cos(phi) > 0 ? zx : -zx, y, (rnd() - 0.5) * 0.7])
+  } else {
+    const y = (rnd() * 2 - 1) * 0.85
+    const phi = rnd() * Math.PI * 2
+    const r = Math.sqrt(Math.max(0, 1 - y * y))
+    worldA = [r * Math.cos(phi), y, r * Math.sin(phi)]
+  }
+  const A = worldToSun(worldA, cycleStart)
+  const theta = 0.1 + rnd() * 0.42
+  const B = loopAt(A, rnd, theta)
+  const height = theta * (0.4 + rnd() * 0.55)
+  const o = slot * 16
+  out.set([A[0], A[1], A[2], height], o)
+  out.set([B[0], B[1], B[2], SLOT_PERIOD[slot]!], o + 4)
+  out.set([rnd(), 0.02 + rnd() * 0.045, 0.55 + rnd() * 0.85, 0], o + 8)
+  out.set([cycleStart, SLOT_PERIOD[slot]!, (rnd() - 0.5) * 2600, rnd()], o + 12)
+}
+
+function makeFtlStars() {
+  const rnd = mulberry32(99)
+  const a = new Float32Array(FTL_STARS * 4)
+  for (let i = 0; i < FTL_STARS; i++) {
+    const ang = rnd() * Math.PI * 2
+    const rad = 0.1 + 1.5 * Math.sqrt(rnd())
+    a.set([Math.cos(ang) * rad, Math.sin(ang) * rad, rnd(), rnd()], i * 4)
+  }
+  return a
+}
+
+// Eruption schedule: seeded events (11-18 s apart), closed-form in time so
+// stills are reproducible. Each event erupts the flare loops rooted at its
+// site; ejecting events also launch the CME particles from the same spot.
+interface Eruption {
+  start: number
+  worldDir: V3
+  eject: boolean
+  seed: number
+}
+const ERUPTIONS: Eruption[] = (() => {
+  const rnd = mulberry32(31337)
+  const evs: Eruption[] = []
+  let t = 6
+  for (let k = 0; k < 160; k++) {
+    const y = (rnd() * 2 - 1) * 0.72
+    const zx = Math.sqrt(Math.max(0.2, 1 - y * y - 0.2))
+    const dir = norm([rnd() < 0.5 ? -zx : zx, y, (rnd() - 0.5) * 0.9])
+    evs.push({ start: t, worldDir: dir, eject: rnd() < 0.65, seed: rnd() })
+    t += 11 + rnd() * 7
+  }
+  return evs
+})()
+// Manual on-demand eruption (window.__spike.erupt), seeded by trigger count.
+let manualEruption: Eruption | null = null
+let manualCount = 0
+
+function eruptAt(time: number): {
+  index: number
+  start: number
+  dir: V3
+  flash: number
+  eject: boolean
+  seed: number
+} {
+  const ev =
+    manualEruption && time >= manualEruption.start - 0.01 && time < manualEruption.start + 10
+      ? manualEruption
+      : [...ERUPTIONS].reverse().find((e) => time >= e.start - 0.01 && time < e.start + 10)
+  if (!ev) return { index: -1, start: -1000, dir: [1, 0, 0] as V3, flash: 0, eject: false, seed: 0 }
+  const age = time - ev.start
+  const flash = age < 0 ? 0 : Math.min(age / 0.6, 1) * Math.exp(-Math.max(age - 0.6, 0) / 2.2)
+  return {
+    index: ERUPTIONS.indexOf(ev as Eruption),
+    start: ev.start,
+    dir: worldToSun(ev.worldDir, ev.start),
+    flash,
+    eject: ev.eject,
+    seed: ev.seed,
+  }
+}
+// The next event whose flare loops must already be in place (armed 6 s ahead).
+function armedEruption(time: number): Eruption | undefined {
+  if (manualEruption && time < manualEruption.start + 10) return manualEruption
+  return ERUPTIONS.find((e) => e.start + 10 > time && e.start - 6 <= time)
+}
+
+// CPU box-filter mip chain (bytes per texel = channels).
+function mipChain(data: Uint8Array, w: number, h: number, ch: number) {
+  const levels: { w: number; h: number; data: Uint8Array }[] = [{ w, h, data }]
+  let cw = w
+  let chh = h
+  let cur = data
+  while (cw > 1 || chh > 1) {
+    const nw = Math.max(1, cw >> 1)
+    const nh = Math.max(1, chh >> 1)
+    const out = new Uint8Array(nw * nh * ch)
+    for (let y = 0; y < nh; y++) {
+      const y0 = Math.min(y * 2, chh - 1)
+      const y1 = Math.min(y * 2 + 1, chh - 1)
+      for (let x = 0; x < nw; x++) {
+        const x0 = Math.min(x * 2, cw - 1)
+        const x1 = Math.min(x * 2 + 1, cw - 1)
+        for (let c = 0; c < ch; c++) {
+          out[(y * nw + x) * ch + c] =
+            (cur[(y0 * cw + x0) * ch + c]! +
+              cur[(y0 * cw + x1) * ch + c]! +
+              cur[(y1 * cw + x0) * ch + c]! +
+              cur[(y1 * cw + x1) * ch + c]! +
+              2) >>
+            2
+        }
+      }
+    }
+    levels.push({ w: nw, h: nh, data: out })
+    cw = nw
+    chh = nh
+    cur = out
+  }
+  return levels
+}
+
+export function createRenderer(
+  api: Api,
+  gpu: Gpu,
+  sh: Shaders,
+  opts: { size: readonly [number, number]; timer?: Timer; tonemap?: number; config?: RenderConfig },
+) {
+  const { effect, draw, compute, storage, target, sampler, texture } = api
+  let cfg: RenderConfig = opts.config ?? ALTA_CONFIG
+  let levels = cfg.bloomMips
+  const timer = opts.timer
+  const span = (name: string) => (timer ? { timer: timer.span(name) } : {})
+  const samp = sampler(gpu, {
+    minFilter: 'linear',
+    magFilter: 'linear',
+    addressModeU: 'clamp-to-edge',
+    addressModeV: 'clamp-to-edge',
+  })
+  const earthSamp = sampler(gpu, {
+    minFilter: 'linear',
+    magFilter: 'linear',
+    mipmapFilter: 'linear',
+    maxAnisotropy: 8,
+    addressModeU: 'repeat',
+    addressModeV: 'clamp-to-edge',
+  } as any)
+  const premul = { color: { src: 'one', dst: 'one' }, alpha: { src: 'one', dst: 'one' } } as const
+
+  // --- Resources -----------------------------------------------------------
+  const loops = new Float32Array(LOOPS * 16)
+  const loopBuf = storage(gpu, loops.byteLength, 'read')
+  let flareEvent = -2
+  const refreshLoops = (time: number) => {
+    let changed = false
+    for (let slot = 0; slot < LOOPS - FLARE_LOOPS; slot++) {
+      const period = SLOT_PERIOD[slot]!
+      const cycle = Math.floor((time - SLOT_ANCHOR[slot]!) / period)
+      if (cycle !== slotCycle[slot]) {
+        slotCycle[slot] = cycle
+        loopSpec(slot, cycle, SLOT_ANCHOR[slot]! + cycle * period, loops)
+        changed = true
+      }
+    }
+    if (changed) loopBuf.write(loops)
+    return changed
+  }
+  refreshLoops(0)
+  loopBuf.write(loops)
+  const spotBuf = storage(gpu, SPOT_LIST.data.byteLength, 'read')
+  spotBuf.write(SPOT_LIST.data)
+  const particleBuf = storage(gpu, MAX_SUN_PARTICLES * 32, 'read-write')
+  const ftlBuf = storage(gpu, FTL_STARS * 16, 'read-write')
+  ftlBuf.write(makeFtlStars())
+
+  const upload = (tex: V.Texture, data: Uint8Array, w: number, h: number, ch: number) => {
+    const q = gpu.gpu.queue
+    mipChain(data, w, h, ch).forEach((lv, i) => {
+      q.writeTexture(
+        { texture: tex.gpu, mipLevel: i },
+        lv.data as unknown as AllowSharedBufferSource,
+        { bytesPerRow: lv.w * ch, rowsPerImage: lv.h },
+        [lv.w, lv.h],
+      )
+    })
+  }
+  const mips = (w: number, h: number) => Math.floor(Math.log2(Math.max(w, h))) + 1
+  let dayTex = texture(gpu, {
+    kind: '2d',
+    size: [1, 1],
+    format: 'rgba8unorm-srgb',
+    usage: ['texture_binding', 'copy_dst'],
+    label: 'earth-day-placeholder',
+  })
+  let oceanTex = texture(gpu, {
+    kind: '2d',
+    size: [1, 1],
+    format: 'r8unorm',
+    usage: ['texture_binding', 'copy_dst'],
+    label: 'earth-ocean-placeholder',
+  })
+  let cloudsTex = texture(gpu, {
+    kind: '2d',
+    size: [1, 1],
+    format: 'r8unorm',
+    usage: ['texture_binding', 'copy_dst'],
+    label: 'earth-clouds-placeholder',
+  })
+  // Planet maps: colour = sRGB, height/clouds = linear. 1x1 placeholders until loaded.
+  const PLANET_TEX_SRGB: Record<PlanetTexKey, boolean> = {
+    lunaTex: true,
+    lunaHeight: false,
+    marsTex: true,
+    marsHeight: false,
+    jupiterTex: true,
+    saturnTex: true,
+    ringTex: true,
+    neptuneTex: true,
+    ioTex: true,
+    europaTex: true,
+    ganymedeTex: true,
+    callistoTex: true,
+  }
+  const PLANET_TEX_FLAT: Record<PlanetTexKey, number> = {
+    lunaTex: 120,
+    lunaHeight: 128,
+    marsTex: 120,
+    marsHeight: 128,
+    jupiterTex: 120,
+    saturnTex: 120,
+    ringTex: 0,
+    neptuneTex: 120,
+    ioTex: 120,
+    europaTex: 120,
+    ganymedeTex: 120,
+    callistoTex: 120,
+  }
+  const planetTex = {} as Record<PlanetTexKey, V.Texture>
+  for (const k of Object.keys(PLANET_TEX_SRGB) as PlanetTexKey[]) {
+    planetTex[k] = texture(gpu, {
+      kind: '2d',
+      size: [1, 1],
+      format: PLANET_TEX_SRGB[k] ? 'rgba8unorm-srgb' : 'rgba8unorm',
+      usage: ['texture_binding', 'copy_dst'],
+      label: `${k}-placeholder`,
+    })
+    const v = PLANET_TEX_FLAT[k]
+    upload(planetTex[k], new Uint8Array([v, v, v, k === 'ringTex' ? 0 : 255]), 1, 1, 4)
+  }
+  upload(dayTex, new Uint8Array([20, 40, 80, 0]), 1, 1, 4)
+  upload(cloudsTex, new Uint8Array([0]), 1, 1, 1)
+  upload(oceanTex, new Uint8Array([255]), 1, 1, 1)
+
+  // --- Pipelines -----------------------------------------------------------
+  const sunFx = effect(gpu, sh.sun, { label: 'sun', set: { spotsBuf: spotBuf } })
+  const sunSim = compute(gpu, sh.sunSim, {
+    label: 'sun-sim',
+    set: {
+      params: {
+        time: 0,
+        spin: 0,
+        cmeStart: -1000,
+        cmeDur: CME_DUR,
+        loopParticles: LOOPS * cfg.arcPerLoop,
+        count: LOOPS * cfg.arcPerLoop + cfg.cmeCount,
+        perLoop: cfg.arcPerLoop,
+        white: 6500,
+        cmeDir: [1, 0, 0, 0],
+        gains: [1, 1, 1, 1],
+        erupt: [-1000, 0, 0, 0],
+      },
+      loops: loopBuf,
+      particles: particleBuf,
+    },
+  })
+  const sunParticles = draw(gpu, {
+    shader: sh.sunParticles,
+    vertices: 6,
+    instances: MAX_SUN_PARTICLES,
+    blend: premul,
+    label: 'sun-particles',
+    set: { view: { aspect: 1, tanHalf: 0.36, dist: SUN.dist, pad: 0 }, particles: particleBuf },
+  })
+  const pulsarFx = effect(gpu, sh.pulsar, { label: 'pulsar' })
+  const SEGMENTS = 128
+  const LINES = 2 * 7
+  const pulsarLines = draw(gpu, {
+    shader: sh.pulsarLines,
+    vertices: SEGMENTS * 6,
+    instances: LINES,
+    blend: premul,
+    label: 'pulsar-lines',
+  })
+  const earthFx = effect(gpu, sh.earth, {
+    label: 'earth',
+    set: { samp: earthSamp, day: dayTex, ocean: oceanTex, clouds: cloudsTex },
+  })
+  const planetsFx = effect(gpu, sh.planets, {
+    label: 'planets',
+    set: { samp: earthSamp, ...planetTex },
+  })
+  const ftlSim = compute(gpu, sh.ftlSim, {
+    label: 'ftl-sim',
+    set: { params: { dt: 0, velocity: 0, count: cfg.ftlStars, frameIndex: 0 }, stars: ftlBuf },
+  })
+  const ftlStars = draw(gpu, {
+    shader: sh.ftlStars,
+    vertices: 6,
+    instances: FTL_STARS,
+    blend: premul,
+    label: 'ftl-stars',
+    set: {
+      view: { aspect: 1, tanHalf: 0.6, velocity: 0, pad: 0, resolution: [1, 1], pad1: [0, 0] },
+      stars: ftlBuf,
+    },
+  })
+  const ftlBg = effect(gpu, sh.ftlBg, { label: 'ftl-bg' })
+  const haze = effect(gpu, sh.haze, {
+    label: 'haze',
+    set: { samp, params: { time: 0, strength: 0, aspect: 1, burst: 0 } },
+  })
+  const downs = Array.from({ length: MAX_BLOOM_MIPS }, (_, i) =>
+    effect(gpu, sh.bloomDown, {
+      label: `bloom-down-${i}`,
+      set: { samp, params: { texel: [1, 1], karis: i === 0 ? 1 : 0, pad: 0 } },
+    }),
+  )
+  const ups = Array.from({ length: MAX_BLOOM_MIPS - 1 }, (_, i) =>
+    effect(gpu, sh.bloomUp, {
+      label: `bloom-up-${i}`,
+      set: { samp, params: { texel: [1, 1], radius: 1, weight: 1 } },
+    }),
+  )
+  const blend = effect(gpu, sh.blend, { label: 'blend', set: { samp, blend: { t: 0 } } })
+  const composite = effect(gpu, sh.composite, {
+    label: 'composite',
+    set: {
+      samp,
+      params: {
+        aspect: 1,
+        bloom: 0,
+        exposure: 1,
+        flash: 0,
+        ca: 0,
+        distort: 0,
+        blurAmt: 0,
+        time: 0,
+        glare: [0.5, 0.5, 0, 0],
+        glareTint: [1, 1, 1, 0.2],
+        tonemap: 0,
+        saturation: 1,
+        bloomNorm: 1 / levels,
+        veilR: 0.04,
+      },
+    },
+  })
+
+  // --- Size-dependent targets ----------------------------------------------
+  type T = {
+    scene: Target
+    sceneA: Target
+    sceneB: Target
+    hazed: Target
+    down: Target[]
+    up: Target[]
+  }
+  let size: [number, number] = [opts.size[0], opts.size[1]]
+  let tg: T
+
+  const mk = (s: readonly [number, number], label: string) =>
+    target(gpu, { size: s, format: HDR, label })
+  const makeTargets = (): T => {
+    const lv = (i: number): [number, number] => [
+      Math.max(1, Math.round(size[0] / 2 ** (i + 1))),
+      Math.max(1, Math.round(size[1] / 2 ** (i + 1))),
+    ]
+    return {
+      scene: mk(size, 'scene'),
+      sceneA: mk(size, 'scene-a'),
+      sceneB: mk(size, 'scene-b'),
+      hazed: mk(size, 'hazed'),
+      down: Array.from({ length: levels }, (_, i) => mk(lv(i), `down-${i}`)),
+      up: Array.from({ length: levels - 1 }, (_, i) => mk(lv(i), `up-${i}`)),
+    }
+  }
+  const destroyTargets = (t: T) => {
+    for (const x of [t.scene, t.sceneA, t.sceneB, t.hazed, ...t.down, ...t.up])
+      (x as unknown as { destroy?: () => void }).destroy?.()
+  }
+  const bind = () => {
+    haze.set({ scene: tg.scene })
+    for (let i = 0; i < levels; i++) {
+      const src = i === 0 ? tg.hazed : tg.down[i - 1]!
+      downs[i]!.set({ src, params: { texel: src.texelSize } })
+    }
+    // up[i] = down[i] + tent(up[i+1]); the coarsest up reads down[last].
+    for (let i = 0; i < levels - 1; i++) {
+      const low = i === levels - 2 ? tg.down[levels - 1]! : tg.up[i + 1]!
+      ups[i]!.set({ low, cur: tg.down[i]!, params: { texel: low.texelSize, radius: 1, weight: 1 } })
+    }
+    blend.set({ a: tg.sceneA, b: tg.sceneB })
+    composite.set({
+      scene: tg.hazed,
+      bloomTex: tg.up[0]!,
+      params: { aspect: size[0] / size[1], bloomNorm: 1 / levels },
+    })
+    ftlStars.set({ view: { resolution: [size[0], size[1]], aspect: size[0] / size[1] } })
+  }
+  tg = makeTargets()
+  bind()
+
+  // --- Earth camera (fixed framing) ----------------------------------------
+  const earthCam = (() => {
+    const pos: V3 = [0, 0.32, 3.75]
+    const look: V3 = [0.62, 0.02, 0]
+    const fwd = norm([look[0] - pos[0], look[1] - pos[1], look[2] - pos[2]])
+    const right = norm(cross(fwd, [0, 1, 0]))
+    const up = cross(right, fwd)
+    const sun = norm([1.0, 0.2, -0.5])
+    const north = norm([-0.2, 0.96, 0.2])
+    const prime = norm(cross([0, 0, 1], north).map((x) => -x))
+    const east = cross(north, prime)
+    const v0 = norm(pos)
+    // Spin so that longitude +18E faces the camera.
+    const spin0 = Math.atan2(dot(v0, east), dot(v0, prime)) - (18 * Math.PI) / 180
+    return { pos, fwd, right, up, sun, north, prime, spin0 }
+  })()
+
+  // --- Frame ---------------------------------------------------------------
+  let frameIndex = 0
+  const tanOf = (deg: number) => Math.tan((deg * Math.PI) / 360)
+
+  // Planet scenes: slow orbiting camera, fixed sun direction in world space.
+  const PLANET_BODY: Partial<Record<SceneId, number>> = {
+    luna: 0,
+    marte: 1,
+    jupiter: 2,
+    saturno: 3,
+    neptuno: 4,
+  }
+  const PLANET_DIST: Record<number, number> = { 0: 3.9, 1: 4.1, 2: 5.3, 3: 7.2, 4: 4.3 }
+  const PLANET_SPIN: Record<number, number> = { 0: 0.01, 1: 0.02, 2: 0.05, 3: 0.045, 4: 0.04 }
+  const PLANET_TILT: Record<number, number> = { 0: 0.12, 1: 0.44, 2: 0.05, 3: -0.45, 4: 0.49 }
+  // Initial spin phase (rad): puts Jupiter's Great Red Spot in view at the still time.
+  const PLANET_SPIN0: Record<number, number> = { 2: 4.2 }
+  const SUN_DIR: V3 = norm([0.75, 0.38, 0.42])
+  const planetCam = (t: number, body: number) => {
+    const az = 0.85 + t * 0.045
+    const el = 0.16 + 0.05 * Math.sin(t * 0.02)
+    const d = PLANET_DIST[body]!
+    const pos: V3 = [
+      d * Math.sin(az) * Math.cos(el),
+      d * Math.sin(el),
+      d * Math.cos(az) * Math.cos(el),
+    ]
+    const fwd = norm([-pos[0], -pos[1], -pos[2]])
+    const right = norm(cross(fwd, [0, 1, 0]))
+    const up = cross(right, fwd)
+    return { pos, fwd, right, up }
+  }
+
+  const glareFor = (id: SceneId, aspect: number): [number, number] | null => {
+    if (id === 'sol' || id === 'pulsar' || PLANET_BODY[id] !== undefined) return [0.5, 0.5]
+    if (id === 'tierra') {
+      const c = earthCam
+      const z = dot(c.sun, c.fwd)
+      if (z <= 0.05) return null
+      const th = tanOf(EARTH.fov)
+      const x = dot(c.sun, c.right) / (z * th * aspect)
+      const y = dot(c.sun, c.up) / (z * th)
+      return [x * 0.5 + 0.5, 0.5 - y * 0.5]
+    }
+    return null
+  }
+
+  const sunLoopParticles = () => LOOPS * cfg.arcPerLoop
+  const sunParticleCount = () => sunLoopParticles() + cfg.cmeCount
+
+  const updateScene = (id: SceneId, st: RenderState) => {
+    const aspect = size[0] / size[1]
+    if (id === 'sol') {
+      const tanHalf = tanOf(SUN.fov)
+      const cme = eruptAt(st.time)
+      const spin = st.time * SPIN_RATE
+      refreshLoops(st.time)
+      // Arm the flare loops at the next eruption site a few seconds ahead so
+      // the eruption is visibly caused by a mature loop rooted there.
+      const armed = armedEruption(st.time)
+      const armKey = armed ? armed.start : -1
+      if (armKey !== flareEvent) {
+        flareEvent = armKey
+        if (armed) {
+          const rnd = mulberry32(9000 + Math.floor(armed.seed * 1e6))
+          const dirSun = worldToSun(armed.worldDir, armed.start)
+          for (let k = 0; k < FLARE_LOOPS; k++) {
+            const i = LOOPS - FLARE_LOOPS + k
+            const A = norm([
+              dirSun[0] + (rnd() - 0.5) * 0.14,
+              dirSun[1] + (rnd() - 0.5) * 0.14,
+              dirSun[2] + (rnd() - 0.5) * 0.14,
+            ])
+            const theta = 0.12 + 0.16 * rnd()
+            const B = loopAt(A, rnd, theta)
+            const period = 36
+            const o = i * 16
+            loops.set([A[0], A[1], A[2], theta * 0.85], o)
+            loops.set([B[0], B[1], B[2], period], o + 4)
+            loops.set([rnd(), 0.016, 1.25, 1], o + 8)
+            loops.set([armed.start - period * 0.5, period, 300, rnd()], o + 12)
+          }
+          loopBuf.write(loops)
+        }
+      }
+      sunFx.set({
+        params: {
+          time: st.time,
+          aspect,
+          tanHalf,
+          dist: SUN.dist,
+          spin,
+          flash: cme.flash,
+          white: 6500,
+          radiance: 9,
+          flashDir: [cme.dir[0], cme.dir[1], cme.dir[2], 0],
+          quality: [cfg.coronaSteps, 0, 0, 0],
+        },
+      })
+      // Fewer particles keep the same energy: each one is brighter and a bit larger.
+      const arcGain = BASE_ARC_PER_LOOP / cfg.arcPerLoop
+      const cmeGain = BASE_CME / cfg.cmeCount
+      sunSim.set({
+        params: {
+          time: st.time,
+          spin,
+          cmeStart: cme.eject ? cme.start + 1.1 : -1000,
+          cmeDur: CME_DUR,
+          loopParticles: sunLoopParticles(),
+          count: sunParticleCount(),
+          perLoop: cfg.arcPerLoop,
+          cmeDir: [cme.dir[0], cme.dir[1], cme.dir[2], cme.flash],
+          gains: [arcGain, cmeGain, arcGain ** 0.25, cmeGain ** 0.25],
+          erupt: [cme.start, cme.eject ? 1 : 0, cme.seed, 1],
+        },
+      })
+      sunParticles.set({ view: { aspect, tanHalf } })
+    } else if (id === 'pulsar') {
+      const tanHalf = tanOf(PULSAR.fov)
+      const ps = st.pulsar ?? PULSAR_DEFAULT_STATE
+      // Spin axis from user tilts: tilt about camera X, then about world Y.
+      const txr = (ps.axisTiltX * Math.PI) / 180
+      const tyr = (ps.axisTiltY * Math.PI) / 180
+      const vAfterX: V3 = [0, Math.cos(txr), Math.sin(txr)]
+      const omega = rotYSun(vAfterX, tyr)
+      const phase = (st.time * Math.PI * 2) / Math.max(ps.spinPeriod, 0.05)
+      pulsarFx.set({
+        params: {
+          time: st.time,
+          aspect,
+          tanHalf,
+          dist: PULSAR.dist,
+          phase,
+          incl: 0.9,
+          compactness: 0.42,
+          thetaE: 0.06,
+          beamCore: 0.035,
+          beamHalo: 0.16,
+          beamLen: 12,
+          radiance: 6,
+          omega: [omega[0], omega[1], omega[2], 0],
+          temp: st.pulsar ? ps.tempK : (st.starK ?? PULSAR_K),
+          diskI: (ps.diskIntensity / 100) * 1.5,
+          diskOn: ps.disk ? 1 : 0,
+          pad2: 0,
+        },
+      })
+      pulsarLines.set({
+        params: {
+          time: st.time,
+          aspect,
+          tanHalf,
+          dist: PULSAR.dist,
+          phase,
+          incl: 0.9,
+          thetaE: 0.06,
+          widthPx: 0.9,
+          resolution: [size[0], size[1]],
+          radiance: 6,
+          pad1: 0,
+          omega: [omega[0], omega[1], omega[2], 0],
+        },
+      })
+    } else if (PLANET_BODY[id] !== undefined) {
+      const body = PLANET_BODY[id]!
+      const ct = st.camTime ?? st.time
+      const cam = planetCam(ct, body)
+      planetsFx.set({
+        params: {
+          time: st.time,
+          aspect,
+          tanHalf: tanOf(34),
+          body,
+          radiance: 2.0,
+          spin: ct * PLANET_SPIN[body]! + (PLANET_SPIN0[body] ?? 0),
+          tilt: PLANET_TILT[body]!,
+          pad: 0,
+          sunDir: [...SUN_DIR, 0],
+          camPos: [...cam.pos, 0],
+          camRight: [...cam.right, 0],
+          camUp: [...cam.up, 0],
+          camFwd: [...cam.fwd, 0],
+        },
+      })
+    } else if (id === 'tierra') {
+      const c = earthCam
+      earthFx.set({
+        params: {
+          time: st.time,
+          aspect,
+          tanHalf: tanOf(EARTH.fov),
+          sunE: 3.2,
+          spin: c.spin0 + st.time * 0.004,
+          cloudDrift: st.time * 0.0015,
+          cityGain: 0.35,
+          starGain: 0.1,
+          camPos: [...c.pos, 0],
+          camRight: [...c.right, 0],
+          camUp: [...c.up, 0],
+          camFwd: [...c.fwd, 0],
+          sunDir: [...c.sun, 0],
+          north: [...c.north, 0],
+          prime: [...c.prime, 0],
+          quality: [cfg.atmoViewSteps, cfg.atmoLightSteps, 0, 0],
+        },
+      })
+    } else {
+      const tanHalf = tanOf(st.fovDeg)
+      ftlBg.set({ params: { aspect, tanHalf, velocity: st.velocity, scroll: st.scroll } })
+      ftlStars.set({ view: { aspect, tanHalf, velocity: st.velocity } })
+      ftlSim.set({
+        params: { dt: st.dt, velocity: st.velocity, count: cfg.ftlStars, frameIndex: frameIndex++ },
+      })
+    }
+  }
+
+  const drawScene = (f: Frame, id: SceneId, out: Target, name: string) => {
+    f.pass({ target: out, clear: CLEAR, ...span(name) }, (p) => {
+      if (id === 'sol') {
+        p.draw(sunFx)
+        if (cfg.particles) p.draw(sunParticles, { instances: sunParticleCount() })
+      } else if (id === 'pulsar') {
+        p.draw(pulsarFx)
+        p.draw(pulsarLines)
+      } else if (PLANET_BODY[id] !== undefined) {
+        p.draw(planetsFx)
+      } else if (id === 'tierra') {
+        p.draw(earthFx)
+      } else {
+        p.draw(ftlBg)
+        p.draw(ftlStars, { instances: cfg.ftlStars })
+      }
+    })
+  }
+
+  const computeScene = (f: Frame, id: SceneId) => {
+    if (id === 'sol' && cfg.particles)
+      f.computePass((p) => p.dispatch(sunSim, Math.ceil(sunParticleCount() / 64)))
+    if (id === 'ftl') f.computePass((p) => p.dispatch(ftlSim, Math.ceil(cfg.ftlStars / 64)))
+  }
+
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+
+  let lastTime = 0
+  function render(f: Frame, out: Target, st: RenderState) {
+    lastTime = st.time
+    const ids: SceneId[] = st.b && st.mix > 0 ? [st.a, st.b] : [st.a]
+    for (const id of ids) {
+      updateScene(id, st)
+      computeScene(f, id)
+    }
+    const mixing = ids.length === 2
+    if (!mixing) {
+      drawScene(f, ids[0]!, tg.scene, 'scene')
+    } else {
+      drawScene(f, ids[0]!, tg.sceneA, 'scene-a')
+      drawScene(f, ids[1]!, tg.sceneB, 'scene-b')
+      blend.set({ blend: { t: st.mix } })
+      f.pass({ target: tg.scene, clear: CLEAR, ...span('blend') }, (p) => p.draw(blend))
+    }
+
+    const la = LOOK[st.a]
+    const lb = st.b ? LOOK[st.b] : la
+    const m = mixing ? st.mix : 0
+    const aspect = size[0] / size[1]
+
+    // The haze pass also carries the FTL exit burst, so it always runs; "off" only zeroes the refraction.
+    haze.set({
+      params: {
+        time: st.time,
+        strength: lerp(la.haze, lb.haze, m) * cfg.hazeStrength,
+        aspect,
+        burst: st.flash,
+      },
+    })
+    f.pass({ target: tg.hazed, clear: CLEAR, ...span('haze') }, (p) => p.draw(haze))
+    // Bloom contributes nothing at 0 %: skip the whole pyramid.
+    const bloomMix = lerp(la.bloom, lb.bloom, m) * cfg.bloomGain
+    if (bloomMix > 0) {
+      for (let i = 0; i < levels; i++)
+        f.pass({ target: tg.down[i]!, clear: CLEAR, ...span(`down${i}`) }, (p) => p.draw(downs[i]!))
+      for (let i = levels - 2; i >= 0; i--) {
+        f.pass({ target: tg.up[i]!, clear: CLEAR, ...span(`up${i}`) }, (p) => p.draw(ups[i]!))
+      }
+    }
+
+    // Lens glare follows the dominant light source.
+    const ga = glareFor(st.a, aspect)
+    const gb = st.b ? glareFor(st.b, aspect) : ga
+    const wa = ga ? 1 - m : 0
+    const wb = gb ? m : 0
+    const gpos = (m < 0.5 ? ga : gb) ?? ga ?? gb ?? [0.5, 0.5]
+    const veil = (la.veil * wa + lb.veil * wb) * cfg.veilGain
+    const burst = (la.burst * wa + lb.burst * wb) * cfg.veilGain
+    const dominant = m < 0.5 ? la : lb
+    const domId = m < 0.5 ? st.a : (st.b ?? st.a)
+    const tint =
+      domId === 'pulsar' ? blackbodyRGB(st.pulsar?.tempK ?? st.starK ?? PULSAR_K) : dominant.tint
+
+    const ftlW = (st.a === 'ftl' ? 1 - m : 0) + (st.b === 'ftl' ? m : 0)
+    const v = st.velocity * ftlW
+    composite.set({
+      params: {
+        aspect,
+        bloom: bloomMix,
+        exposure:
+          Math.exp(lerp(Math.log(la.exposure), Math.log(lb.exposure), m)) *
+          2 ** (st.adaptEV ?? 0) *
+          cfg.exposure,
+        flash: st.flash * 0.04,
+        ca: 0.06 * v,
+        distort: 0.16 * v,
+        blurAmt: 0.16 * v * v,
+        time: st.time,
+        glare: [gpos[0], gpos[1], veil, burst],
+        glareTint: [...tint, dominant.spike * cfg.veilGain],
+        tonemap: opts.tonemap ?? lerp(la.tonemap, lb.tonemap, m),
+        saturation: lerp(la.saturation, lb.saturation, m),
+        veilR: dominant.veilR,
+      },
+    })
+    f.pass({ target: out, clear: [0, 0, 0, 1], ...span('composite') }, (p) => p.draw(composite))
+  }
+
+  function setEarthImages(img: EarthImages) {
+    const d = texture(gpu, {
+      kind: '2d',
+      size: [img.day.width, img.day.height],
+      format: 'rgba8unorm-srgb',
+      usage: ['texture_binding', 'copy_dst'],
+      mipLevelCount: mips(img.day.width, img.day.height),
+      label: 'earth-day',
+    })
+    upload(d, img.day.rgba, img.day.width, img.day.height, 4)
+    const o = texture(gpu, {
+      kind: '2d',
+      size: [img.ocean.width, img.ocean.height],
+      format: 'r8unorm',
+      usage: ['texture_binding', 'copy_dst'],
+      mipLevelCount: mips(img.ocean.width, img.ocean.height),
+      label: 'earth-ocean',
+    })
+    upload(o, img.ocean.r, img.ocean.width, img.ocean.height, 1)
+    earthFx.set({ day: d, ocean: o })
+    dayTex.destroy()
+    oceanTex.destroy()
+    dayTex = d
+    oceanTex = o
+  }
+
+  function setEarthClouds(im: { width: number; height: number; r: Uint8Array }) {
+    const c = texture(gpu, {
+      kind: '2d',
+      size: [im.width, im.height],
+      format: 'r8unorm',
+      usage: ['texture_binding', 'copy_dst'],
+      mipLevelCount: mips(im.width, im.height),
+      label: 'earth-clouds',
+    })
+    upload(c, im.r, im.width, im.height, 1)
+    earthFx.set({ clouds: c })
+    cloudsTex.destroy()
+    cloudsTex = c
+  }
+
+  // Equirect planet maps (RGBA8; greyscale maps use .r). Mipmapped on the CPU.
+  function setPlanetImages(img: PlanetImages) {
+    for (const k of Object.keys(img) as PlanetTexKey[]) {
+      const im = img[k]
+      if (!im) continue
+      const tx = texture(gpu, {
+        kind: '2d',
+        size: [im.width, im.height],
+        format: PLANET_TEX_SRGB[k] ? 'rgba8unorm-srgb' : 'rgba8unorm',
+        usage: ['texture_binding', 'copy_dst'],
+        mipLevelCount: mips(im.width, im.height),
+        label: k,
+      })
+      upload(tx, im.rgba, im.width, im.height, 4)
+      planetsFx.set({ [k]: tx } as any)
+      planetTex[k].destroy()
+      planetTex[k] = tx
+    }
+  }
+
+  function resize(next: readonly [number, number]) {
+    if (next[0] === size[0] && next[1] === size[1]) return
+    size = [next[0], next[1]]
+    const old = tg
+    tg = makeTargets()
+    bind()
+    destroyTargets(old)
+  }
+
+  async function prewarm(out: Target) {
+    await Promise.all([
+      sunFx.compile(tg.scene),
+      sunSim.compile(),
+      sunParticles.compile(tg.scene),
+      pulsarFx.compile(tg.scene),
+      pulsarLines.compile(tg.scene),
+      earthFx.compile(tg.scene),
+      planetsFx.compile(tg.scene),
+      ftlSim.compile(),
+      ftlStars.compile(tg.scene),
+      ftlBg.compile(tg.scene),
+      haze.compile(tg.hazed),
+      downs[0]!.compile(tg.down[0]!),
+      ups[0]!.compile(tg.up[0]!),
+      blend.compile(tg.scene),
+      composite.compile(out),
+    ])
+  }
+
+  // Live settings: counts, steps and gains are read per frame; only a change of
+  // the bloom pyramid depth needs new targets.
+  function setConfig(next: RenderConfig) {
+    cfg = next
+    if (next.bloomMips !== levels) {
+      levels = next.bloomMips
+      const old = tg
+      tg = makeTargets()
+      bind()
+      destroyTargets(old)
+    }
+  }
+
+  const triggerEruption = () => {
+    const rnd = mulberry32(555000 + manualCount * 7919)
+    manualCount++
+    const y = (rnd() * 2 - 1) * 0.7
+    const zx = Math.sqrt(Math.max(0.2, 1 - y * y - 0.2))
+    manualEruption = {
+      start: lastTime + 0.05,
+      worldDir: norm([rnd() < 0.5 ? -zx : zx, y, (rnd() - 0.5) * 0.9]),
+      eject: rnd() < 0.65,
+      seed: rnd(),
+    }
+    flareEvent = -2 // force flare-loop placement next frame
+  }
+  return {
+    render,
+    resize,
+    prewarm,
+    setEarthImages,
+    setEarthClouds,
+    setPlanetImages,
+    setConfig,
+    triggerEruption,
+    get size() {
+      return size
+    },
+    get config() {
+      return cfg
+    },
+  }
+}
+
+export type Renderer = ReturnType<typeof createRenderer>
+
+// First channel of a decoded RGBA image (greyscale maps such as the cloud layer).
+export function packGrey(rgba: Uint8Array, w: number, h: number) {
+  const r = new Uint8Array(w * h)
+  for (let i = 0; i < w * h; i++) r[i] = rgba[i * 4]!
+  return { width: w, height: h, r }
+}
+
+// Split decoded RGBA images into the renderer's packed layout:
+// day RGB + night-lights luminance in A; ocean mask as one channel.
+export function packEarth(
+  day: Uint8Array,
+  night: Uint8Array,
+  w: number,
+  h: number,
+  ocean: Uint8Array,
+  ow: number,
+  oh: number,
+): EarthImages {
+  const rgba = new Uint8Array(w * h * 4)
+  for (let i = 0; i < w * h; i++) {
+    rgba[i * 4] = day[i * 4]!
+    rgba[i * 4 + 1] = day[i * 4 + 1]!
+    rgba[i * 4 + 2] = day[i * 4 + 2]!
+    rgba[i * 4 + 3] = night[i * 4]!
+  }
+  const r = new Uint8Array(ow * oh)
+  for (let i = 0; i < ow * oh; i++) r[i] = ocean[i * 4]!
+  return { day: { width: w, height: h, rgba }, ocean: { width: ow, height: oh, r } }
+}

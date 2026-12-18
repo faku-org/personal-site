@@ -1,0 +1,96 @@
+# sun-ftl-spike (throwaway)
+
+- `bun run dev` / `bun run build && bunx vite preview --port 4173` to view; needs a WebGPU browser (Edge/Chrome).
+- `bun bake.ts [w h]` renders posters/{sol,pulsar,tierra,ftl,exit}.{webp,png} on Dawn (vgpu/node) with the same WGSL + src/renderer.ts.
+  Env: `ONLY=sol,pulsar` subset, `TAG=-x` filename suffix, `TM=0|1` force AgX/ACES, `SOL_T`/`PUL_T`/`EARTH_T` times.
+- `bun measure.ts [uncapped]` drives headed Edge (Playwright) against the preview server, writes shots/v2/ and prints fps + GPU ms (timestamp-query).
+- vgpu pinned at 0.6.0 (@vgpu/wgsl 0.6.0). Earth textures: see ASSETS.md.
+
+## Pipeline (src/renderer.ts)
+
+scene(s) rgba16float HDR (alpha = heat-haze mask) -> [crossfade] -> haze (screen-space refraction + FTL exit burst)
+-> bloom: N-level (`bloomMips`, 5-8; 7 at Alta) 13-tap downsample (Karis on level 0) + 3x3 tent upsample, energy-conserving mix
+-> composite: lens veil + 6-spike starburst, exposure (+ eye adaptation), AgX / ACES fitted (blended per scene), dither.
+Per-scene look lives in `LOOK` (renderer.ts). Blackbody fit in common.wgsl (`blackbody`, `blackbodyWB`), mirrored in JS (`blackbodyRGB`).
+
+## Art-direction choices worth knowing
+
+- Sun colour: temperatures are multiplied by `GRADE = 0.6` before the blackbody lookup (sun.wgsl, sunsim.wgsl). Physically a
+  5800 K disc is near-white; the grade gives the filtered SDO-like gold/orange while keeping relative contrasts (spots, limb).
+- Pulsar: Universe-Sandbox-like look (bubbly Voronoi cells with relief, crisp white rim, wide lavender veil). HUD slider sets
+  its temperature (3000-60000 K); preset button = 54000 K. The blackbody fit saturates above 40000 K.
+- Plasma in front of the solar disc is dimmed to 12% (seen against the photosphere it is mostly absorption).
+- Test hooks on `window.__spike`: setScene, jump, stats (fps, gpuMs, spans), setVelocity, setTime, setStarK, freezeTransition(u).
+
+## Settings (src/settings, src/ui/settings-panel.ts)
+
+Framework-free so it ports to the Astro/React site: `schema.ts` (types, defaults, tier table), `store.ts` (one versioned
+localStorage key `sun-ftl:settings:v1`, migration of unknown/older shapes incl. the flat v0 key, subscribe/notify, live
+`prefers-reduced-motion`), `apply.ts` (settings + system prefs + tier -> `Resolved`/`RenderConfig`, adapter -> initial tier),
+`auto.ts` (pure auto-quality state machine). The renderer only reads `RenderConfig` (`createRenderer(..., {config})`,
+`renderer.setConfig(cfg)` live). `ui/settings-panel.ts` is the DOM dialog (explicit dialog semantics, focus trap, Esc, inert HUD).
+`?debug` shows the debug group (pulsar temperature + R136a1 preset, exposure EV) and the FPS / GPU ms readout in the HUD.
+Test hooks: `window.__spike.{store, resolved(), autoState(), initialTier()}`. Tests: `bun test` (tests/), UI check: `bun check-settings.ts`.
+
+Overrides: Resplandor / Distorsión de calor / Partículas are `null` = follow the tier; moving them stores an override.
+Restablecer clears everything. Particles off = no sun arcs/CME; FTL stars drop to 15 %. Haze off only zeroes the refraction
+(the pass also carries the FTL exit burst, so it still runs). Resplandor scales the bloom mix and the veiling glare/starburst;
+at 0 % the bloom pyramid is skipped entirely. Fewer particles keep the same energy: per-particle brightness x(1/scale), size x(1/scale)^0.25
+(applied in sunsim.wgsl `gains`). Particle/FTL buffers are allocated once for x1.5; DPR change recreates the surface; only a
+bloom depth change reallocates targets.
+
+### Quality tiers
+
+|                                        | Baja                 | Media                  | Alta                    | Ultra                   |
+| -------------------------------------- | -------------------- | ---------------------- | ----------------------- | ----------------------- |
+| DPR cap                                | 1                    | 1.5                    | 2                       | 2                       |
+| Bloom mips                             | 5                    | 6                      | 7                       | 8                       |
+| Resplandor (default)                   | 100 %                | 100 %                  | 100 %                   | 100 %                   |
+| Distorsión de calor                    | off                  | on                     | on                      | on                      |
+| Partículas                             | on                   | on                     | on                      | on                      |
+| Particle scale (arcs/CME/FTL)          | x0.25                | x0.5                   | x1                      | x1.5                    |
+| Arcs per loop x34 / CME / FTL stars    | 600 / 10 000 / 2 500 | 1 200 / 20 000 / 5 000 | 2 400 / 40 000 / 10 000 | 3 600 / 60 000 / 15 000 |
+| Corona raymarch steps                  | 8                    | 11                     | 14                      | 20                      |
+| Atmosphere view x sun steps            | 8 x 3                | 12 x 4                 | 16 x 6                  | 24 x 8                  |
+| Relative cost (auto headroom estimate) | 0.25                 | 0.5                    | 1                       | 1.4                     |
+
+Alta is the art-directed look and what `bun bake.ts` uses (bake output is pixel-identical to the pre-settings posters).
+Automática: initial tier from the adapter (`pickInitialTier`: discrete NVIDIA/AMD/Apple desktop -> Alta, Intel iGPU -> Media,
+Intel Arc -> Alta, mobile GPU / touch -> Baja, fallback adapter -> Baja; never Ultra). Then (`auto.ts`): down one tier when the
+rolling frame time stays > 18 ms for 3 s; up one tier (never above the initial pick) after 20 s without changes when the
+_predicted_ GPU time of the next tier (measured gpuMs x cost ratio) stays < 11 ms for 8 s; without timestamp-query only a blind retry
+after 60 s. A 1.5 s settle window follows every change, and an upgrade that gets reverted lowers the ceiling for the session
+(no oscillation).
+
+### Measured GPU ms (Edge, RTX 5070, 1280x720 viewport, timestamp-query)
+
+| tier  | sol  | pulsar | tierra | ftl  |     | sol @DSF2 | pulsar | tierra | ftl  | canvas @DSF2 |
+| ----- | ---- | ------ | ------ | ---- | --- | --------- | ------ | ------ | ---- | ------------ |
+| baja  | 0.92 | 0.55   | 0.47   | 0.38 |     | 0.95      | 0.56   | 0.47   | 0.38 | 1280x720     |
+| media | 1.21 | 0.59   | 0.49   | 0.43 |     | 2.89      | 1.29   | 1.06   | 0.82 | 1920x1080    |
+| alta  | 1.42 | 0.60   | 0.52   | 0.42 |     | 7.31      | 2.26   | 1.94   | 1.47 | 2560x1440    |
+| ultra | 1.88 | 0.60   | 0.58   | 0.44 |     | 11.76     | 2.69   | 2.52   | 1.49 | 2560x1440    |
+
+(`bun check-settings.ts`; pulsar has fixed 40 raymarch steps and no tier-scaled work except DPR/bloom/glare.)
+
+## Planets: surface, flow and aura (planets.wgsl / earth.wgsl)
+
+- Maps (assets/planets/, loaded in main.ts and bake.ts, slots in `PLANET_FILES`): colour = sRGB, height/clouds linear,
+  CPU mip chain, sampled with `textureSampleGrad`. Footprints are analytic (`pixAng * dist / mu / radius`, `footprint()`),
+  never dpdx of atan2 longitude -> no seam line. Europa/Callisto maps are greyscale and tinted in `moonAlbedo`.
+- Lighting: Luna/moons = Lommel-Seeliger/Lambert blend (`LS_BLEND`) + crisp geometric terminator; Luna/Marte normals from
+  height maps (`RELIEF_*`); gas giants = Lambert + Minnaert (`MINNAERT_*`). Per-body albedo gains `GAIN_*` at the top.
+- Flow (gas giants, Earth clouds): two samples half a period apart (`FLOW_T`, triangle-weight crossfade) advected by a
+  zonal wind profile `windU(body, lat)` x `WIND_*`; plus a divergence-free curl displacement (`TURB_*`, boosted by
+  `TURB_EDGE_GAIN` x |d lum/d lat|). Jupiter: swirl around the Great Red Spot (`GRS_UV`, `GRS_R`, `GRS_SPIN`).
+  Earth: `CLOUD_FLOW_T`, `CLOUD_WIND`, `CLOUD_TURB`, cloud shadows sampled along the sun direction.
+- Aura: for rays missing the sphere, closest-approach height h -> density exp(-h/H); Rayleigh lobe on the lit limb +
+  Henyey-Greenstein (g = 0.7) forward crescent when the Sun is behind (faint full ring floor 0.18). Per body
+  `AURA_*` = (H, intensity, forward gain, haze mask) + tint; Earth has `AURA_*` constants in earth.wgsl. Alpha = haze
+  mask (annulus just outside the limb, fading with h) plus `HAZE_LIMB` x (1-mu)^3 on the disc limb. With haze off the
+  glow is still drawn; only the refraction is skipped.
+- Saturn rings: radial lookup in saturno_rings.png (`RING_IN` 1.2362 .. `RING_OUT` 2.3267), slant optical depth, lit
+  face (Lommel-Seeliger), unlit face (warm transmission), planet shadow on rings, ring shadow on the planet.
+- Posters: `PLANET_T` = 30 s (phase angle ~63 deg); Saturno 116 s (camera above the ring plane, lit face).
+  Env: LUNA_T, MARTE_T, JUPITER_T, SATURNO_T, NEPTUNO_T, EARTH_T; CAM_T freezes camera + spin to isolate the flow.
+  Jupiter has a spin phase `PLANET_SPIN0` so the GRS faces the camera at 30 s; Saturn camera distance 7.2.

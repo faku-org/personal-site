@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>sun-ftl-spike</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="gpu"></canvas>
+    <img id="poster" alt="" hidden />
+    <div id="hud" role="group" aria-label="Controles">
+      <div class="row" role="group" aria-label="Escena">
+        <button data-scene="sol" aria-pressed="true">Sol</button>
+        <button data-scene="pulsar" aria-pressed="false">Púlsar</button>
+        <button data-scene="tierra" aria-pressed="false">Tierra</button>
+        <button data-scene="luna" aria-pressed="false">Luna</button>
+        <button data-scene="marte" aria-pressed="false">Marte</button>
+        <button data-scene="jupiter" aria-pressed="false">Júpiter</button>
+        <button data-scene="saturno" aria-pressed="false">Saturno</button>
+        <button data-scene="neptuno" aria-pressed="false">Neptuno</button>
+        <button data-scene="ftl" aria-pressed="false">Salto FTL</button>
+      </div>
+      <div class="row">
+        <button id="jump" class="primary">Saltar</button>
+        <label class="slider"
+          >Velocidad
+          <input id="vel" type="range" min="0" max="1" step="0.01" value="0" />
+        </label>
+        <button id="open-settings" type="button">Ajustes</button>
+      </div>
+      <output id="stats" aria-live="off" hidden>-- fps</output>
+    </div>
+    <p id="fallback" hidden>WebGPU no disponible en este navegador.</p>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
