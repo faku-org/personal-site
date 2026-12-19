@@ -1415,7 +1415,7 @@ export function createRenderer(
           spin: c.spin0 + st.time * 0.004,
           cloudDrift: st.time * 0.0015,
           cityGain: 0.35,
-          starGain: 0.1,
+          starGain: 0.28,
           camPos: [...c.pos, 0],
           camRight: [...c.right, 0],
           camUp: [...c.up, 0],
