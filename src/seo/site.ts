@@ -28,7 +28,7 @@ export const BLOG_DESCRIPTION: L = {
   es: 'Notas de Facundo Presa sobre construir software: Bun, TypeScript, React, WebGPU y los productos de WeFaber.',
 }
 
-export const TWITTER_HANDLE = '@faku_sys'
+export const TWITTER_HANDLE = '@fakusys'
 
 export const OG_IMAGE = {
   path: '/og.png',
