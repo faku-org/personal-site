@@ -180,7 +180,9 @@ Text sits on a live 3D scene whose brightest frames are the Sun and the lit side
    do not sit under text. Text is set in the dark sky wherever the layout allows.
 2. **Scrims** (optical, not panels): soft darkening gradients of `sky`, no edge, no blur, placed only where text sits:
    `scrim__top` (under the top bar), `scrim__route` (lower-left, under the route), `scrim__panel` (right column,
-   when a panel is open), `scrim__travel` (under the story, during a trip). Phone variants are bottom-up sheets.
+   when a panel is open). Travel has no scrim: the story, the where-line, the skip button and (during a trip) the
+   route get small backdrop-blur cards that hug their text, soft-edged by a mask, no tint (colour is kept with a
+   small saturate). Phone variants are bottom-up sheets.
    The reading pages use a top scrim over a still starfield; a dock has its own edge scrim (solid sky under the
    column, easing off over 96 px).
 3. **Weight and size.** Text over the scene is 14 px and up, weight 500+ for UI, and `ink` / `ink-2` only (`ink-3` is

@@ -32,8 +32,10 @@ export default function TravelOverlay({ trip, onSkip }: { trip: Trip | null; onS
   return (
     <section className="travel" aria-live="polite" aria-atomic="false">
       <p className="travel__where">
-        {trip.arrival ? t(s.arriving) : t(s.traveling)(t(stop.body))}
-        {!trip.arrival && <span className="travel__what"> · {t(stop.title)}</span>}
+        <span className="travel__label">
+          {trip.arrival ? t(s.arriving) : t(s.traveling)(t(stop.body))}
+          {!trip.arrival && <span className="travel__what"> · {t(stop.title)}</span>}
+        </span>
       </p>
       {story && (
         <article key={`${trip.startedAt}-${index}`} className="travel__story">

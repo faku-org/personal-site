@@ -213,7 +213,6 @@ export default function SpaceShell() {
         <span className="scrim__top" />
         <span className="scrim__route" />
         <span className="scrim__panel" />
-        <span className="scrim__travel" />
       </div>
 
       <a className="space-skip" href="#space-route">
