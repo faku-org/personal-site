@@ -110,6 +110,11 @@ export type SceneEvent =
   /** Map mode: the world scrolled (the portrait map is taller than the screen). `y` = vertical pan, CSS px, <= 0. */
   | { type: 'map-pan'; y: number }
   | { type: 'resolved'; resolved: Resolved }
+  /**
+   * Boot progress after `ready`: `frame` = the first frame is on screen (the canvas is no longer
+   * blank); `textures` = the maps the system map shows are bound (planets no longer placeholders).
+   */
+  | { type: 'loaded'; what: 'frame' | 'textures' }
 
 export type SceneListener = (event: SceneEvent) => void
 

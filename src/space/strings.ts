@@ -55,6 +55,45 @@ export const s = {
   },
   goToStart: { es: 'Ir a la Tierra', en: 'Go to Earth' },
 
+  // Introduction (first visit, re-opened from the route) and the boot cover.
+  introLabel: { es: 'Introducción', en: 'Introduction' },
+  introOpen: { es: 'Cómo funciona este sitio', en: 'How this site works' },
+  introKicker: { es: 'Portafolio de Facundo Presa', en: 'Facundo Presa’s portfolio' },
+  introTitle: {
+    es: 'Un portafolio con forma de sistema solar',
+    en: 'A portfolio shaped like a solar system',
+  },
+  introLead: {
+    es: 'Soy desarrollador y diseñador de software en Uruguay. Cada planeta es una parte de lo que hago: organizaciones, proyectos, el blog, el roadmap y el contacto.',
+    en: 'I am a software developer and designer in Uruguay. Each planet is part of what I do: organizations, projects, the blog, the roadmap and contact.',
+  },
+  introStepsLabel: { es: 'Cómo moverte', en: 'How to move around' },
+  introStepPick: {
+    es: 'Elegí una parada en la ruta o tocá un planeta en el mapa para viajar ahí.',
+    en: 'Pick a stop on the route or click a planet on the map to travel there.',
+  },
+  introStepZoom: {
+    es: 'En un planeta, arrastrá para girar y usá la rueda para acercarte. Si te alejás mucho, volvés al mapa.',
+    en: 'On a planet, drag to turn and use the wheel to zoom. Zoom far out and you are back on the map.',
+  },
+  introStepZoomTouch: {
+    es: 'Arrastrá el mapa para recorrerlo. En un planeta, pellizcá para acercarte; si te alejás mucho, volvés al mapa.',
+    en: 'Drag the map to explore it. On a planet, pinch to zoom; pinch far out and you are back on the map.',
+  },
+  introStepKeys: {
+    es: 'Con el teclado, ← → recorren la ruta y Esc cierra. Todo está también en texto en la Wiki.',
+    en: 'On a keyboard, ← → walk the route and Esc closes. Everything is also in text in the Wiki.',
+  },
+  introEnter: { es: 'Entrar al sistema', en: 'Enter the system' },
+  introWiki: { es: 'Leer la versión en texto', en: 'Read the text version' },
+  introPreparing: { es: 'Preparando la escena…', en: 'Preparing the scene…' },
+  introReady: { es: 'La escena está lista.', en: 'The scene is ready.' },
+  introStill: {
+    es: 'Sin escena 3D en este equipo: vas a ver imágenes fijas.',
+    en: 'No 3D scene on this device: you will see still images.',
+  },
+  booting: { es: 'Entrando al sistema…', en: 'Entering the system…' },
+
   traveling: { es: (b: string) => `Viajando a ${b}`, en: (b: string) => `Travelling to ${b}` },
   arriving: { es: 'Entrando al sistema', en: 'Entering the system' },
   skipTrip: { es: 'Llegar ahora', en: 'Arrive now' },

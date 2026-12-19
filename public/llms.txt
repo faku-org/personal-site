@@ -12,7 +12,7 @@ short story and milestones.
 - Email: hola@facupresa.com
 - GitHub: https://github.com/fakusys
 - LinkedIn: https://linkedin.com/in/fakusys
-- X: https://x.com/faku_sys
+- X: https://x.com/fakusys
 
 ## Organizations
 
@@ -87,7 +87,7 @@ uno con su historia y sus hitos.
 - Email: hola@facupresa.com
 - GitHub: https://github.com/fakusys
 - LinkedIn: https://linkedin.com/in/fakusys
-- X: https://x.com/faku_sys
+- X: https://x.com/fakusys
 
 ## Organizaciones
 

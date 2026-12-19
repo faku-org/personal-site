@@ -53,14 +53,16 @@ interface SunSpec {
   fy: number
   /** Radius: fraction of the height (landscape) or the width (portrait). */
   r: number
+  /** Jupiter's radius, same unit: the planets' scale, independent of the Sun's. */
+  jupiter: number
 }
 
-// Sizes follow the real system where it can be shown: Jupiter is the Sun's radius / 9.96 and Saturn
-// 0.83 Jupiter, as they are. Bodies that would be a few pixels at that scale are compressed toward
-// Jupiter as (R / R_jupiter)^0.4 (Neptune 0.66, Earth 0.38, Mars 0.30, Luna 0.23 of Jupiter), never
-// under MIN_R, so they stay readable and tappable. Salto and the pulsar are symbols, sized in
-// Jupiters too.
-const SUN_PER_JUPITER = 9.96
+// Planet sizes follow the real system where it can be shown: Saturn is 0.83 Jupiter, as it is. Bodies
+// that would be a few pixels at that scale are compressed toward Jupiter as (R / R_jupiter)^0.4
+// (Neptune 0.66, Earth 0.38, Mars 0.30, Luna 0.23 of Jupiter), never under MIN_R, so they stay
+// readable and tappable. Salto and the pulsar are symbols, sized in Jupiters too. The Sun is the one
+// compressed giant: about 5.3 Jupiters instead of the real 9.96, so it leads the composition
+// without swallowing a third of the screen (Faku, batch 5: "el sol se ve gigante").
 const PLANET_SCALE: Partial<Record<BodyId, number>> = {
   jupiter: 1,
   saturno: 0.83,
@@ -72,32 +74,37 @@ const PLANET_SCALE: Partial<Record<BodyId, number>> = {
 const SYMBOL_SCALE: Partial<Record<BodyId, number>> = { salto: 0.47, pulsar: 0.75 }
 const MIN_R = 5
 
-// Landscape: the Sun is a giant at the right edge (only its left part shows), so the planets read
-// small next to it; the stops follow in a gentle wave toward the left, a little above centre so the
+// Landscape: the Sun sits at the right edge (its right limb just past it), clearly the largest body;
+// the stops follow in a gentle wave toward the left, a little above centre so the
 // route index at the lower left keeps clear sky. The wave is the orbit phase: every stop sits on the
 // far half of its orbit, above the Sun's centre (map.wgsl lights it from there), so each shows a
 // gibbous day side with its terminator toward the left; how far above sets how much is lit. Luna is
 // placed from Earth (below), not here.
-const WIDE_SUN: SunSpec = { fx: 0.985, fy: 0.44, r: 0.34 }
+const WIDE_SUN: SunSpec = { fx: 0.935, fy: 0.45, r: 0.18, jupiter: 0.0341 }
 const WIDE_K = 0.3
+// Spaced so Saturn's ring keeps clear sky to Neptune and Jupiter (batch 5); the smaller Sun leaves
+// room for Earth further right.
 const WIDE: readonly Spec[] = [
-  ['tierra', 0.69, 0.37, 1],
-  ['marte', 0.58, 0.325, 1],
-  ['jupiter', 0.46, 0.38, 1],
-  ['saturno', 0.33, 0.31, 1],
-  ['neptuno', 0.215, 0.37, 1],
+  ['tierra', 0.715, 0.37, 1],
+  ['marte', 0.605, 0.325, 1],
+  ['jupiter', 0.49, 0.38, 1],
+  ['saturno', 0.355, 0.31, 1],
+  ['neptuno', 0.225, 0.37, 1],
   ['salto', 0.135, 0.32, 1],
-  ['pulsar', 0.06, 0.36, 0],
+  ['pulsar', 0.055, 0.36, 0],
 ]
+// Landscape sizes are fractions of the height up to a 1.55 aspect; on squarer screens the width
+// limits them, so bodies keep their spacing (positions follow the width) instead of crowding.
+const WIDE_ASPECT = 1.55
 
 // Portrait: a world taller than the screen (TALL_WORLD x the canvas height) that the visitor drags,
-// so the stops get room and size instead of being packed into one phone screen. The giant Sun's limb
+// so the stops get room and size instead of being packed into one phone screen. The Sun's disc
 // arcs in from the top right and the stops zigzag down; the last one ends above the route strip at
 // the bottom of the scroll. The view looks steeply down on the system (about 53 degrees): the stops
 // are on the near halves of their orbits, so they show lit phases turned up toward the Sun and their
 // poles tip toward the viewer. fy is a fraction of the world height.
 const TALL_WORLD = 1.65
-const TALL_SUN: SunSpec = { fx: 1.3, fy: 0.06, r: 0.95 }
+const TALL_SUN: SunSpec = { fx: 0.9, fy: 0.085, r: 0.4, jupiter: 0.0954 }
 const TALL_K = 0.8
 const TALL: readonly Spec[] = [
   ['tierra', 0.3, 0.23, 1],
@@ -121,8 +128,9 @@ export function layoutMap(w: number, h: number): MapLayout {
   const WH = wide ? H : H * TALL_WORLD
   const sx = sunSpec.fx * W
   const sy = sunSpec.fy * WH
-  const rSun = sunSpec.r * (wide ? H : W)
-  const rJupiter = rSun / SUN_PER_JUPITER
+  const unit = wide ? Math.min(H, W / WIDE_ASPECT) : W
+  const rSun = sunSpec.r * unit
+  const rJupiter = sunSpec.jupiter * unit
   const radius = (id: BodyId) => {
     const planet = PLANET_SCALE[id]
     return Math.max((planet ?? SYMBOL_SCALE[id] ?? 0.5) * rJupiter, MIN_R)

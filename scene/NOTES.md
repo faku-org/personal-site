@@ -197,3 +197,24 @@ after 60 s. A 1.5 s settle window follows every change, and an upgrade that gets
   that body into the band between the top bar and the route strip (`revealOnMap`). Landscape does not pan.
 - **Luna near Earth only**: Luna's disc, orbit, ring, label and hit target show only when Earth or Luna is
   hovered / focused or is the current stop (`params.moon`, eased in the loop; `data-far` on the label).
+
+## v0.6.0: first load, map scale, zoom-out to map
+
+- **First load**: `prewarm(out, first)` waits only for the core passes plus the scenes in `first` (the framed
+  scene, and FTL + the destination when an arrival is pending); every other pipeline (now including `mapFx` and
+  `sunLoops`, which were never prewarmed) compiles in the background. Texture decode, packing and mip chains run
+  in a worker (`api/textures.worker.ts`, pure helpers in `texpack.ts`) and come back as transferable levels; Earth
+  and the map's planets go first, then `loaded:textures`. The adapter emits `loaded:frame` after the first painted
+  frame; the shell keeps the intro's opaque sky until then. Measured (prod build, headless Edge, cold): FCP
+  0.45 to 0.7 s, map ready behind the intro 2.5 to 3.9 s, no long task over 100 ms.
+- **First-visit arrival** ends on the map (FTL crossfades into `map`), not on the Sun scene with a hard cut.
+- **Camera crossfade** (`CAM_FADE_S` 0.6 s): map ⇄ focus switches crossfade both framings; off under reduced motion.
+- **Zoom out to map**: wheel/pinch past the far zoom limit accumulates `ln(factor)`; over `ZOOM_OUT_TO_MAP` (0.45,
+  about 12 wheel notches from a planet's rest distance) the camera returns to the map. The push resets after
+  700 ms idle.
+- **Map sky lens**: the map's starfield ray uses `params.pad0` as the tangent of the half-height (0.5 to 1 from
+  the aspect) and the true pixel footprint, so the Milky Way reads at the scenes' scale and picks the right mip.
+- **Map scale** (`map.ts`): the Sun and Jupiter each have their own size in `SunSpec` (Sun about 5.3 Jupiters).
+  Landscape scales by `min(H, W / 1.55)` so a 4:3 or square screen shrinks the system instead of crowding it, and
+  the stops are spaced so Saturn's ring keeps clear of Neptune and Jupiter (edge gap at 1024 x 768: 83 px, was 59;
+  at 900 x 900: 78 px, was 37).

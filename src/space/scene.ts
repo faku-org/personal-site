@@ -109,6 +109,10 @@ export interface SceneView {
   camera: CameraMode
   live: boolean
   fallback: FallbackReason | null
+  /** The first live frame is on screen (the canvas is no longer blank). Stays true. */
+  painted: boolean
+  /** The maps the system map shows are loaded (planets no longer placeholders). Stays true. */
+  textures: boolean
 }
 
 // One view store per page, fed by the controller's events from the moment it exists, so every
@@ -120,6 +124,8 @@ let view: SceneView = {
   camera: 'focus',
   live: false,
   fallback: null,
+  painted: false,
+  textures: false,
 }
 const viewListeners = new Set<() => void>()
 
@@ -160,6 +166,9 @@ function trackView(scene: SceneController) {
         break
       case 'camera':
         setView({ camera: e.mode })
+        break
+      case 'loaded':
+        setView(e.what === 'frame' ? { painted: true } : { textures: true })
         break
       default:
         break

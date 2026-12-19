@@ -10,6 +10,8 @@ export const w = {
     en: 'The portfolio as text: every stop, its projects, stories and milestones. No WebGPU.',
   },
   articleNav: { es: 'Artículo', en: 'Article' },
+  outlineLabel: { es: 'En este artículo', en: 'In this article' },
+  jumpTo: { es: (x: string) => `Ir a ${x}`, en: (x: string) => `Go to ${x}` },
   backToWiki: { es: 'Volver a la wiki', en: 'Back to the wiki' },
   prevStop: { es: 'Parada anterior', en: 'Previous stop' },
   nextStop: { es: 'Parada siguiente', en: 'Next stop' },

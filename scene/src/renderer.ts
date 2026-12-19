@@ -11,6 +11,7 @@
 import type * as V from 'vgpu'
 import type { ShaderSource } from 'vgpu'
 import { ALTA_CONFIG } from './settings/apply'
+import { mipChain, packEarth, packGrey, type MipLevel } from './texpack'
 import {
   BASE_ARC_PER_LOOP,
   BASE_CME,
@@ -156,15 +157,18 @@ export function blackbodyRGB(kelvin: number): [number, number, number] {
   return [v[0]! / m, v[1]! / m, v[2]! / m]
 }
 
+// `mips`: a precomputed mip chain (level 0 = the image), e.g. from the decode worker; without it the
+// chain is built on the CPU at upload.
 export interface SkyImage {
   width: number
   height: number
   rgba: Uint8Array
+  mips?: MipLevel[]
 }
 
 export interface EarthImages {
-  day: { width: number; height: number; rgba: Uint8Array } // day RGB + night lights in A
-  ocean: { width: number; height: number; r: Uint8Array }
+  day: { width: number; height: number; rgba: Uint8Array; mips?: MipLevel[] } // day RGB + night lights in A
+  ocean: { width: number; height: number; r: Uint8Array; mips?: MipLevel[] }
 }
 
 // Planet map slots (binding names in planets.wgsl). Colour maps are sRGB.
@@ -182,7 +186,7 @@ export type PlanetTexKey =
   | 'ganymedeTex'
   | 'callistoTex'
 export type PlanetImages = Partial<
-  Record<PlanetTexKey, { width: number; height: number; rgba: Uint8Array }>
+  Record<PlanetTexKey, { width: number; height: number; rgba: Uint8Array; mips?: MipLevel[] }>
 >
 // Texture slots map.wgsl binds (subset of PLANET_TEX keys).
 const MAP_TEX_KEYS = new Set<PlanetTexKey>([
@@ -560,41 +564,6 @@ function armedEruption(time: number): Eruption | undefined {
   return ERUPTIONS.find((e) => e.start + 10 > time && e.start - 6 <= time)
 }
 
-// CPU box-filter mip chain (bytes per texel = channels).
-function mipChain(data: Uint8Array, w: number, h: number, ch: number) {
-  const levels: { w: number; h: number; data: Uint8Array }[] = [{ w, h, data }]
-  let cw = w
-  let chh = h
-  let cur = data
-  while (cw > 1 || chh > 1) {
-    const nw = Math.max(1, cw >> 1)
-    const nh = Math.max(1, chh >> 1)
-    const out = new Uint8Array(nw * nh * ch)
-    for (let y = 0; y < nh; y++) {
-      const y0 = Math.min(y * 2, chh - 1)
-      const y1 = Math.min(y * 2 + 1, chh - 1)
-      for (let x = 0; x < nw; x++) {
-        const x0 = Math.min(x * 2, cw - 1)
-        const x1 = Math.min(x * 2 + 1, cw - 1)
-        for (let c = 0; c < ch; c++) {
-          out[(y * nw + x) * ch + c] =
-            (cur[(y0 * cw + x0) * ch + c]! +
-              cur[(y0 * cw + x1) * ch + c]! +
-              cur[(y1 * cw + x0) * ch + c]! +
-              cur[(y1 * cw + x1) * ch + c]! +
-              2) >>
-            2
-        }
-      }
-    }
-    levels.push({ w: nw, h: nh, data: out })
-    cw = nw
-    chh = nh
-    cur = out
-  }
-  return levels
-}
-
 // --- Planet scenes: slow orbiting camera, fixed sun direction in world space ---
 export { PLANET_BODY, PLANET_DIST, SUN }
 export const PLANET_SPIN: Record<number, number> = { 0: 0.01, 1: 0.02, 2: 0.05, 3: 0.045, 4: 0.04 }
@@ -838,9 +807,16 @@ export function createRenderer(
   const ftlBuf = storage(gpu, FTL_STARS * 16, 'read-write')
   ftlBuf.write(makeFtlStars())
 
-  const upload = (tex: V.Texture, data: Uint8Array, w: number, h: number, ch: number) => {
+  const upload = (
+    tex: V.Texture,
+    data: Uint8Array,
+    w: number,
+    h: number,
+    ch: number,
+    levels?: MipLevel[],
+  ) => {
     const q = gpu.gpu.queue
-    mipChain(data, w, h, ch).forEach((lv, i) => {
+    ;(levels ?? mipChain(data, w, h, ch)).forEach((lv, i) => {
       q.writeTexture(
         { texture: tex.gpu, mipLevel: i },
         lv.data as unknown as AllowSharedBufferSource,
@@ -1544,7 +1520,10 @@ export function createRenderer(
           selected: st.map?.selected ?? 0,
           highlight: st.map?.highlight ?? -1,
           moon: st.map?.moon ?? 1,
-          pad0: 0,
+          // Sky lens: a little wider than the body scenes' field (53 degrees vertical in landscape,
+          // they use 34-40), so the Milky Way reads at a distance behind the system; on a portrait
+          // screen the width keeps a field like that, so the stars do not swell on a phone.
+          pad0: Math.min(Math.max(0.5, 0.42 / aspect), 1),
           pad1: 0,
           pad2: 0,
         },
@@ -1782,7 +1761,7 @@ export function createRenderer(
       mipLevelCount: mips(img.day.width, img.day.height),
       label: 'earth-day',
     })
-    upload(d, img.day.rgba, img.day.width, img.day.height, 4)
+    upload(d, img.day.rgba, img.day.width, img.day.height, 4, img.day.mips)
     const o = texture(gpu, {
       kind: '2d',
       size: [img.ocean.width, img.ocean.height],
@@ -1791,7 +1770,7 @@ export function createRenderer(
       mipLevelCount: mips(img.ocean.width, img.ocean.height),
       label: 'earth-ocean',
     })
-    upload(o, img.ocean.r, img.ocean.width, img.ocean.height, 1)
+    upload(o, img.ocean.r, img.ocean.width, img.ocean.height, 1, img.ocean.mips)
     earthFx.set({ day: d, ocean: o })
     // Planets (Earth in the lunar sky) and the map sample the same textures.
     planetsFx.set({ dayTex: d, oceanTex: o })
@@ -1802,7 +1781,7 @@ export function createRenderer(
     oceanTex = o
   }
 
-  function setEarthClouds(im: { width: number; height: number; r: Uint8Array }) {
+  function setEarthClouds(im: { width: number; height: number; r: Uint8Array; mips?: MipLevel[] }) {
     const c = texture(gpu, {
       kind: '2d',
       size: [im.width, im.height],
@@ -1811,7 +1790,7 @@ export function createRenderer(
       mipLevelCount: mips(im.width, im.height),
       label: 'earth-clouds',
     })
-    upload(c, im.r, im.width, im.height, 1)
+    upload(c, im.r, im.width, im.height, 1, im.mips)
     earthFx.set({ clouds: c })
     planetsFx.set({ cloudsTex: c })
     mapFx.set({ cloudsTex: c })
@@ -1832,7 +1811,7 @@ export function createRenderer(
         mipLevelCount: mips(im.width, im.height),
         label: k,
       })
-      upload(tx, im.rgba, im.width, im.height, 4)
+      upload(tx, im.rgba, im.width, im.height, 4, im.mips)
       planetsFx.set({ [k]: tx } as any)
       // The map only binds the body colour maps, not the height/moon ones.
       if (MAP_TEX_KEYS.has(k)) mapFx.set({ [k]: tx } as any)
@@ -1859,6 +1838,7 @@ export function createRenderer(
       im ? im.width : 1,
       im ? im.height : 1,
       4,
+      im?.mips,
     )
     skyTex = tx
     sunFx.set({ skyTex: tx })
@@ -1879,27 +1859,54 @@ export function createRenderer(
     destroyTargets(old)
   }
 
-  async function prewarm(out: Target) {
-    await Promise.all([
+  // Pipeline compiles, grouped by what needs them. `prewarm(out)` waits for all of them (bake, the
+  // debug page). `prewarm(out, first)` waits only for the passes every frame uses plus the scenes in
+  // `first` (the view the page opens on), then compiles the rest in the background: the home map's
+  // first frame does not wait for the Sun's or the planets' shaders.
+  const compileScene: Record<
+    'sol' | 'pulsar' | 'tierra' | 'planets' | 'map' | 'ftl',
+    () => Promise<unknown>[]
+  > = {
+    sol: () => [
       sunFx.compile(tg.scene),
       sunSim.compile(),
       sunParticles.compile(tg.scene),
-      pulsarFx.compile(tg.scene),
-      pulsarLines.compile(tg.scene),
-      earthFx.compile(tg.scene),
-      planetsFx.compile(tg.scene),
+      sunLoops.compile(tg.scene),
+    ],
+    pulsar: () => [pulsarFx.compile(tg.scene), pulsarLines.compile(tg.scene)],
+    tierra: () => [earthFx.compile(tg.scene)],
+    planets: () => [planetsFx.compile(tg.scene)],
+    map: () => [mapFx.compile(tg.scene)],
+    ftl: () => [
       ftlSim.compile(),
       ftlStars.compile(tg.scene),
       ftlBg.compile(tg.scene),
       ftlBlurH.compile(tg.blurA),
       ftlBlurV.compile(tg.blurB),
+    ],
+  }
+  const groupOf = (id: SceneId): keyof typeof compileScene =>
+    PLANET_BODY[id] !== undefined ? 'planets' : (id as keyof typeof compileScene)
+  let background: Promise<unknown> = Promise.resolve()
+
+  async function prewarm(out: Target, first?: readonly SceneId[]) {
+    const core = [
       haze.compile(tg.hazed),
       downs[0]!.compile(tg.down[0]!),
       ups[0]!.compile(tg.up[0]!),
       blend.compile(tg.scene),
       composite.compile(out),
       fxaa.compile(out),
-    ])
+    ]
+    const groups = Object.keys(compileScene) as (keyof typeof compileScene)[]
+    const now = first ? [...new Set(first.map(groupOf))] : groups
+    await Promise.all([...core, ...now.flatMap((g) => compileScene[g]())])
+    const later = groups.filter((g) => !now.includes(g))
+    if (later.length) {
+      background = Promise.all(later.flatMap((g) => compileScene[g]())).catch((e) =>
+        console.error('[renderer] background compile', e),
+      )
+    }
   }
 
   // Live settings: counts, steps and gains are read per frame; only a change of
@@ -1933,6 +1940,8 @@ export function createRenderer(
     render,
     resize,
     prewarm,
+    /** Resolves when the pipelines `prewarm(out, first)` left for later are compiled. */
+    prewarmed: () => background,
     setEarthImages,
     setEarthClouds,
     setPlanetImages,
@@ -1953,32 +1962,5 @@ export function createRenderer(
 
 export type Renderer = ReturnType<typeof createRenderer>
 
-// First channel of a decoded RGBA image (greyscale maps such as the cloud layer).
-export function packGrey(rgba: Uint8Array, w: number, h: number) {
-  const r = new Uint8Array(w * h)
-  for (let i = 0; i < w * h; i++) r[i] = rgba[i * 4]!
-  return { width: w, height: h, r }
-}
-
-// Split decoded RGBA images into the renderer's packed layout:
-// day RGB + night-lights luminance in A; ocean mask as one channel.
-export function packEarth(
-  day: Uint8Array,
-  night: Uint8Array,
-  w: number,
-  h: number,
-  ocean: Uint8Array,
-  ow: number,
-  oh: number,
-): EarthImages {
-  const rgba = new Uint8Array(w * h * 4)
-  for (let i = 0; i < w * h; i++) {
-    rgba[i * 4] = day[i * 4]!
-    rgba[i * 4 + 1] = day[i * 4 + 1]!
-    rgba[i * 4 + 2] = day[i * 4 + 2]!
-    rgba[i * 4 + 3] = night[i * 4]!
-  }
-  const r = new Uint8Array(ow * oh)
-  for (let i = 0; i < ow * oh; i++) r[i] = ocean[i * 4]!
-  return { day: { width: w, height: h, rgba }, ocean: { width: ow, height: oh, r } }
-}
+// Packing helpers live in texpack.ts (shared with the decode worker); re-exported for bake / main.
+export { packEarth, packGrey }

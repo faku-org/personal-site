@@ -45,6 +45,16 @@ export default function WikiPage() {
     heading.current?.focus({ preventScroll: true })
   }, [id])
 
+  // The wiki scrolls without a visible scrollbar (wheel, keys and touch unchanged): the outline on
+  // the right shows where you are. Scoped to this route.
+  useEffect(() => {
+    const html = document.documentElement
+    html.dataset.wiki = 'on'
+    return () => {
+      delete html.dataset.wiki
+    }
+  }, [])
+
   const description = stop.travel
     ? t(stop.travel)[0]!
     : `${t(stop.body)} · ${t(stop.title)} — ${t(siteConfig.tagline)}. ${t(DEFAULT_DESCRIPTION)}`
@@ -63,10 +73,13 @@ export default function WikiPage() {
   return (
     <div className="wiki" data-body={id}>
       <div className="wiki__horizon" aria-hidden="true" key={id}>
+        {/* Same file as the article photo: one download, reused from the cache. */}
         <img
           className="wiki__planet"
           src={`/wiki/${WIKI_POSTER[id]}.webp`}
           alt=""
+          width={1280}
+          height={720}
           decoding="async"
         />
         <span className="wiki__ground" />
@@ -126,6 +139,7 @@ export default function WikiPage() {
                 width={1280}
                 height={720}
                 decoding="async"
+                fetchPriority="high"
               />
               <figcaption>{t(w.photoCaption)(t(stop.body))}</figcaption>
             </figure>

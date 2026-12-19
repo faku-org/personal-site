@@ -15,7 +15,10 @@ Source of truth in code: [`src/styles/theme.css`](src/styles/theme.css) (tokens,
 1. **The UI lives on the sky.** The map is a WebGPU solar system; every control sits directly over it. No filled
    backgrounds on buttons, panels, cards or modals. What a surface is made of: type, spacing, a hairline of glass,
    an optical cue (a scrim, a fade). Nothing else.
-2. **No blur, no glow, no gradient text, no drop shadows.** Depth is one thing only: a thin line that catches light.
+2. **No glow, no gradient text, no drop shadows; blur only where it is named.** Depth is a thin line that catches
+   light. Blur is allowed in three places and nowhere else: buttons (`.btn`: `blur(var(--btn-blur)) saturate(120%)`,
+   off under `prefers-reduced-transparency`), the travel/route text cards (3.5 to 5 px, section 5) and the reading
+   pages' top veil.
 3. **Glass is a line, not a pane.** A glass edge is 1 px, brighter toward the scene's light (upper right) and fading
    away from it, with a dark refraction hairline just inside. It outlines; it never fills.
 4. **Legibility is designed, not hoped for.** Text never sits on a bright body without help (see section 5). Every
@@ -181,8 +184,8 @@ Text sits on a live 3D scene whose brightest frames are the Sun and the lit side
 2. **Scrims** (optical, not panels): soft darkening gradients of `sky`, no edge, no blur, placed only where text sits:
    `scrim__top` (under the top bar), `scrim__route` (lower-left, under the route), `scrim__panel` (right column,
    when a panel is open). Travel has no scrim: the story, the where-line, the skip button and (during a trip) the
-   route get small backdrop-blur cards that hug their text, soft-edged by a mask, no tint (colour is kept with a
-   small saturate). Phone variants are bottom-up sheets.
+   route get small backdrop-blur cards that hug their text (5 px on the route, 3.5 px on travel), soft-edged by a
+   mask, no tint (colour is kept with a small saturate). Phone variants are bottom-up sheets.
    The reading pages use a top veil over a still starfield (`TopVeil`): the sky darkens under the top bar and
    text scrolling beneath softens away through a progressive blur (sibling layers blurred 1.5 to 12 px, each
    masked to a band nearer the top), no edge, no tint. A dock has its own edge scrim (solid sky under the
@@ -191,6 +194,9 @@ Text sits on a live 3D scene whose brightest frames are the Sun and the lit side
    reserved for text that sits in a scrimmed or dark zone).
 4. **Modals dim the world.** A dialog paints nothing itself; the browser backdrop dims the scene (80 %, 90 % on the
    phone) and the map's own UI steps back (`data-dialog='open'`).
+   The first-visit intro (`SpaceIntro`) is the one layer that covers the map: an opaque sky while the engine starts
+   (no black or grey flash), a radial scrim once the first map frame is painted, the steps as one joined `.glass`
+   list and one primary action. It returns from the route's info button; Esc closes it.
 5. **Measure.** A Playwright script (headed Edge with the WebGPU flags of `scene/verify-planets.ts`) makes the text
    transparent, screenshots the real scene, composites the text colour over the brightest 2 % of each text box and
    checks 4.5:1 (3:1 for large text). The table for this release is in section 10; any row under AA blocks the release.
@@ -301,14 +307,16 @@ index of the nine stops under the name in the top bar (joined rows, active dot; 
 than the screen); phone turns it into a horizontal tab strip pinned under the bar. The reading column (760 px) is
 centred on the screen and only gives way to the index. Each article has a 16:9 photo at column width (hairline
 frame), the facts as one joined row under it (two columns on the phone), orgs/projects with prose, milestones,
-moons, a prev/next pager and plain-text links (`llms.txt`, `llms-full.txt`). A reading-progress rail sits on the
-right edge (`WikiProgress`: hairline rail, thumb, % read and the current section; drag or click to jump; label
-hidden under 1180 px; the phone keeps a hairline across the top). Every list joins its borders and rounds only
+moons, a prev/next pager and plain-text links (`llms.txt`, `llms-full.txt`). An outline sits on the right edge
+(`WikiProgress`: % read and the current section over a hairline rail with one dot per heading, title, h2 and h3,
+each a button that jumps to it; under 1180 px only the dots, the label as a tooltip; the phone keeps a hairline
+across the top). The page hides its scrollbar; the horizon image is full-bleed (`object-fit: cover`). Every list joins its borders and rounds only
 the outer corners.
 
 ## 9. Done checklist (this site)
 
-- [ ] No fill (`background`), `backdrop-filter` or drop shadow on a control, panel or modal.
+- [ ] No fill (`background`) or drop shadow on a control, panel or modal; `backdrop-filter` only on `.btn` and the
+      named text cards.
 - [ ] More than one topic = left menu / tabs. No long scroll.
 - [ ] Every field autosaves with a visible state; no Save button.
 - [ ] Keyboard, touch (44 px coarse), i18n es/en, reduced motion.

@@ -1,6 +1,6 @@
 import type { BodyId } from '@site/scene/api'
 import { useLocale } from '../i18n/useLocale'
-import { MapIcon } from './icons'
+import { InfoIcon, MapIcon } from './icons'
 import { START_STOP, stops } from './stops'
 import { s } from './strings'
 
@@ -13,6 +13,8 @@ interface RouteLegendProps {
   hidden: boolean
   onTravel: (to: BodyId) => void
   onMap: () => void
+  /** Re-open the introduction (what the site is, how to move around). */
+  onIntro: () => void
   /** A stop hovered or focused (null when it leaves): the map rings that body. */
   onHighlight: (body: BodyId | null) => void
 }
@@ -31,6 +33,7 @@ export default function RouteLegend({
   hidden,
   onTravel,
   onMap,
+  onIntro,
   onHighlight,
 }: RouteLegendProps) {
   const { t } = useLocale()
@@ -38,6 +41,16 @@ export default function RouteLegend({
     <nav id="space-route" className="route" aria-label={t(s.routeNav)} hidden={hidden}>
       <div className="route__head">
         <h2 className="route__title">{t(s.routeLabel)}</h2>
+        <button
+          type="button"
+          className="btn btn--quiet btn--small btn--icon glass route__intro"
+          onClick={onIntro}
+          aria-label={t(s.introOpen)}
+          title={t(s.introOpen)}
+          aria-haspopup="dialog"
+        >
+          <InfoIcon size={16} />
+        </button>
         <button
           type="button"
           className="btn btn--quiet btn--small glass"

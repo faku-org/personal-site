@@ -1,8 +1,9 @@
 /* ─── Space shell ────────────────────────────────────────────────────────
    The UI over the WebGPU scene, in the site's own language (DESIGN.md):
-   type and glass lines on the sky. No filled panels or buttons, no blur, no
-   glow. Legibility comes from the scrim (a soft darkening of the sky where
-   text sits), text weight and placement over dark sky.
+   type and glass lines on the sky. No filled panels or buttons, no glow;
+   buttons only frost what is behind them. Legibility comes from the scrim
+   (a soft darkening of the sky where text sits), text weight and placement
+   over dark sky.
    ───────────────────────────────────────────────────────────────────────── */
 
 /* ─── Stage (canvas + poster) ─── */
@@ -135,7 +136,8 @@
   z-index: 2;
   --pad-x: 12px;
   --pad-y: 8px;
-  --card-blur: blur(12px) saturate(1.25);
+  /* Light: the route's hairline only needs the streaks behind it softened (batch 5: less blur). */
+  --card-blur: blur(5px) saturate(1.1);
   --card-feather: 28px;
 }
 
@@ -715,14 +717,12 @@
   text-align: center;
   z-index: 3;
   /* Soft blur behind the text, feathered in both axes by one radial mask: no rectangle edge. */
-  --card-blur: blur(9px) saturate(1.1);
+  /* Faint on purpose (batch 5: "reducir blur"): the stars stay visible through the card; the text
+     shadow carries a little more of the legibility. */
+  --card-blur: blur(3.5px) saturate(1.05);
   --card-feather: 64px;
-  /* Tight and faint: only separates the glyph edge, the blur does the legibility work. */
-  text-shadow: 0 1px 3px rgb(3 5 11 / 0.3);
-}
-
-.travel .btn {
-  backdrop-filter: var(--card-blur);
+  /* Tight: only separates the glyph edge from what is behind it. */
+  text-shadow: 0 1px 3px rgb(3 5 11 / 0.45);
 }
 
 /* The card recipe: a pseudo-element behind the content that blurs (and nothing else) what is
@@ -754,10 +754,6 @@
 }
 
 @supports not (backdrop-filter: blur(1px)) {
-  .travel .btn {
-    backdrop-filter: none;
-  }
-
   .travel__label::before,
   .travel__story::before,
   .route::before {
@@ -767,10 +763,6 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .travel .btn {
-    backdrop-filter: none;
-  }
-
   .travel__label::before,
   .travel__story::before,
   .route::before {
@@ -1652,4 +1644,243 @@
 .space[data-dialog='open'] :is(.topbar, .route, .panel, .travel, .space-note, .halo-layer) {
   opacity: 0;
   visibility: hidden;
+}
+
+/* ─── Introduction and boot cover (SpaceIntro) ───
+   One layer over everything on the map route. While the scene starts it IS the night sky (a still
+   starfield on sky), so a blank canvas never shows; once the map is on screen it thins to a scrim
+   and the system shows through. Type and one joined glass list, no panel. */
+
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: grid;
+  place-items: center;
+  padding: 72px 24px 32px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  background: transparent;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--dur-layout) var(--ease-out),
+    visibility 0s linear 0s;
+}
+
+.intro[data-open='false'] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-layout) var(--ease-out),
+    visibility 0s linear var(--dur-layout);
+}
+
+/* The sky layer: opaque while starting, gone once the scene is on screen. */
+.intro__sky {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--color-sky);
+  transition: opacity 600ms var(--ease-out);
+}
+
+.intro[data-scene='shown'][data-mode='welcome'] .intro__sky {
+  opacity: 0;
+}
+
+/* Over the live map, the text keeps its contrast with a soft central darkening (a scrim, no edge). */
+.intro[data-mode='welcome']::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 70% 75% at 50% 52%, rgb(3 5 11 / 0.86), rgb(3 5 11 / 0.6) 70%),
+    rgb(3 5 11 / 0.25);
+}
+
+.intro__card {
+  width: min(560px, 100%);
+  display: grid;
+  gap: 0;
+  animation: intro-in var(--dur-section) var(--ease-out);
+}
+
+.intro__kicker {
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  font-weight: 600;
+  font-stretch: 112%;
+  color: var(--color-ink-2);
+}
+
+.intro__title {
+  margin-top: 12px;
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+  font-weight: 400;
+  font-stretch: 120%;
+  color: var(--color-ink);
+  text-wrap: balance;
+}
+
+.intro__lead {
+  margin-top: 12px;
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  color: var(--color-ink-2);
+  text-wrap: pretty;
+}
+
+.intro__steps-title {
+  margin-top: 28px;
+  margin-bottom: 8px;
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  font-weight: 600;
+  font-stretch: 112%;
+  color: var(--color-ink-2);
+}
+
+.intro__steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-radius: var(--radius-control);
+  --glass: 0.34;
+}
+
+.intro__steps > li {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 12px;
+  align-items: baseline;
+  padding: 10px 14px;
+  font-size: var(--text-ui);
+  line-height: var(--text-ui--line-height);
+  color: var(--color-ink);
+}
+
+.intro__steps > li + li {
+  border-top: var(--stroke-hair) solid var(--color-line);
+}
+
+.intro__step-n {
+  font-size: var(--text-caption);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-3);
+}
+
+.intro__actions {
+  margin-top: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.intro__status {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  color: var(--color-ink-2);
+}
+
+/* Status mark: a ring that breathes while the scene starts, a filled dot once it is ready. */
+.intro__dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  border: 1.25px solid var(--color-ink-2);
+  animation: intro-breathe 1.6s var(--ease-glass) infinite alternate;
+}
+
+.intro__dot[data-ready] {
+  border-color: var(--color-live);
+  background: var(--color-live);
+  animation: none;
+}
+
+.intro__boot {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.intro__name {
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+  font-weight: 400;
+  font-stretch: 120%;
+  color: var(--color-ink);
+}
+
+.intro__boot .intro__status {
+  margin-top: 8px;
+}
+
+@keyframes intro-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+@keyframes intro-breathe {
+  from {
+    opacity: 0.35;
+  }
+}
+
+@media (max-width: 760px) {
+  .intro {
+    place-items: start center;
+    padding: 88px 20px calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .intro__title {
+    font-size: 24px;
+    line-height: 30px;
+  }
+
+  .intro__actions .btn {
+    flex: 1 1 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro,
+  .intro[data-open='false'],
+  .intro__sky {
+    transition: none;
+  }
+
+  .intro__card {
+    animation: none;
+  }
+
+  .intro__dot {
+    animation: none;
+  }
+}
+
+/* The route's "how this site works" button: a small icon next to Mapa. */
+.route__intro {
+  margin-left: auto;
+  width: 32px;
+}
+
+@media (pointer: coarse) {
+  .route__intro {
+    width: 44px;
+  }
 }

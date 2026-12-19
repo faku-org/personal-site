@@ -11,12 +11,17 @@ import PlanetPanel from './PlanetPanel'
 import RouteLegend from './RouteLegend'
 import { loadScene, useScene, useSceneEvents, useSceneView } from './scene'
 import SettingsPanel from './SettingsPanel'
+import SpaceIntro, { type IntroMode } from './SpaceIntro'
 import { isStopId, neighbour, stopById } from './stops'
 import { s } from './strings'
 import TravelOverlay from './TravelOverlay'
 import './space.css'
 
 const ARRIVED_KEY = 'space:arrived'
+/** The introduction was seen (dismissed) once on this browser: it does not open by itself again. */
+const INTRO_KEY = 'space:intro'
+// The boot cover waits this long for the map's planet maps after the first frame, then lifts anyway.
+const TEXTURE_WAIT_MS = 1800
 const NARROW = '(max-width: 760px)'
 
 function bodyFromHash(): BodyId | null {
@@ -31,6 +36,32 @@ function arrivedThisSession(): boolean {
   } catch {
     return true
   }
+}
+
+function introSeen(): boolean {
+  try {
+    return localStorage.getItem(INTRO_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function markIntroSeen() {
+  try {
+    localStorage.setItem(INTRO_KEY, '1')
+  } catch {
+    // private mode: the introduction opens again next visit
+  }
+}
+
+function markArrived(): boolean {
+  if (arrivedThisSession()) return false
+  try {
+    sessionStorage.setItem(ARRIVED_KEY, '1')
+  } catch {
+    // private mode: the arrival plays on every load
+  }
+  return true
 }
 
 function useNarrow() {
@@ -60,6 +91,13 @@ export default function SpaceShell() {
   const [panelOpen, setPanelOpen] = useState(() => bodyFromHash() !== null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [startHint, setStartHint] = useState(() => bodyFromHash() === null)
+  // The introduction on a first visit to the map (a shared deep link goes straight to its stop);
+  // otherwise the boot cover until the scene's first frame is on screen (null once it is).
+  const [intro, setIntro] = useState<IntroMode | null>(() =>
+    bodyFromHash() === null && !introSeen() ? 'welcome' : 'boot',
+  )
+  // The map is really on screen: first frame painted and (briefly waited for) its planet maps.
+  const [texturesWaited, setTexturesWaited] = useState(false)
   // Map highlight: the body under the pointer on the canvas, else the route stop hovered / focused.
   const [hoverMap, setHoverMap] = useState<BodyId | null>(null)
   const [hoverRoute, setHoverRoute] = useState<BodyId | null>(null)
@@ -86,14 +124,29 @@ export default function SpaceShell() {
       return
     }
     scene.setCameraMode('map')
-    if (arrivedThisSession()) return
-    try {
-      sessionStorage.setItem(ARRIVED_KEY, '1')
-    } catch {
-      // private mode: the arrival plays on every load
-    }
-    void scene.arrive('sol')
+    // First visit: the arrival waits for "Enter the system" (the introduction is in front of it).
+    if (!introSeen()) return
+    if (markArrived()) void scene.arrive('sol')
   }, [scene])
+
+  const mapShown =
+    view.painted && (view.textures || texturesWaited || view.camera !== 'map' || !!view.trip)
+  const still = view.fallback !== null
+  // Planet maps get a short grace after the first frame; a slow network does not hold the cover.
+  useEffect(() => {
+    if (!view.painted || view.textures) return
+    const id = window.setTimeout(() => setTexturesWaited(true), TEXTURE_WAIT_MS)
+    return () => window.clearTimeout(id)
+  }, [view.painted, view.textures])
+  // The boot cover lifts once the scene is on screen, or the still images stand in for it.
+  const showIntro: IntroMode | null = intro === 'boot' && (mapShown || still) ? null : intro
+
+  const enter = useCallback(() => {
+    markIntroSeen()
+    setIntro('boot')
+    if (scene && !bodyFromHash() && markArrived()) void scene.arrive('sol')
+  }, [scene])
+  const openIntro = useCallback(() => setIntro('welcome'), [])
 
   // The stop lives in the URL hash, so a stop can be shared and Back leaves the site normally.
   useEffect(() => {
@@ -123,6 +176,8 @@ export default function SpaceShell() {
     useCallback(
       (e) => {
         if (e.type === 'travel-end' && scene?.cameraMode !== 'map') setPanelOpen(true)
+        // The scene left the body for the map by itself (zoomed far out): the panel goes with it.
+        if (e.type === 'camera' && e.mode === 'map') setPanelOpen(false)
         if (e.type === 'pick' && e.body) {
           if (scene?.cameraMode === 'map') travel(e.body)
           else setPanelOpen(true)
@@ -170,7 +225,7 @@ export default function SpaceShell() {
   // Keyboard: arrows walk the route, Esc closes the topmost layer (the dialog handles its own).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (settingsOpen || e.defaultPrevented) return
+      if (settingsOpen || showIntro || e.defaultPrevented) return
       const tag = (e.target as HTMLElement | null)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       if (e.key === 'Escape') {
@@ -185,7 +240,7 @@ export default function SpaceShell() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [scene, settingsOpen, panelOpen, view.trip, view.approach, view.body, travel])
+  }, [scene, settingsOpen, showIntro, panelOpen, view.trip, view.approach, view.body, travel])
 
   const stop = stopById[view.body]
   const showPanel = panelOpen && !view.trip
@@ -210,72 +265,82 @@ export default function SpaceShell() {
   }, [scene, highlight])
 
   return (
-    <div
-      ref={rootRef}
-      className="space"
-      data-dialog={settingsOpen ? 'open' : 'closed'}
-      data-panel={showPanel ? 'open' : 'closed'}
-      data-trip={view.trip ? 'on' : 'off'}
-      data-map={view.camera === 'map' ? 'on' : 'off'}
-    >
-      {/* Legibility without panels: a soft darkening of the sky where text sits (see DESIGN.md). */}
-      <div className="scrim" aria-hidden="true">
-        <span className="scrim__top" />
-        <span className="scrim__route" />
-        <span className="scrim__panel" />
+    <>
+      <div
+        ref={rootRef}
+        className="space"
+        inert={showIntro !== null}
+        data-dialog={settingsOpen ? 'open' : 'closed'}
+        data-panel={showPanel ? 'open' : 'closed'}
+        data-trip={view.trip ? 'on' : 'off'}
+        data-map={view.camera === 'map' ? 'on' : 'off'}
+      >
+        {/* Legibility without panels: a soft darkening of the sky where text sits (see DESIGN.md). */}
+        <div className="scrim" aria-hidden="true">
+          <span className="scrim__top" />
+          <span className="scrim__route" />
+          <span className="scrim__panel" />
+        </div>
+
+        <a className="space-skip" href="#space-route">
+          {t(s.skipToContent)}
+        </a>
+
+        <TopBar place="space" onHome={showMap}>
+          <button
+            type="button"
+            className="btn glass"
+            onClick={() => setSettingsOpen(true)}
+            aria-haspopup="dialog"
+          >
+            <SettingsIcon size={18} />
+            <span className="topbar__label">{t(s.settings)}</span>
+          </button>
+        </TopBar>
+
+        <RouteLegend
+          current={view.body}
+          traveling={view.trip !== null}
+          mapMode={view.camera === 'map'}
+          startHint={startHint && view.camera === 'map'}
+          hidden={narrow && showPanel}
+          onTravel={travel}
+          onMap={showMap}
+          onIntro={openIntro}
+          onHighlight={setHoverRoute}
+        />
+
+        <MapLabels
+          active={mapLive}
+          current={view.body}
+          highlight={highlight}
+          onHover={setHoverMap}
+        />
+
+        {showPanel && <Halo body={view.body} />}
+
+        <PlanetPanel
+          ref={panelRef}
+          stop={stop}
+          open={showPanel}
+          onClose={() => setPanelOpen(false)}
+          onTravel={travel}
+        />
+
+        <TravelOverlay trip={view.trip} onSkip={() => scene?.skipTravel()} />
+
+        {fallbackText && (
+          <p className="space-note" role="status">
+            {t(fallbackText)}{' '}
+            <Link className="space-note__link" to="/wiki">
+              {t(s.lightVersion)}
+            </Link>
+          </p>
+        )}
+
+        <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       </div>
-
-      <a className="space-skip" href="#space-route">
-        {t(s.skipToContent)}
-      </a>
-
-      <TopBar place="space" onHome={showMap}>
-        <button
-          type="button"
-          className="btn glass"
-          onClick={() => setSettingsOpen(true)}
-          aria-haspopup="dialog"
-        >
-          <SettingsIcon size={18} />
-          <span className="topbar__label">{t(s.settings)}</span>
-        </button>
-      </TopBar>
-
-      <RouteLegend
-        current={view.body}
-        traveling={view.trip !== null}
-        mapMode={view.camera === 'map'}
-        startHint={startHint && view.camera === 'map'}
-        hidden={narrow && showPanel}
-        onTravel={travel}
-        onMap={showMap}
-        onHighlight={setHoverRoute}
-      />
-
-      <MapLabels active={mapLive} current={view.body} highlight={highlight} onHover={setHoverMap} />
-
-      {showPanel && <Halo body={view.body} />}
-
-      <PlanetPanel
-        ref={panelRef}
-        stop={stop}
-        open={showPanel}
-        onClose={() => setPanelOpen(false)}
-        onTravel={travel}
-      />
-
-      <TravelOverlay trip={view.trip} onSkip={() => scene?.skipTravel()} />
-
-      {fallbackText && (
-        <p className="space-note" role="status">
-          {t(fallbackText)}{' '}
-          <Link className="space-note__link" to="/wiki">
-            {t(s.lightVersion)}
-          </Link>
-        </p>
-      )}
-
-      <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-    </div>
+      <SpaceIntro mode={showIntro} sceneShown={mapShown} still={still} onEnter={enter} />
+    </>
   )
 }

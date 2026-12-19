@@ -15,6 +15,7 @@ import {
   CircleAlert,
   Compass,
   History,
+  Info,
   Mail,
   RotateCw,
   Search,
@@ -51,6 +52,7 @@ export const TimelineIcon = wrap(History)
 export const BookIcon = wrap(BookBookmark)
 export const MailIcon = wrap(Mail)
 export const SearchIcon = wrap(Search)
+export const InfoIcon = wrap(Info)
 
 /** Open book with text lines: the text-first wiki. */
 export const WikiIcon = ({ size = 20 }: P) => (

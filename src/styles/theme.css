@@ -1,7 +1,8 @@
 /* ─── Night glass: the site's visual language ───────────────────────────
    Tokens and shared recipes for every route. Spec: DESIGN.md (root).
    The UI lives on the sky: type, spacing and hairline glass strokes. No
-   filled backgrounds on controls, panels or modals; no blur; no glow.
+   filled backgrounds on controls, panels or modals; no glow. Blur only frosts
+   what sits behind a button (--btn-blur) and the soft travel/route cards.
    ───────────────────────────────────────────────────────────────────────── */
 
 @import 'tailwindcss';
@@ -86,6 +87,7 @@
   /* Strokes */
   --stroke-hair: 1px;
   --stroke-glass: 1.25px;
+  --btn-blur: 10px;
   --stroke-focus: 2px;
 
   /* Durations (house: 120 press, 180 panel, 240 layout, 200 section) */
@@ -242,6 +244,19 @@
 
   .btn:active:not(:disabled) {
     transform: scale(var(--press));
+  }
+
+  /* Buttons frost what is behind them (batch 5): a light backdrop blur with 120 % saturation, so a
+     label over the live scene reads without a fill. The one place the site blurs a control. */
+  .btn {
+    -webkit-backdrop-filter: blur(var(--btn-blur)) saturate(120%);
+    backdrop-filter: blur(var(--btn-blur)) saturate(120%);
+  }
+
+  /* A button's glass edge is one uniform hairline (no specular arc: on a small control the arc read
+     as an uneven border). --glass still sets its strength per state. */
+  .btn.glass::before {
+    background: rgb(255 255 255 / calc(var(--glass) * 0.8)) border-box;
   }
 
   .btn:disabled {
@@ -533,6 +548,13 @@
     --color-ink-2: #e2dfd8;
     --color-ink-3: #c8c5be;
     --color-line: rgb(244 241 234 / 0.45);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .btn {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 

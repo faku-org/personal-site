@@ -6,7 +6,7 @@
 // It reads as a 3D system, not stickers: the view looks down on the ecliptic at the angle the
 // orbit ellipses imply (sin(elevation) = ry / rx), every body is lit from the Sun's real 3D
 // direction for its place on its orbit (so the side facing the Sun is day, the rest is night),
-// the Sun is huge next to the planets, the half of each orbit nearer the viewer passes in front
+// the Sun is the largest body by far, the half of each orbit nearer the viewer passes in front
 // of the Sun's disc, and Saturn and its ring shadow each other.
 
 import { starfield, spaceColor, fbm3 } from "./common.wgsl";
@@ -17,7 +17,7 @@ struct Params {
   selected: f32, // index in MAP_BODIES (0 = Sun): the stop you are at
   highlight: f32, // index under the pointer / focused in the route (-1 none)
   moon: f32, // Luna's visibility 0..1: it only shows close to Earth (scene/src/api/adapter.ts)
-  pad0: f32,
+  pad0: f32, // sky lens: tan(half the vertical field of view)
   pad1: f32,
   pad2: f32,
 }
@@ -298,9 +298,14 @@ fn pulsarCol(q: vec2f, t: f32) -> vec3f {
 
   // Background: sky map if bound (same as the planet scenes) + procedural stars. When the tall map
   // is dragged the sky follows at a third of the speed: parallax, the stars are far behind.
+  // The sky is seen through the same lens as the body scenes (34-40 degree vertical field there):
+  // tan(half fov) = params.pad0 per iso unit (scene/src/renderer.ts, wider on portrait so the stars
+  // keep their size across the narrow screen). px * that is the true angular size of a pixel, so
+  // the sky map samples its sharp mip and the stars stay pin-points, not blown-up texels.
   let sky = p - vec2f(0.0, bodies[1].w * 0.33);
-  let rd = normalize(vec3f(sky * vec2f(0.62, 0.62), -1.6));
-  var col = spaceColor + starfield(rd, 1.0, px * 0.85, skyTex, skySamp) * 1.15;
+  let skyTan = params.pad0;
+  let rd = normalize(vec3f(sky * skyTan, -1.0));
+  var col = spaceColor + starfield(rd, 1.0, px * skyTan, skyTex, skySamp) * 1.15;
   // Subtle milky glow in the lower left, keeps the map from reading as flat black.
   col = col + vec3f(0.030, 0.035, 0.055) * exp(-length(sky - vec2f(-params.aspect * 0.45, -0.72)) * 1.7);
 

@@ -20,8 +20,6 @@ import type { FrameLoopHandle, Gpu, InitOptions, Surface, Timer } from 'vgpu'
 import {
   createRenderer,
   LOOK,
-  packEarth,
-  packGrey,
   REQUIRED_LIMITS,
   type PlanetTexKey,
   type RenderState,
@@ -50,6 +48,7 @@ import {
   type ViewProjection,
 } from '../camera'
 import { EARTH_URLS, PLANET_URLS, SKY_URLS, posterUrl } from './assets'
+import { decodeTexture, disposeTextureWorker } from './textures'
 import { layoutMap, mapHit, mapIndexOf, mapUniform, type MapLayout } from '../map'
 import type {
   BodyId,
@@ -95,6 +94,11 @@ const ADAPT_TAU = 0.8
 const APPROACH_MS = 2800
 const SUN_APPROACH_MS = 3000
 const INSET_MS = 240
+// Camera mode change (body <-> map) without a trip: a short crossfade of the two views.
+const CAM_FADE_S = 0.6
+// Zoom-out past a body's far limit that keeps pushing (ln of the extra factor) leaves for the map.
+const ZOOM_OUT_TO_MAP = 0.45
+const ZOOM_OUT_RESET_MS = 700
 const IDLE_RETURN_MS = 6000
 const MAX_EL = (80 * Math.PI) / 180
 
@@ -271,11 +275,11 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       return
     }
     if (skyLoads.has(want)) return
-    const p = decode(SKY_URLS[want])
+    const p = decodeTexture({ kind: 'rgba', url: SKY_URLS[want] })
       .then((im) => {
         skyLoads.delete(want)
-        if (disposed) return
-        const img: SkyImage = { width: im.w, height: im.h, rgba: im.data }
+        if (disposed || im.kind !== 'rgba') return
+        const img: SkyImage = { width: im.width, height: im.height, rgba: im.rgba, mips: im.mips }
         skyImages.set(want, img)
         if (currentSkyTier() === want && renderer) {
           renderer.setSkyImage(img)
@@ -292,6 +296,9 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
   function afterFrame() {
     if (skyUnlocked) return
     skyUnlocked = true
+    // The first frame is on screen (submitted after the pipelines were compiled): the host can
+    // lift its loading cover now without revealing a blank canvas.
+    emit({ type: 'loaded', what: 'frame' })
     syncSky()
   }
 
@@ -318,6 +325,7 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
   let cssW = 1
   let cssH = 1
   let approach: Approach | undefined
+  let camFade: { from: SceneId; t0: number; pose: OrbitPose } | undefined
   const orbit: OrbitInput = {
     offAz: 0,
     offEl: 0,
@@ -581,12 +589,38 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     if (isReduced()) renderStillOnce()
   }
 
+  // Scrolling far out of a body: once the camera sits at its far limit, more zoom-out accumulates and
+  // past ZOOM_OUT_TO_MAP the view crossfades to the system map (wheel, trackpad pinch, touch pinch
+  // and the '-' key all come through applyZoom). Zooming in or pausing resets it.
+  let overZoom = 0
+  let overZoomT = 0
+  function pushOut(factor: number, now: number, atLimit: boolean) {
+    if (factor <= 1 || !atLimit) {
+      overZoom = 0
+      return
+    }
+    if (now - overZoomT > ZOOM_OUT_RESET_MS) overZoom = 0
+    overZoomT = now
+    overZoom += Math.log(factor)
+    if (overZoom < ZOOM_OUT_TO_MAP) return
+    overZoom = 0
+    releasePointers()
+    controller.setCameraMode('map')
+  }
+
   function applyZoom(factor: number, now: number) {
     const id = framed()
-    if (id === 'ftl') return
+    if (id === 'ftl') {
+      // Salto has no zoom: pushing out goes straight toward the map.
+      pushOut(factor, now, true)
+      return
+    }
     measureCss()
     const bounds = zoomBounds(id, cssW, cssH, insetAt(now))
+    const atLimit = orbit.distTarget >= bounds.max * 0.999 && orbit.dist >= bounds.max * 0.96
     orbit.distTarget = clamp(orbit.distTarget * factor, bounds.min, bounds.max)
+    pushOut(factor, now, atLimit)
+    if (cameraMode === 'map') return
     noteInput(now)
     if (isReduced()) {
       orbit.dist = orbit.distTarget
@@ -772,7 +806,7 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
   }
 
   function willApproach(t: Trip): boolean {
-    if (t.kind !== 'ftl' || t.skipped || isReduced()) return false
+    if (t.kind !== 'ftl' || t.skipped || isReduced() || t.to === 'map') return false
     return approachKind(SCENE_OF[t.toBody]) !== null
   }
 
@@ -809,6 +843,8 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
   }
 
   function poseForScene(id: SceneId, st: RenderState, now: number): OrbitPose {
+    // The view being faded out keeps the pose it had (zoom included) while it fades.
+    if (camFade && !trip && id === camFade.from && id !== framed()) return camFade.pose
     if (id === 'ftl') {
       return trip ? sceneDefaultOrbit('ftl', simTime) : orbitPoseFor('ftl')
     }
@@ -912,7 +948,8 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     const t = trip
     if (!t) return
     trip = undefined
-    scene = t.to
+    // A trip into the map (the first-visit arrival) lands on the map; the body is still the stop.
+    scene = SCENE_OF[t.toBody]
     body = t.toBody
     phase = 'idle'
     const doApproach =
@@ -922,7 +959,7 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       !isReduced() &&
       cameraMode !== 'map' &&
       approachKind(t.to) !== null
-    resetOrbit(t.to)
+    resetOrbit(scene)
     emit({ type: 'travel-end', at: body, skipped: skipped || t.skipped })
     for (const d of t.done) d()
     if (queued) {
@@ -959,7 +996,9 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     return new Promise<void>((done) => {
       const from = body
       const fromScene = framed()
-      const toScene = SCENE_OF[to]
+      // The first-visit arrival on the map exits the FTL bubble straight into the map (crossfade),
+      // not into the stop's body and then a cut to the map.
+      const toScene: SceneId = arrival && cameraMode === 'map' ? 'map' : SCENE_OF[to]
       const live = travelMode()
       failApproach()
       releasePointers()
@@ -1069,6 +1108,15 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       pulsar,
     }
     const t = trip
+    if (!t && camFade && renderer && !isReduced()) {
+      const u = (now - camFade.t0) / 1000
+      if (u >= CAM_FADE_S || camFade.from === framed()) camFade = undefined
+      else {
+        st.a = camFade.from
+        st.b = framed()
+        st.mix = smooth(0, CAM_FADE_S, u)
+      }
+    }
     if (!t || !renderer) return attachCamera(st, now)
     const u = (now - t.t0) / 1000
     if (t.kind === 'fade') {
@@ -1243,35 +1291,45 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     })
   }
 
-  async function decode(url: string) {
-    const blob = await (await fetch(url)).blob()
-    const bmp = await createImageBitmap(blob, {
-      colorSpaceConversion: 'none',
-      premultiplyAlpha: 'none',
-    })
-    const c = new OffscreenCanvas(bmp.width, bmp.height)
-    const ctx = c.getContext('2d', { willReadFrequently: true })
-    if (!ctx) throw new Error('2d context unavailable')
-    ctx.drawImage(bmp, 0, 0)
-    const data = ctx.getImageData(0, 0, bmp.width, bmp.height).data
-    return { w: bmp.width, h: bmp.height, data: new Uint8Array(data.buffer) }
-  }
+  // Planet maps the system map shows load first (the home view), then the rest.
+  const MAP_FIRST: readonly PlanetTexKey[] = [
+    'marsTex',
+    'jupiterTex',
+    'saturnTex',
+    'ringTex',
+    'neptuneTex',
+    'lunaTex',
+  ]
 
+  // Decoding, channel packing and mip chains run in a worker (textures.ts); the main thread only
+  // uploads the finished levels. One texture at a time keeps the memory peak low on phones.
   async function loadTextures() {
-    const [day, night, ocean, clouds] = await Promise.all([
-      decode(EARTH_URLS.day),
-      decode(EARTH_URLS.night),
-      decode(EARTH_URLS.ocean),
-      decode(EARTH_URLS.clouds),
-    ])
-    renderer?.setEarthImages(
-      packEarth(day.data, night.data, day.w, day.h, ocean.data, ocean.w, ocean.h),
-    )
-    renderer?.setEarthClouds(packGrey(clouds.data, clouds.w, clouds.h))
-    for (const k of Object.keys(PLANET_URLS) as PlanetTexKey[]) {
+    const e = await decodeTexture({
+      kind: 'earth',
+      day: EARTH_URLS.day,
+      night: EARTH_URLS.night,
+      ocean: EARTH_URLS.ocean,
+    })
+    if (disposed) return
+    if (e.kind === 'earth') renderer?.setEarthImages(e)
+    const keys = Object.keys(PLANET_URLS) as PlanetTexKey[]
+    const order = [...MAP_FIRST, ...keys.filter((k) => !MAP_FIRST.includes(k))]
+    for (const k of order) {
+      const im = await decodeTexture({ kind: 'rgba', url: PLANET_URLS[k] })
       if (disposed) return
-      const im = await decode(PLANET_URLS[k])
-      renderer?.setPlanetImages({ [k]: { width: im.w, height: im.h, rgba: im.data } })
+      if (im.kind === 'rgba') {
+        renderer?.setPlanetImages({
+          [k]: { width: im.width, height: im.height, rgba: im.rgba, mips: im.mips },
+        })
+      }
+      if (k === MAP_FIRST[MAP_FIRST.length - 1]) {
+        // Clouds next: the map's Earth wears them, the rest of the planets can wait for them.
+        const c = await decodeTexture({ kind: 'grey', url: EARTH_URLS.clouds })
+        if (disposed) return
+        if (c.kind === 'grey') renderer?.setEarthClouds(c)
+        emit({ type: 'loaded', what: 'textures' })
+        if (isReduced()) renderStillOnce()
+      }
     }
     if (isReduced()) renderStillOnce()
   }
@@ -1327,7 +1385,11 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
         timer: gpuTimer,
         config: R.render,
       })
-      await renderer.prewarm(surface)
+      // The view the page opens on first (the map, or the deep-linked body; the FTL tunnel too when
+      // the first-load arrival is waiting); the other scenes compile in the background.
+      const first: SceneId[] = [framed()]
+      if (pendingArrival || trip) first.push('ftl', SCENE_OF[pendingArrival?.body ?? body])
+      await renderer.prewarm(surface, first)
       ready = true
       if (phase === 'booting') phase = trip ? 'traveling' : 'idle'
       emit({ type: 'ready', capabilities: capabilities() })
@@ -1536,7 +1598,15 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     skipTravel,
     setCameraMode(m) {
       if (m === cameraMode) return
+      const from = framed()
+      camFade =
+        ready && R.sceneEnabled && loop && !trip && !isReduced()
+          ? { from, t0: performance.now(), pose: orbitPoseFor(from) }
+          : undefined
+      overZoom = 0
       cameraMode = m
+      // An arrival heading into the map now heads into the body (or back), whichever is framed.
+      if (trip && trip.arrival) trip.to = m === 'map' ? 'map' : SCENE_OF[trip.toBody]
       if (m !== 'map') mapHighlight = null
       mapDrag = null
       mapPanVel = 0
@@ -1659,6 +1729,7 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       gpu = undefined
       renderer = undefined
       ready = false
+      disposeTextureWorker()
     },
   }
   return controller

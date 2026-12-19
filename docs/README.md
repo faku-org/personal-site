@@ -11,6 +11,7 @@
 | [`fixes-2026-12-18-v0.2.3/`](fixes-2026-12-18-v0.2.3/README.md) | Batch of fixes for the space scene                                |
 | [`fixes-2026-12-18-v0.4.0/`](fixes-2026-12-18-v0.4.0/README.md) | Faku's review of v0.4.0: UI, halo, scene, blog and timeline       |
 | [`fixes-2026-12-19-v0.5.0/`](fixes-2026-12-19-v0.5.0/README.md) | Batch 4: map, calm approach, Earth from Luna, wiki / low-end, LLM |
+| [`fixes-2026-12-19-v0.6.0/`](fixes-2026-12-19-v0.6.0/README.md) | Batch 5: map scale/intro/first load, buttons, social, wiki images |
 | [`../scene/ASSETS.md`](../scene/ASSETS.md)                      | Planet and Earth textures: sources, licences, credits, processing |
 | [`audio-credits.md`](audio-credits.md)                          | Scene sound: planet radio recordings, licences, credits           |
 
