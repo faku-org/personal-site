@@ -23,6 +23,7 @@ import {
   type RenderState,
   type Renderer,
   type SceneId,
+  type SkyImage,
 } from '../renderer'
 import { shaders } from '../shaders-browser'
 import {
@@ -32,9 +33,9 @@ import {
   type Resolved,
 } from '../settings/apply'
 import { initAuto, rollingMean, stepAuto, type AutoState } from '../settings/auto'
-import type { Tier } from '../settings/schema'
+import { TIER_TABLE, type SkyMapTier, type Tier } from '../settings/schema'
 import { createSettingsStore } from '../settings/store'
-import { EARTH_URLS, PLANET_URLS, posterUrl } from './assets'
+import { EARTH_URLS, PLANET_URLS, SKY_URLS, posterUrl } from './assets'
 import type {
   BodyId,
   CameraMode,
@@ -165,6 +166,57 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
   const resolve = () => resolveSettings(store.get(), store.getSystem(), autoTier)
   let R: Resolved = resolve()
   const isReduced = () => R.motion === 'reduced'
+
+  // Sky map (NASA Deep Star Maps 2020): Baja = procedural only, Media = 4K,
+  // Alta/Ultra = 8K. Loaded lazily after the first frame; until a map is bound
+  // the procedural starfield shows. Baja binds the 1x1 placeholder.
+  type SkyKey = '4k' | '8k'
+  const skyImages = new Map<SkyKey, SkyImage>()
+  const skyLoads = new Map<SkyKey, Promise<void>>()
+  let skyBound: SkyMapTier = 'none'
+  let skyUnlocked = false
+  const currentSkyTier = (): SkyMapTier => TIER_TABLE[R.tier].skyMap
+  function syncSky() {
+    if (!renderer || !skyUnlocked || !R.sceneEnabled || disposed) return
+    const want = currentSkyTier()
+    if (want === skyBound) return
+    if (want === 'none') {
+      renderer.setSkyImage(null)
+      skyBound = 'none'
+      if (isReduced()) renderStillOnce()
+      return
+    }
+    const cached = skyImages.get(want)
+    if (cached) {
+      renderer.setSkyImage(cached)
+      skyBound = want
+      if (isReduced()) renderStillOnce()
+      return
+    }
+    if (skyLoads.has(want)) return
+    const p = decode(SKY_URLS[want])
+      .then((im) => {
+        skyLoads.delete(want)
+        if (disposed) return
+        const img: SkyImage = { width: im.w, height: im.h, rgba: im.data }
+        skyImages.set(want, img)
+        if (currentSkyTier() === want && renderer) {
+          renderer.setSkyImage(img)
+          skyBound = want
+          if (isReduced()) renderStillOnce()
+        }
+      })
+      .catch((e) => {
+        skyLoads.delete(want)
+        console.error(`[scene] sky map ${want}`, e)
+      })
+    skyLoads.set(want, p)
+  }
+  function afterFrame() {
+    if (skyUnlocked) return
+    skyUnlocked = true
+    syncSky()
+  }
 
   let body: BodyId = opts.initialBody ?? 'sol'
   let scene: SceneId = SCENE_OF[body]
@@ -438,6 +490,7 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     const r = renderer
     const s = surface
     vgpu.frame(gpu, (f) => r.render(f, s, stillState()))
+    afterFrame()
   }
 
   function startLoop() {
@@ -465,6 +518,7 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
         r.resize(surface.size)
       }
       if (surface) r.render(f, surface, st)
+      afterFrame()
     })
   }
 
@@ -645,6 +699,7 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     } else if (isReduced() && !loop) {
       renderStillOnce()
     }
+    syncSky()
   }
 
   function applyRenderConfig() {

@@ -29,6 +29,8 @@ struct Params {
   pad2: f32,
 }
 @group(0) @binding(0) var<uniform> params: Params;
+@group(0) @binding(1) var skyTex: texture_2d<f32>;
+@group(0) @binding(2) var skySamp: sampler;
 
 const STEPS: i32 = 40;
 
@@ -180,7 +182,7 @@ fn accretionDisk(
   let stretch = clamp(theta / max(abs(thS), 1e-4), 1.0, 4.0);
   let az = normalize(rd.xy + vec2f(1e-6, 0.0));
   let src = vec3f(sin(thS) * az.x, sin(thS) * az.y, -cos(thS));
-  var col = spaceColor + starfield(src, stretch, pixAng) * 0.8;
+  var col = spaceColor + starfield(src, stretch, pixAng, skyTex, skySamp) * 0.8;
 
   // Star surface.
   let cov = clamp((robs - rho) / px + 0.5, 0.0, 1.0);

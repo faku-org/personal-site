@@ -122,18 +122,56 @@ fn starLayer(
   return acc;
 }
 
+// --- Real sky map: NASA SVS Deep Star Maps 2020 (Gaia DR2), celestial
+// equirectangular, sRGB WebP sampled by CPU-generated mips. The rows rotate
+// the world view direction into the map frame so the Milky Way band crosses
+// the default views diagonally (galactic centre near the FTL view centre, the
+// band still crossing Jupiter's sky).
+// Map frame: q = (cos dec cos ra, sin dec, cos dec sin ra), RA 0 at u = 0.5
+// and increasing to the left, north at v = 0.
+const SKY_ROW0: vec3f = vec3f(-0.867975, 0.463216, 0.179054);
+const SKY_ROW1: vec3f = vec3f(-0.360934, -0.835985, 0.413291);
+const SKY_ROW2: vec3f = vec3f(0.341082, 0.294175, 0.892839);
+// HDR scale for the linearized map: the dust and band stay faint, well below
+// the planets' night side and below bloom, while still reading as sky.
+export const skyStrength: f32 = 0.6;
+
+// The texture is rgba8unorm-srgb, so textureSampleLevel returns linear light.
+// LOD follows the pixel footprint px (texels per radian = width / 2pi).
+fn skyMap(dir: vec3f, px: f32, tex: texture_2d<f32>, smp: sampler) -> vec4f {
+  let q = vec3f(dot(SKY_ROW0, dir), dot(SKY_ROW1, dir), dot(SKY_ROW2, dir));
+  let ra = atan2(q.z, q.x);
+  let dec = asin(clamp(q.y, -1.0, 1.0));
+  let uv = vec2f(0.5 - ra * 0.15915494309, 0.5 - dec * 0.31830988618);
+  let dims = vec2f(textureDimensions(tex, 0));
+  let lod = max(log2(max(px * dims.x * 0.15915494309, 1.0)), 0.0);
+  return textureSampleLevel(tex, smp, uv, lod);
+}
+
 // dir: unit view direction. sigmaMul > 1 widens stars where the lens
 // compresses the mapping so they do not fall between pixels. px is the
 // angular footprint of one pixel (radians, in the same space as sigma): each
 // star is integrated over the pixel box so nothing sparkles or crawls at
 // sub-pixel scale. HDR output: the brightest stars exceed 1 and pick up bloom.
-export fn starfield(dir: vec3f, sigmaMul: f32, px: f32) -> vec3f {
+// mapTex is the sky map (or a 1x1 black placeholder whose alpha is 0, which
+// turns it off and leaves the full procedural starfield).
+export fn starfield(
+  dir: vec3f, sigmaMul: f32, px: f32, mapTex: texture_2d<f32>, mapSamp: sampler,
+) -> vec3f {
   let lon = atan2(dir.x, -dir.z);
   let lat = asin(clamp(dir.y, -1.0, 1.0));
   let fp = max(px, 0.0);
-  var c = starLayer(lon, lat, 0.075, 0.55, 1.0, 0.0010 * sigmaMul, 4.0, fp);
-  c = c + starLayer(lon, lat, 0.032, 0.55, 2.0, 0.00085 * sigmaMul, 0.8, fp);
-  c = c + starLayer(lon, lat, 0.015, 0.45, 3.0, 0.0007 * sigmaMul, 0.25, fp);
+  let sky = skyMap(dir, fp, mapTex, mapSamp);
+  let hasMap = sky.a;
+  var c = sky.rgb * skyStrength;
+  // Brightest procedural layer stays on top (crisp stars that bloom); the
+  // two fainter layers are removed where the map already has stars so the
+  // field does not look doubled.
+  c = c + starLayer(lon, lat, 0.075, 0.55, 1.0, 0.0010 * sigmaMul, 4.0, fp);
+  c = c + (1.0 - hasMap) * (
+    starLayer(lon, lat, 0.032, 0.55, 2.0, 0.00085 * sigmaMul, 0.8, fp) +
+    starLayer(lon, lat, 0.015, 0.45, 3.0, 0.0007 * sigmaMul, 0.25, fp)
+  );
   return c;
 }
 

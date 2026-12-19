@@ -29,6 +29,8 @@ struct Spot {
   info: vec4f,   // x umbra ratio, y lifetime period (s), z phase, w seed
 }
 @group(0) @binding(1) var<storage, read> spotsBuf: array<Spot>;
+@group(0) @binding(2) var skyTex: texture_2d<f32>;
+@group(0) @binding(3) var skySamp: sampler;
 const SPOT_N: i32 = 32;
 
 const PI: f32 = 3.14159265;
@@ -245,7 +247,7 @@ fn chromosphere(rho: f32, a: f32, t: f32) -> vec3f {
   if (rho > 0.985) {
     let co = corona(ro, rd, tEnd, jitter, t);
     let chrom = chromosphere(rho, a, t);
-    let sky = starfield(rd, 1.0, pixAng) * 1.6;
+    let sky = starfield(rd, 1.0, pixAng, skyTex, skySamp) * 1.6;
     outside = spaceColor + sky + co * params.radiance * 0.4 + chrom * 1.6;
   }
 

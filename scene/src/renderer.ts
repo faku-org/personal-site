@@ -136,6 +136,12 @@ export function blackbodyRGB(kelvin: number): [number, number, number] {
   return [v[0]! / m, v[1]! / m, v[2]! / m]
 }
 
+export interface SkyImage {
+  width: number
+  height: number
+  rgba: Uint8Array
+}
+
 export interface EarthImages {
   day: { width: number; height: number; rgba: Uint8Array } // day RGB + night lights in A
   ocean: { width: number; height: number; r: Uint8Array }
@@ -757,6 +763,15 @@ export function createRenderer(
     addressModeU: 'repeat',
     addressModeV: 'clamp-to-edge',
   } as any)
+  // Sky map: equirect (wraps in longitude), full mip chain, max anisotropy.
+  const skySamp = sampler(gpu, {
+    minFilter: 'linear',
+    magFilter: 'linear',
+    mipmapFilter: 'linear',
+    maxAnisotropy: 16,
+    addressModeU: 'repeat',
+    addressModeV: 'clamp-to-edge',
+  } as any)
   const premul = { color: { src: 'one', dst: 'one' }, alpha: { src: 'one', dst: 'one' } } as const
 
   // --- Resources -----------------------------------------------------------
@@ -862,9 +877,22 @@ export function createRenderer(
   upload(dayTex, new Uint8Array([20, 40, 80, 0]), 1, 1, 4)
   upload(cloudsTex, new Uint8Array([0]), 1, 1, 1)
   upload(oceanTex, new Uint8Array([255]), 1, 1, 1)
+  // Sky map placeholder: black with alpha 0 -> the shader treats it as "no map"
+  // and keeps the full procedural starfield until a real map is bound.
+  let skyTex = texture(gpu, {
+    kind: '2d',
+    size: [1, 1],
+    format: 'rgba8unorm-srgb',
+    usage: ['texture_binding', 'copy_dst'],
+    label: 'sky-placeholder',
+  })
+  upload(skyTex, new Uint8Array([0, 0, 0, 0]), 1, 1, 4)
 
   // --- Pipelines -----------------------------------------------------------
-  const sunFx = effect(gpu, sh.sun, { label: 'sun', set: { spotsBuf: spotBuf } })
+  const sunFx = effect(gpu, sh.sun, {
+    label: 'sun',
+    set: { spotsBuf: spotBuf, skyTex, skySamp },
+  })
   const sunSim = compute(gpu, sh.sunSim, {
     label: 'sun-sim',
     set: {
@@ -893,7 +921,10 @@ export function createRenderer(
     label: 'sun-particles',
     set: { view: { aspect: 1, tanHalf: 0.36, dist: SUN.dist, pad: 0 }, particles: particleBuf },
   })
-  const pulsarFx = effect(gpu, sh.pulsar, { label: 'pulsar' })
+  const pulsarFx = effect(gpu, sh.pulsar, {
+    label: 'pulsar',
+    set: { skyTex, skySamp },
+  })
   const SEGMENTS = 128
   const LINES = 2 * 7
   const pulsarLines = draw(gpu, {
@@ -905,11 +936,18 @@ export function createRenderer(
   })
   const earthFx = effect(gpu, sh.earth, {
     label: 'earth',
-    set: { samp: earthSamp, day: dayTex, ocean: oceanTex, clouds: cloudsTex },
+    set: {
+      samp: earthSamp,
+      day: dayTex,
+      ocean: oceanTex,
+      clouds: cloudsTex,
+      skyTex,
+      skySamp,
+    },
   })
   const planetsFx = effect(gpu, sh.planets, {
     label: 'planets',
-    set: { samp: earthSamp, ...planetTex },
+    set: { samp: earthSamp, ...planetTex, skyTex, skySamp },
   })
   const ftlSim = compute(gpu, sh.ftlSim, {
     label: 'ftl-sim',
@@ -926,7 +964,10 @@ export function createRenderer(
       stars: ftlBuf,
     },
   })
-  const ftlBg = effect(gpu, sh.ftlBg, { label: 'ftl-bg' })
+  const ftlBg = effect(gpu, sh.ftlBg, {
+    label: 'ftl-bg',
+    set: { skyTex, skySamp },
+  })
   const haze = effect(gpu, sh.haze, {
     label: 'haze',
     set: {
@@ -1521,6 +1562,34 @@ export function createRenderer(
     }
   }
 
+  // Sky map (NASA Deep Star Maps 2020): sRGB equirect, mipmapped on the CPU.
+  // null binds the 1x1 black placeholder -> pure procedural starfield (Baja).
+  function setSkyImage(im: SkyImage | null) {
+    const old = skyTex
+    const tx = texture(gpu, {
+      kind: '2d',
+      size: im ? [im.width, im.height] : [1, 1],
+      format: 'rgba8unorm-srgb',
+      usage: ['texture_binding', 'copy_dst'],
+      ...(im ? { mipLevelCount: mips(im.width, im.height) } : {}),
+      label: im ? 'sky-map' : 'sky-placeholder',
+    })
+    upload(
+      tx,
+      im ? im.rgba : new Uint8Array([0, 0, 0, 0]),
+      im ? im.width : 1,
+      im ? im.height : 1,
+      4,
+    )
+    skyTex = tx
+    sunFx.set({ skyTex: tx })
+    pulsarFx.set({ skyTex: tx })
+    earthFx.set({ skyTex: tx })
+    planetsFx.set({ skyTex: tx })
+    ftlBg.set({ skyTex: tx })
+    old.destroy()
+  }
+
   function resize(next: readonly [number, number]) {
     if (next[0] === size[0] && next[1] === size[1]) return
     size = [next[0], next[1]]
@@ -1584,6 +1653,7 @@ export function createRenderer(
     setEarthImages,
     setEarthClouds,
     setPlanetImages,
+    setSkyImage,
     setConfig,
     triggerEruption,
     get size() {

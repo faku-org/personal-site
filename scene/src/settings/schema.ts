@@ -89,6 +89,8 @@ export const MAX_PARTICLE_SCALE = 1.5
 export const MAX_BLOOM_MIPS = 8
 export const FTL_OFF_SCALE = 0.15 // keeps the FTL tunnel readable with particles off
 
+export type SkyMapTier = 'none' | '4k' | '8k'
+
 export interface TierParams {
   label: string
   dprCap: number
@@ -100,6 +102,7 @@ export interface TierParams {
   coronaSteps: number
   atmoView: number
   atmoLight: number
+  skyMap: SkyMapTier // real sky map: none = procedural only, 4k / 8k WebP
   cost: number // relative GPU cost, used only by the auto-quality headroom estimate
 }
 
@@ -116,6 +119,7 @@ export const TIER_TABLE: Readonly<Record<Tier, TierParams>> = {
     coronaSteps: 8,
     atmoView: 8,
     atmoLight: 3,
+    skyMap: 'none',
     cost: 0.25,
   },
   media: {
@@ -129,6 +133,7 @@ export const TIER_TABLE: Readonly<Record<Tier, TierParams>> = {
     coronaSteps: 11,
     atmoView: 12,
     atmoLight: 4,
+    skyMap: '4k',
     cost: 0.5,
   },
   alta: {
@@ -142,6 +147,7 @@ export const TIER_TABLE: Readonly<Record<Tier, TierParams>> = {
     coronaSteps: 14,
     atmoView: 16,
     atmoLight: 6,
+    skyMap: '8k',
     cost: 1,
   },
   ultra: {
@@ -155,6 +161,7 @@ export const TIER_TABLE: Readonly<Record<Tier, TierParams>> = {
     coronaSteps: 20,
     atmoView: 24,
     atmoLight: 8,
+    skyMap: '8k',
     cost: 1.4,
   },
 }
