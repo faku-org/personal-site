@@ -52,3 +52,11 @@ concept (planet centred, the Sun visible far off when the camera rotates).
       (principal-point offset) and fit the body inside the free area. Done (f0ad9f7; phone Sun and right edge verified).
 - [ ] Map side: the Sun goes on the right and the planets in order toward the left (Faku's concept puts the Sun to
       the right; confirm).
+
+## Batch 3
+
+- [x] Júpiter grande con el panel abierto (vuelve al tamaño completo; las lunas pueden pasar bajo el panel). Verificado en desktop y mobile.
+- [~] Zoom de cámara in/out: rueda/pellizco hasta 1.35 radios (Saturno 1.5, Sol 1.9), se mantiene en el planeta, teclas `+`/`-`, `zoomBy` en la API. Verificado en Tierra, Saturno y Sol. Falta: botones +/− visibles para el teléfono; en la Tierra el zoom directo cae en el lado nocturno (girar para ver el lado de día).
+- [~] Texto del viaje FTL: backdrop blur con máscara radial, sin scrim oscuro, colores intactos. Verificado desktop y mobile. Abierto: la Ruta en desktop y la línea `OhMy · 2026-08` en mobile quedan algo tenues en el momento más brillante.
+- [ ] Vía Láctea en Saturno y Júpiter: fotos enviadas, falta la respuesta de Faku.
+- [ ] Tamaño de las estrellas brillantes: fotos enviadas, falta la respuesta de Faku.
