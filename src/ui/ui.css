@@ -85,14 +85,52 @@
   position: fixed;
 }
 
-/* The top bar floats over the page: the sky darkens under it so text scrolling below stays apart. */
-.page__top-scrim {
+/* The top bar floats over the page: the sky darkens under it and text scrolling below softens away
+   through a progressive blur (TopVeil: sibling layers, each blurred more and masked nearer the top). */
+.top-veil {
   position: fixed;
   inset: 0 0 auto;
-  height: 96px;
+  height: 112px;
   z-index: 2;
   pointer-events: none;
-  background: linear-gradient(to bottom, rgb(3 5 11 / 0.92), rgb(3 5 11 / 0.7) 60%, transparent);
+  background: linear-gradient(
+    to bottom,
+    rgb(3 5 11 / 0.84),
+    rgb(3 5 11 / 0.6) 45%,
+    rgb(3 5 11 / 0.22) 78%,
+    transparent
+  );
+}
+
+.top-veil > span {
+  position: absolute;
+  inset: 0;
+}
+
+.top-veil > span:nth-child(1) {
+  backdrop-filter: blur(1.5px);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 50%, transparent 100%);
+}
+
+.top-veil > span:nth-child(2) {
+  backdrop-filter: blur(3px);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 34%, transparent 72%);
+}
+
+.top-veil > span:nth-child(3) {
+  backdrop-filter: blur(6px);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 18%, transparent 48%);
+}
+
+.top-veil > span:nth-child(4) {
+  backdrop-filter: blur(12px);
+  mask-image: linear-gradient(to bottom, #000 0%, transparent 26%);
+}
+
+@media (max-width: 760px) {
+  .top-veil {
+    height: 76px;
+  }
 }
 
 .page__main {

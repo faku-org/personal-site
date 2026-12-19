@@ -18,6 +18,9 @@ export const MAP_BODIES: readonly BodyId[] = [
   'pulsar',
 ]
 
+/** Floats per body in the shader buffer: (x, y, r, index) and (orbit, rx, ry, 0; the Sun: pan). */
+export const MAP_STRIDE = 8
+
 export interface MapBody {
   id: BodyId
   /** CSS pixels relative to the canvas box. */
@@ -26,86 +29,201 @@ export interface MapBody {
   r: number
   /** 0 none, 1 solar orbit arc, 2 orbit around Earth (Luna). */
   orbit: 0 | 1 | 2
+  /** Orbit ellipse semi-axes in CSS px (0 without an orbit). The body always lies on it. */
+  rx: number
+  ry: number
 }
 
 export interface MapLayout {
+  /** Positions in world CSS px: the world's top-left is the canvas's top-left at pan 0. */
   bodies: MapBody[]
   /** Squash of the apparent orbit ellipses (minor / major axis). */
   orbitK: number
   w: number
   h: number
+  /** Lowest vertical pan (CSS px, <= 0): a world taller than the canvas scrolls by dragging. */
+  panMin: number
 }
 
-/** Layout for the current canvas size. Landscape: one gentle wave Sun -> Pulsar. Portrait: diagonal. */
+type Spec = readonly [id: BodyId, fx: number, fy: number, orbit: 0 | 1 | 2]
+
+interface SunSpec {
+  /** Centre as a fraction of the canvas; may sit past the edge (only its limb shows). */
+  fx: number
+  fy: number
+  /** Radius: fraction of the height (landscape) or the width (portrait). */
+  r: number
+}
+
+// Sizes follow the real system where it can be shown: Jupiter is the Sun's radius / 9.96 and Saturn
+// 0.83 Jupiter, as they are. Bodies that would be a few pixels at that scale are compressed toward
+// Jupiter as (R / R_jupiter)^0.4 (Neptune 0.66, Earth 0.38, Mars 0.30, Luna 0.23 of Jupiter), never
+// under MIN_R, so they stay readable and tappable. Salto and the pulsar are symbols, sized in
+// Jupiters too.
+const SUN_PER_JUPITER = 9.96
+const PLANET_SCALE: Partial<Record<BodyId, number>> = {
+  jupiter: 1,
+  saturno: 0.83,
+  neptuno: 0.659,
+  tierra: 0.383,
+  marte: 0.298,
+  luna: 0.228,
+}
+const SYMBOL_SCALE: Partial<Record<BodyId, number>> = { salto: 0.47, pulsar: 0.75 }
+const MIN_R = 5
+
+// Landscape: the Sun is a giant at the right edge (only its left part shows), so the planets read
+// small next to it; the stops follow in a gentle wave toward the left, a little above centre so the
+// route index at the lower left keeps clear sky. The wave is the orbit phase: every stop sits on the
+// far half of its orbit, above the Sun's centre (map.wgsl lights it from there), so each shows a
+// gibbous day side with its terminator toward the left; how far above sets how much is lit. Luna is
+// placed from Earth (below), not here.
+const WIDE_SUN: SunSpec = { fx: 0.985, fy: 0.44, r: 0.34 }
+const WIDE_K = 0.3
+const WIDE: readonly Spec[] = [
+  ['tierra', 0.69, 0.37, 1],
+  ['marte', 0.58, 0.325, 1],
+  ['jupiter', 0.46, 0.38, 1],
+  ['saturno', 0.33, 0.31, 1],
+  ['neptuno', 0.215, 0.37, 1],
+  ['salto', 0.135, 0.32, 1],
+  ['pulsar', 0.06, 0.36, 0],
+]
+
+// Portrait: a world taller than the screen (TALL_WORLD x the canvas height) that the visitor drags,
+// so the stops get room and size instead of being packed into one phone screen. The giant Sun's limb
+// arcs in from the top right and the stops zigzag down; the last one ends above the route strip at
+// the bottom of the scroll. The view looks steeply down on the system (about 53 degrees): the stops
+// are on the near halves of their orbits, so they show lit phases turned up toward the Sun and their
+// poles tip toward the viewer. fy is a fraction of the world height.
+const TALL_WORLD = 1.65
+const TALL_SUN: SunSpec = { fx: 1.3, fy: 0.06, r: 0.95 }
+const TALL_K = 0.8
+const TALL: readonly Spec[] = [
+  ['tierra', 0.3, 0.23, 1],
+  ['marte', 0.74, 0.34, 1],
+  ['jupiter', 0.3, 0.44, 1],
+  ['saturno', 0.68, 0.595, 1],
+  ['neptuno', 0.28, 0.7, 1],
+  ['salto', 0.66, 0.775, 1],
+  ['pulsar', 0.26, 0.845, 0],
+]
+
+/** Layout for the current canvas size. Landscape: one gentle wave Sun -> Pulsar. Portrait: zigzag. */
 export function layoutMap(w: number, h: number): MapLayout {
   const W = Math.max(w, 1)
   const H = Math.max(h, 1)
-  const aspect = W / H
-  const bodies: MapBody[] = []
-  if (aspect >= 0.95) {
-    const B = Math.min(H * 0.92, W * 0.56)
-    const at = (id: BodyId, fx: number, fy: number, rr: number, orbit: 0 | 1 | 2): MapBody => ({
-      id,
-      x: fx * W,
-      y: fy * H,
-      r: rr * B,
-      orbit,
-    })
-    bodies.push(
-      at('sol', 0.85, 0.36, 0.085, 0),
-      at('tierra', 0.68, 0.385, 0.042, 1),
-      at('luna', 0.635, 0.26, 0.016, 2),
-      at('marte', 0.56, 0.35, 0.034, 1),
-      at('jupiter', 0.43, 0.39, 0.068, 1),
-      at('saturno', 0.3, 0.355, 0.058, 1),
-      at('neptuno', 0.19, 0.385, 0.042, 1),
-      at('salto', 0.115, 0.35, 0.018, 1),
-      at('pulsar', 0.055, 0.37, 0.028, 0),
-    )
-    return { bodies, orbitK: 0.34, w: W, h: H }
+  const wide = W / H >= 0.95
+  const k = wide ? WIDE_K : TALL_K
+  const specs = wide ? WIDE : TALL
+  const sunSpec = wide ? WIDE_SUN : TALL_SUN
+  // World height: the canvas in landscape, taller in portrait (dragged).
+  const WH = wide ? H : H * TALL_WORLD
+  const sx = sunSpec.fx * W
+  const sy = sunSpec.fy * WH
+  const rSun = sunSpec.r * (wide ? H : W)
+  const rJupiter = rSun / SUN_PER_JUPITER
+  const radius = (id: BodyId) => {
+    const planet = PLANET_SCALE[id]
+    return Math.max((planet ?? SYMBOL_SCALE[id] ?? 0.5) * rJupiter, MIN_R)
   }
-  const B = Math.min(W, H * 0.55)
-  const at = (id: BodyId, fx: number, fy: number, rr: number, orbit: 0 | 1 | 2): MapBody => ({
-    id,
-    x: fx * W,
-    y: fy * H,
-    r: rr * B,
-    orbit,
+  const placed = new Map<BodyId, MapBody>()
+  placed.set('sol', { id: 'sol', x: sx, y: sy, r: rSun, orbit: 0, rx: 0, ry: 0 })
+  for (const [id, fx, fy, orbit] of specs) {
+    const x = fx * W
+    const y = fy * WH
+    let rx = 0
+    let ry = 0
+    if (orbit === 1) {
+      // Axis-aligned ellipse around the Sun through the body: (dx/rx)^2 + (dy/(k rx))^2 = 1.
+      const dx = x - sx
+      const dy = (y - sy) / k
+      rx = Math.sqrt(dx * dx + dy * dy)
+      ry = k * rx
+    }
+    placed.set(id, { id, x, y, r: radius(id), orbit, rx, ry })
+  }
+  // Luna on a small ellipse around Earth in the same tilted plane (same squash), up and to the left
+  // of it (on the orbit by construction). Its label sits above it (MapLabels), clear of Earth's.
+  const earth = placed.get('tierra')!
+  const lrx = earth.r * 3.4
+  const lry = lrx * Math.max(k, 0.36)
+  const th = wide ? 2.6 : 2.4
+  placed.set('luna', {
+    id: 'luna',
+    x: earth.x + lrx * Math.cos(th),
+    y: earth.y - lry * Math.sin(th),
+    r: radius('luna'),
+    orbit: 2,
+    rx: lrx,
+    ry: lry,
   })
-  bodies.push(
-    at('sol', 0.76, 0.17, 0.085, 0),
-    at('tierra', 0.6, 0.27, 0.046, 1),
-    at('luna', 0.42, 0.215, 0.017, 2),
-    at('marte', 0.76, 0.36, 0.038, 1),
-    at('jupiter', 0.35, 0.45, 0.075, 1),
-    at('saturno', 0.66, 0.56, 0.062, 1),
-    at('neptuno', 0.3, 0.66, 0.046, 1),
-    at('salto', 0.58, 0.75, 0.019, 1),
-    at('pulsar', 0.2, 0.81, 0.028, 0),
-  )
-  return { bodies, orbitK: 0.5, w: W, h: H }
+  return {
+    bodies: MAP_BODIES.map((id) => placed.get(id)!),
+    orbitK: k,
+    w: W,
+    h: H,
+    panMin: Math.min(0, H - WH),
+  }
 }
 
-/** Pack a layout into the shader buffer: per body two vec4f (x, y, r, idIndex) and (orbit, k, 0, 0). */
-export function mapUniform(layout: MapLayout): Float32Array<ArrayBuffer> {
-  const data = new Float32Array(MAP_BODIES.length * 8)
+/** Pack a layout into the shader buffer (see MAP_STRIDE). Units: isotropic NDC, y up. */
+export function mapUniform(
+  layout: MapLayout,
+  panY = 0,
+  out: Float32Array<ArrayBuffer> = new Float32Array(MAP_BODIES.length * MAP_STRIDE),
+): Float32Array<ArrayBuffer> {
+  const s = 1 / (layout.h * 0.5)
   for (let i = 0; i < MAP_BODIES.length; i++) {
     const b = layout.bodies[i]!
-    const o = i * 8
-    // Isotropic NDC: x in [-aspect, aspect], y in [-1, 1] (y up).
-    data[o] = (b.x - layout.w * 0.5) / (layout.h * 0.5)
-    data[o + 1] = (layout.h * 0.5 - b.y) / (layout.h * 0.5)
-    data[o + 2] = b.r / (layout.h * 0.5)
-    data[o + 3] = i
-    data[o + 4] = b.orbit
-    data[o + 5] = layout.orbitK
-    data[o + 6] = 0
-    data[o + 7] = 0
+    const o = i * MAP_STRIDE
+    // Isotropic NDC: x in [-aspect, aspect], y in [-1, 1] (y up); the pan moves the world on screen.
+    out[o] = (b.x - layout.w * 0.5) * s
+    out[o + 1] = (layout.h * 0.5 - (b.y + panY)) * s
+    out[o + 2] = b.r * s
+    out[o + 3] = i
+    out[o + 4] = b.orbit
+    out[o + 5] = b.rx * s
+    out[o + 6] = b.ry * s
+    // The Sun's spare slot carries the pan (iso units, y up) for the starfield's parallax.
+    out[o + 7] = i === 0 ? -panY * s : 0
   }
-  return data
+  return out
 }
 
-export function mapIndexOf(body: BodyId): number {
-  const i = MAP_BODIES.indexOf(body)
-  return i < 0 ? 0 : i
+/**
+ * Space around a body's disc that the selection / hover rings take (CSS px, same formula as map.wgsl:
+ * pad = max(7 px, min(0.2 r, 18 px)), outer ring at 1.7 pad). Labels sit outside it.
+ */
+export function mapRingClearance(r: number): number {
+  return Math.max(7, Math.min(r * 0.2, 18)) * 1.7
+}
+
+/** The body whose hit circle contains (x, y), CSS px relative to the canvas box; nearest edge wins. */
+export function mapHit(
+  layout: MapLayout,
+  x: number,
+  y: number,
+  panY = 0,
+  skip?: BodyId,
+): MapBody | null {
+  let best = Infinity
+  let hit: MapBody | null = null
+  for (const b of layout.bodies) {
+    if (b.id === skip) continue
+    const d = Math.hypot(x - b.x, y - (b.y + panY))
+    // Small bodies get a finger-sized target; Saturn's rings count as part of it; the giant Sun
+    // only a margin past its limb.
+    const reach = b.id === 'sol' ? b.r + 16 : Math.max(b.r * (b.id === 'saturno' ? 1.9 : 1.18), 22)
+    if (d <= reach && d - b.r < best) {
+      best = d - b.r
+      hit = b
+    }
+  }
+  return hit
+}
+
+export function mapIndexOf(body: BodyId | null | undefined): number {
+  if (!body) return -1
+  return MAP_BODIES.indexOf(body)
 }

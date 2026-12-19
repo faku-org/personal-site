@@ -60,6 +60,9 @@ export default function SpaceShell() {
   const [panelOpen, setPanelOpen] = useState(() => bodyFromHash() !== null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [startHint, setStartHint] = useState(() => bodyFromHash() === null)
+  // Map highlight: the body under the pointer on the canvas, else the route stop hovered / focused.
+  const [hoverMap, setHoverMap] = useState<BodyId | null>(null)
+  const [hoverRoute, setHoverRoute] = useState<BodyId | null>(null)
   const panelRef = useRef<HTMLElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const booted = useRef(false)
@@ -200,6 +203,11 @@ export default function SpaceShell() {
         : view.fallback === 'disabled'
           ? s.sceneOff
           : null
+  const mapLive = view.camera === 'map' && view.live && !view.trip && !fallbackText
+  const highlight = mapLive ? (hoverMap ?? hoverRoute) : null
+  useEffect(() => {
+    scene?.setHighlight(highlight)
+  }, [scene, highlight])
 
   return (
     <div
@@ -241,12 +249,10 @@ export default function SpaceShell() {
         hidden={narrow && showPanel}
         onTravel={travel}
         onMap={showMap}
+        onHighlight={setHoverRoute}
       />
 
-      <MapLabels
-        active={view.camera === 'map' && view.live && !view.trip && !fallbackText}
-        current={view.body}
-      />
+      <MapLabels active={mapLive} current={view.body} highlight={highlight} onHover={setHoverMap} />
 
       {showPanel && <Halo body={view.body} />}
 

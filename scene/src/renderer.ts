@@ -105,7 +105,7 @@ export interface RenderState {
   /** Off-axis principal point + framing zoom-out for the view inset. */
   view?: ViewProjection
   /** System map: packed layout buffer (scene/src/map.ts) and selected stop index. */
-  map?: { data: Float32Array<ArrayBuffer>; selected: number }
+  map?: { data: Float32Array<ArrayBuffer>; selected: number; highlight: number; moon: number }
 }
 
 export interface PulsarState {
@@ -1027,6 +1027,8 @@ export function createRenderer(
     set: { samp: earthSamp, ...planetTex, skyTex, skySamp, dayTex, oceanTex, cloudsTex },
   })
   const mapBuf = storage(gpu, 9 * 2 * 16, 'read')
+  // The layout buffer only changes on resize (the adapter caches it): upload when the object changes.
+  let mapData: Float32Array<ArrayBuffer> | null = null
   const mapFx = effect(gpu, sh.map, {
     label: 'map',
     set: {
@@ -1540,10 +1542,17 @@ export function createRenderer(
           time: st.time,
           aspect,
           selected: st.map?.selected ?? 0,
-          pad: 0,
+          highlight: st.map?.highlight ?? -1,
+          moon: st.map?.moon ?? 1,
+          pad0: 0,
+          pad1: 0,
+          pad2: 0,
         },
       })
-      if (st.map) mapBuf.write(st.map.data)
+      if (st.map && st.map.data !== mapData) {
+        mapBuf.write(st.map.data)
+        mapData = st.map.data
+      }
     } else if (id === 'tierra') {
       const c = earthCamFor(st)
       const { lx, ly } = lensOf(st)

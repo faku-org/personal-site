@@ -183,7 +183,9 @@ Text sits on a live 3D scene whose brightest frames are the Sun and the lit side
    when a panel is open). Travel has no scrim: the story, the where-line, the skip button and (during a trip) the
    route get small backdrop-blur cards that hug their text, soft-edged by a mask, no tint (colour is kept with a
    small saturate). Phone variants are bottom-up sheets.
-   The reading pages use a top scrim over a still starfield; a dock has its own edge scrim (solid sky under the
+   The reading pages use a top veil over a still starfield (`TopVeil`): the sky darkens under the top bar and
+   text scrolling beneath softens away through a progressive blur (sibling layers blurred 1.5 to 12 px, each
+   masked to a band nearer the top), no edge, no tint. A dock has its own edge scrim (solid sky under the
    column, easing off over 96 px).
 3. **Weight and size.** Text over the scene is 14 px and up, weight 500+ for UI, and `ink` / `ink-2` only (`ink-3` is
    reserved for text that sits in a scrimmed or dark zone).
@@ -294,10 +296,15 @@ dock (`ProjectDock`, native dialog) with its context and evolution as two sectio
 
 Wiki (`/wiki/<stop>`, also the light version for low-end machines and browsers without WebGPU): no canvas and no
 scene chunk, just text, still planet images (`public/wiki/*.webp`, baked posters) and the article's own planet large
-on the horizon behind the reading column (`wiki__horizon`, right/bottom, soft ground fade). Desktop has a sticky left
-index of the nine stops (joined rows, active dot); phone turns it into a horizontal tab strip. Each article has a
-photo, a facts table, orgs/projects with prose, milestones, moons, a prev/next pager and plain-text links
-(`llms.txt`, `llms-full.txt`). Every list joins its borders and rounds only the outer corners.
+on the horizon behind the reading column (`wiki__horizon`, right/bottom, soft ground fade). Desktop has a fixed left
+index of the nine stops under the name in the top bar (joined rows, active dot; it scrolls on its own when taller
+than the screen); phone turns it into a horizontal tab strip pinned under the bar. The reading column (760 px) is
+centred on the screen and only gives way to the index. Each article has a 16:9 photo at column width (hairline
+frame), the facts as one joined row under it (two columns on the phone), orgs/projects with prose, milestones,
+moons, a prev/next pager and plain-text links (`llms.txt`, `llms-full.txt`). A reading-progress rail sits on the
+right edge (`WikiProgress`: hairline rail, thumb, % read and the current section; drag or click to jump; label
+hidden under 1180 px; the phone keeps a hairline across the top). Every list joins its borders and rounds only
+the outer corners.
 
 ## 9. Done checklist (this site)
 

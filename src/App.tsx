@@ -10,6 +10,7 @@ import WikiPage from './wiki/WikiPage'
 import BackToTop from './ui/BackToTop'
 import Starfield from './ui/Starfield'
 import TopBar from './ui/TopBar'
+import TopVeil from './ui/TopVeil'
 
 function HomeHead() {
   useHead({ title: DEFAULT_TITLE, description: DEFAULT_DESCRIPTION, path: '/' })
@@ -25,7 +26,7 @@ function PageLayout() {
   return (
     <div className="page">
       <Starfield />
-      <div className="page__top-scrim" aria-hidden="true" />
+      <TopVeil />
       <TopBar place={pathname.startsWith('/blog') ? 'blog' : 'timeline'} />
       <main className="page__main">
         <Outlet />

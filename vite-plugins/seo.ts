@@ -9,7 +9,8 @@
  *     `index.html` with the home page's meta tags, JSON-LD and a static,
  *     content-bearing fallback inside `#root` (React replaces it on mount).
  *  2. Emits a prerendered `blog/index.html` and `blog/<slug>/index.html` per
- *     post, each with its own title, Open Graph tags, JSON-LD and article body.
+ *     post, each with its own title, Open Graph tags, JSON-LD and article body,
+ *     and `wiki/index.html` + `wiki/<stop>/index.html` for the text wiki.
  *  3. Emits `sitemap.xml` and `llms-full.txt`, both generated from the same
  *     sources as the site (`src/config.ts`, `posts/`).
  */
@@ -21,7 +22,9 @@ import { Marked } from 'marked'
 import type { Plugin } from 'vite'
 import { background, orgs, projects, siteConfig, socialLinks } from '../src/config'
 import { pick, type Locale } from '../src/i18n/types'
-import { stopProjects, stops } from '../src/space/stops'
+import { START_STOP, stopById as STOPS, stopProjects, stops, type Stop } from '../src/space/stops'
+import { PLANET_FACTS } from '../src/wiki/wikiContent'
+import { w as WIKI } from '../src/wiki/wikiStrings'
 import {
   BLOG_DESCRIPTION,
   BLOG_TITLE,
@@ -532,6 +535,76 @@ function audioCreditsPage(): Page {
   }
 }
 
+/**
+ * The text wiki (`/wiki/<stop>/`): its own head and an English body per stop, so the URLs in the
+ * sitemap are real pages and not the home HTML. `/wiki/` shows the first stop, like the client, and
+ * says so with its canonical.
+ */
+function wikiPage(stop: Stop): Page {
+  const body = pick(stop.body, 'en')
+  const what = pick(stop.title, 'en')
+  const title = `${body} — Wiki — ${SITE_NAME}`
+  const description = stop.travel
+    ? pick(stop.travel, 'en')[0]!
+    : `${body} · ${what} — ${pick(siteConfig.tagline, 'en')}. ${DEFAULT_DESCRIPTION.en}`
+  const canonical = `/wiki/${stop.id}`
+  const facts = PLANET_FACTS[stop.id]
+    .map((f) => `<dt>${esc(pick(f.label, 'en'))}</dt><dd>${esc(pick(f.value, 'en'))}</dd>`)
+    .join('')
+  const items = stopProjects(stop)
+    .map(
+      (p) =>
+        `<li><a href="${esc(p.url)}">${esc(p.title)}</a> (${esc(p.started.slice(0, 4))}, ${esc(STATUS_LABELS.en[p.status])}) — ${esc(pick(p.description, 'en'))}</li>`,
+    )
+    .join('\n')
+  const toc = stops
+    .map(
+      (st) =>
+        `<li><a href="/wiki/${st.id}/">${esc(pick(st.body, 'en'))}</a> — ${esc(pick(st.title, 'en'))}</li>`,
+    )
+    .join('')
+
+  return {
+    path: canonical,
+    title,
+    description,
+    type: 'website',
+    image: absoluteUrl(OG_IMAGE.path),
+    graph: [
+      website,
+      person,
+      {
+        '@type': 'WebPage',
+        '@id': `${pageUrl(canonical)}#webpage`,
+        url: pageUrl(canonical),
+        name: title,
+        description,
+        inLanguage: 'en',
+        isPartOf: { '@id': WEBSITE_ID },
+        author: { '@id': PERSON_ID },
+      },
+      breadcrumbs([
+        { name: 'Home', path: '/' },
+        { name: 'Wiki', path: `/wiki/${START_STOP}` },
+        ...(stop.id === START_STOP ? [] : [{ name: body, path: canonical }]),
+      ]),
+    ],
+    body: `
+      <main data-prerender>
+        <p>${esc(pick(WIKI.introKicker, 'en'))}</p>
+        <h1>${esc(body)} — ${esc(what)}</h1>
+        <p>${esc(pick(WIKI.intro, 'en'))}</p>
+        <p>${esc(description)}</p>
+        <h2>${esc(pick(WIKI.factsTitle, 'en'))}</h2>
+        <dl>${facts}</dl>
+        ${items ? `<h2>${esc(pick(WIKI.projectsTitle, 'en'))}</h2>\n        <ul>${items}</ul>` : ''}
+        <nav aria-label="${esc(pick(WIKI.navLabel, 'en'))}"><ul>${toc}</ul></nav>
+        <p><a href="/">Home</a> · <a href="/blog/">Blog</a></p>
+      </main>
+    `,
+  }
+}
+
 function audioCreditsHtml(root: string): string {
   const template = readFileSync(join(root, 'vite-plugins', 'audio-credits.html'), 'utf8')
   return between(template, HEAD_START, HEAD_END, `\n    ${renderHead(audioCreditsPage())}\n    `)
@@ -544,7 +617,6 @@ function sitemap(posts: Post[]): string {
   const entries = [
     { loc: pageUrl('/'), lastmod: undefined, changefreq: 'monthly', priority: '1.0' },
     { loc: pageUrl('/blog'), lastmod: newest, changefreq: 'weekly', priority: '0.6' },
-    { loc: pageUrl('/wiki'), lastmod: undefined, changefreq: 'monthly', priority: '0.8' },
     ...stops.map((st) => ({
       loc: pageUrl(`/wiki/${st.id}`),
       lastmod: undefined,
@@ -686,6 +758,9 @@ export function seo(): Plugin {
         emit('blog/index.html', applyPage(template, blogIndexPage(posts)))
         for (const post of posts)
           emit(`blog/${post.slug}/index.html`, applyPage(template, postPage(post)))
+        // `/wiki/` is the first stop's page (canonical points there), like the client route.
+        emit('wiki/index.html', applyPage(template, wikiPage(STOPS[START_STOP])))
+        for (const st of stops) emit(`wiki/${st.id}/index.html`, applyPage(template, wikiPage(st)))
         emit('audio/credits.html', audioCreditsHtml(root))
         emit('sitemap.xml', sitemap(posts))
         emit('llms-full.txt', llmsFull(posts))

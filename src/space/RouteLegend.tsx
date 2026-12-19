@@ -13,6 +13,8 @@ interface RouteLegendProps {
   hidden: boolean
   onTravel: (to: BodyId) => void
   onMap: () => void
+  /** A stop hovered or focused (null when it leaves): the map rings that body. */
+  onHighlight: (body: BodyId | null) => void
 }
 
 /**
@@ -29,6 +31,7 @@ export default function RouteLegend({
   hidden,
   onTravel,
   onMap,
+  onHighlight,
 }: RouteLegendProps) {
   const { t } = useLocale()
   return (
@@ -61,6 +64,15 @@ export default function RouteLegend({
                 aria-current={here ? 'location' : undefined}
                 aria-label={`${t(s.travelTo)(t(stop.body))}: ${t(stop.title)}${start ? `. ${t(s.startHere)}` : ''}`}
                 onClick={() => onTravel(stop.id)}
+                onPointerEnter={(e) => {
+                  if (e.pointerType !== 'touch') onHighlight(stop.id)
+                }}
+                onPointerLeave={() => onHighlight(null)}
+                onFocus={(e) => {
+                  // Keyboard focus only: a clicked stop keeps focus after the trip, not the ring.
+                  if (e.currentTarget.matches(':focus-visible')) onHighlight(stop.id)
+                }}
+                onBlur={() => onHighlight(null)}
               >
                 <span className="route__mark" aria-hidden="true" />
                 <span className="route__body">{t(stop.body)}</span>

@@ -50,7 +50,7 @@ import {
   type ViewProjection,
 } from '../camera'
 import { EARTH_URLS, PLANET_URLS, SKY_URLS, posterUrl } from './assets'
-import { layoutMap, mapIndexOf, mapUniform, MAP_BODIES } from '../map'
+import { layoutMap, mapHit, mapIndexOf, mapUniform, type MapLayout } from '../map'
 import type {
   BodyId,
   CameraMode,
@@ -354,14 +354,98 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
   // The scene the camera frames: the system map while in map mode, the stop's body otherwise.
   const framed = (): SceneId => (cameraMode === 'map' ? 'map' : scene)
 
-  // Current map layout (CSS px relative to the canvas box) and its packed shader buffer.
+  // Current map layout (CSS px relative to the canvas box) and its packed shader buffer. Both are
+  // cached per canvas size: the layout only changes on resize, so frames reuse the same buffer (the
+  // renderer uploads it only when the object changes) and labels / picking reuse the same layout.
+  // The portrait map is a world taller than the screen: the visitor drags it (mapPanY, CSS px, <= 0)
+  // with inertia; the buffer is rebuilt only when the pan or the size changes.
+  let mapCache: {
+    w: number
+    h: number
+    panY: number
+    layout: MapLayout
+    data: Float32Array<ArrayBuffer>
+  } | null = null
+  let mapHighlight: BodyId | null = null
+  // Luna only shows on the map close to Earth: Earth or Luna under the pointer / focused, or the
+  // stop you are at. 0 hidden .. 1 shown, eased in the loop (a still frame jumps to the target).
+  let mapMoon = 0
+  function mapMoonWanted() {
+    const near = (b: BodyId | null) => b === 'tierra' || b === 'luna'
+    return near(mapHighlight) || near(trip ? trip.toBody : body)
+  }
+  function updateMapMoon(dt: number) {
+    const target = mapMoonWanted() ? 1 : 0
+    mapMoon = target + (mapMoon - target) * Math.exp(-dt * 8)
+    if (Math.abs(mapMoon - target) < 0.004) mapMoon = target
+  }
+  let mapPanY = 0
+  let mapPanVel = 0
+  let mapDrag: { id: number; y: number; t: number; moved: number } | null = null
+  function mapLayoutFor(w: number, h: number) {
+    if (!mapCache || mapCache.w !== w || mapCache.h !== h) {
+      const layout = layoutMap(w, h)
+      mapPanY = clamp(mapPanY, layout.panMin, 0)
+      mapCache = { w, h, panY: mapPanY, layout, data: mapUniform(layout, mapPanY) }
+    } else if (mapCache.panY !== mapPanY) {
+      mapCache = { ...mapCache, panY: mapPanY, data: mapUniform(mapCache.layout, mapPanY) }
+    }
+    return mapCache
+  }
+  /** Move the map world to vertical pan y (clamped). True when it moved. */
+  function setMapPan(y: number): boolean {
+    const next = clamp(y, mapLayoutNow().layout.panMin, 0)
+    if (Math.abs(next - mapPanY) < 0.01) return false
+    mapPanY = next
+    emit({ type: 'map-pan', y: mapPanY })
+    if (!loop) renderStillOnce()
+    return true
+  }
+  function mapPannable() {
+    return (
+      cameraMode === 'map' &&
+      !!ready &&
+      R.sceneEnabled &&
+      !trip &&
+      !disposed &&
+      mapLayoutNow().layout.panMin < 0
+    )
+  }
+  function updateMapPan(dt: number) {
+    if (mapDrag || cameraMode !== 'map') return
+    if (Math.abs(mapPanVel) < 4) {
+      mapPanVel = 0
+      return
+    }
+    const moved = setMapPan(mapPanY + mapPanVel * dt)
+    mapPanVel = moved ? mapPanVel * Math.exp(-dt * 3.2) : 0
+  }
+  /** Scroll the map so a body sits in the band between the top bar and the route strip. */
+  function revealOnMap(b: BodyId | null) {
+    if (!b) return
+    const L = mapLayoutNow().layout
+    if (L.panMin >= 0) return
+    const mb = L.bodies.find((x) => x.id === b)
+    if (!mb) return
+    const top = 96
+    const bottom = L.h - 240
+    const y = mb.y + mapPanY
+    if (y - mb.r >= top && y + mb.r <= bottom) return
+    mapPanVel = 0
+    setMapPan((top + bottom) / 2 - mb.y)
+  }
   function mapLayoutNow() {
     const box = canvasBox()
-    return layoutMap(box?.w || cssW, box?.h || cssH)
+    return mapLayoutFor(box?.w || cssW, box?.h || cssH)
   }
   function currentMap() {
     const sel = trip ? trip.toBody : body
-    return { data: mapUniform(mapLayoutNow()), selected: mapIndexOf(sel) }
+    return {
+      data: mapLayoutNow().data,
+      selected: mapIndexOf(sel),
+      highlight: mapIndexOf(mapHighlight),
+      moon: loop ? mapMoon : mapMoonWanted() ? 1 : 0,
+    }
   }
 
   // --- Orbit camera + approach paths + view inset ---------------------------------------------
@@ -422,6 +506,7 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
   }
 
   function releasePointers() {
+    mapDrag = null
     if (canvas) {
       for (const id of pointers.keys()) {
         try {
@@ -513,6 +598,19 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
   const onPointerDown = (e: PointerEvent) => {
     if (!canvas) return
     if (e.pointerType === 'mouse' && e.button !== 0) return
+    if (cameraMode === 'map') {
+      // Map: one finger / the mouse drags the world (portrait); a tap still picks (click).
+      if (mapDrag || !mapPannable()) return
+      mapDrag = { id: e.pointerId, y: e.clientY, t: performance.now(), moved: 0 }
+      mapPanVel = 0
+      dragged = false
+      try {
+        canvas.setPointerCapture(e.pointerId)
+      } catch {
+        // capture may be unavailable
+      }
+      return
+    }
     if (!orbitInputAllowed()) return
     measureCss()
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -540,6 +638,18 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
   }
 
   const onPointerMove = (e: PointerEvent) => {
+    if (mapDrag && e.pointerId === mapDrag.id) {
+      const now = performance.now()
+      const dy = e.clientY - mapDrag.y
+      const dt = Math.max((now - mapDrag.t) / 1000, 1e-3)
+      mapDrag.y = e.clientY
+      mapDrag.t = now
+      mapDrag.moved += Math.abs(dy)
+      if (mapDrag.moved > 6) dragged = true
+      setMapPan(mapPanY + dy)
+      mapPanVel = mapPanVel * 0.5 + clamp(dy / dt, -4000, 4000) * 0.5
+      return
+    }
     if (!pointers.has(e.pointerId)) return
     if (!orbitInputAllowed()) {
       releasePointers()
@@ -564,6 +674,18 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
   }
 
   const onPointerUp = (e: PointerEvent) => {
+    if (mapDrag && e.pointerId === mapDrag.id) {
+      const stale = performance.now() - mapDrag.t > 90
+      mapDrag = null
+      try {
+        canvas?.releasePointerCapture(e.pointerId)
+      } catch {
+        // already released
+      }
+      if (dragged) suppressPickUntil = performance.now() + 250
+      if (stale || isReduced()) mapPanVel = 0
+      return
+    }
     if (!pointers.has(e.pointerId)) return
     pointers.delete(e.pointerId)
     try {
@@ -609,6 +731,13 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
 
   const onWheel = (e: WheelEvent) => {
     e.preventDefault()
+    if (cameraMode === 'map') {
+      if (!mapPannable()) return
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1
+      mapPanVel = 0
+      setMapPan(mapPanY - clamp(e.deltaY * unit, -400, 400))
+      return
+    }
     if (!orbitInputAllowed()) return
     if (framed() === 'ftl') return
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1
@@ -1057,6 +1186,8 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       tickAuto(now)
       simTime += dt
       updateOrbit(dt, now)
+      updateMapPan(dt)
+      updateMapMoon(dt)
       const st = stateAt(dt, now)
       scroll += dt * (0.3 + st.velocity * 9)
       if (pendingConfig) {
@@ -1306,16 +1437,25 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     return { x: box.left + c.x, y: box.top + c.y, r: c.r }
   }
 
+  // Map body under client coordinates (live map only, like the labels and the shader discs).
+  function mapHitAt(x: number, y: number): BodyId | null {
+    const box = canvasBox()
+    if (!box || box.w === 0 || box.h === 0 || trip || !ready || !R.sceneEnabled) return null
+    const m = mapLayoutFor(box.w, box.h)
+    const skip = mapMoonWanted() ? undefined : 'luna'
+    return mapHit(m.layout, x - box.left, y - box.top, m.panY, skip)?.id ?? null
+  }
+
   function bodyScreenCircle(b: BodyId): ScreenCircle | null {
     const box = canvasBox()
     if (!box || box.w === 0 || box.h === 0) return null
     // Posters are framed differently from the live camera: no estimate there.
     if (trip || !ready || !R.sceneEnabled) return null
     if (cameraMode === 'map') {
-      const L = layoutMap(box.w, box.h)
-      const body = L.bodies.find((x) => x.id === b)
+      const m = mapLayoutFor(box.w, box.h)
+      const body = m.layout.bodies.find((x) => x.id === b)
       if (!body) return null
-      return { x: box.left + body.x, y: box.top + body.y, r: body.r }
+      return { x: box.left + body.x, y: box.top + body.y + m.panY, r: body.r }
     }
     if (typeof screenSource()?.getBodyScreen === 'function') {
       return b === body ? bodyScreen() : null
@@ -1397,7 +1537,12 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     setCameraMode(m) {
       if (m === cameraMode) return
       cameraMode = m
+      if (m !== 'map') mapHighlight = null
+      mapDrag = null
+      mapPanVel = 0
       emit({ type: 'camera', mode: m })
+      // Back on the map: the stop you were at is in view.
+      if (m === 'map') revealOnMap(trip ? trip.toBody : body)
       if (isReduced()) renderStillOnce()
     },
     get cameraMode() {
@@ -1436,18 +1581,8 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       let hit: BodyId | null = null
       let hitCircle: ScreenCircle | null = null
       if (cameraMode === 'map') {
-        let best = 1e9
-        for (const id of MAP_BODIES) {
-          const c = bodyScreenCircle(id)
-          if (!c) continue
-          const d = Math.hypot(x - c.x, y - c.y)
-          const reach = Math.max(c.r * 1.18, 20)
-          if (d <= reach && d - c.r < best) {
-            best = d - c.r
-            hit = id
-            hitCircle = c
-          }
-        }
+        hit = mapHitAt(x, y)
+        hitCircle = hit ? bodyScreenCircle(hit) : null
       } else {
         const c = bodyScreenCircle(body)
         if (c && Math.hypot(x - c.x, y - c.y) <= c.r * 1.1) {
@@ -1457,6 +1592,17 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       }
       emit({ type: 'pick', body: hit, circle: hitCircle })
       return hit
+    },
+    hitTest(x, y) {
+      return cameraMode === 'map' ? mapHitAt(x, y) : null
+    },
+    setHighlight(b) {
+      if (b === mapHighlight) return
+      mapHighlight = b
+      // A stop focused in the route scrolls into view on the tall (portrait) map.
+      if (cameraMode === 'map') revealOnMap(b)
+      // The loop picks it up next frame; a still frame (reduced motion) needs a redraw.
+      if (cameraMode === 'map' && !loop) renderStillOnce()
     },
     bodyScreenCircle,
     bodyScreen,

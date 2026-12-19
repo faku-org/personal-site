@@ -35,7 +35,7 @@ export const BODY_IDS: readonly BodyId[] = [
 ]
 
 /**
- * - `map`: the whole system, every body visible and pickable. STUB: renders the Sun.
+ * - `map`: the whole system on one screen (scene/src/map.ts layout), every body visible and pickable.
  * - `focus`: framed on the current body (what the renderer does today).
  * - `orbit`: free orbit around the current body (pointer drag, touch, wheel/pinch zoom). Every body scene
  *   supports it; the camera eases back into the slow idle drift after ~6 s without input (no inertia or
@@ -107,6 +107,8 @@ export type SceneEvent =
   | { type: 'approach'; active: boolean }
   | { type: 'pick'; body: BodyId | null; circle: ScreenCircle | null }
   | { type: 'camera'; mode: CameraMode }
+  /** Map mode: the world scrolled (the portrait map is taller than the screen). `y` = vertical pan, CSS px, <= 0. */
+  | { type: 'map-pan'; y: number }
   | { type: 'resolved'; resolved: Resolved }
 
 export type SceneListener = (event: SceneEvent) => void
@@ -175,6 +177,10 @@ export interface SceneController {
 
   /** Pick at client coordinates. Emits `pick` and returns the body (or null). */
   pick(clientX: number, clientY: number): BodyId | null
+  /** Map mode: the body under client coordinates (same reach as `pick`), without emitting. Null elsewhere. */
+  hitTest(clientX: number, clientY: number): BodyId | null
+  /** Map mode: draw the hover ring on a body (pointer over it, or its route stop hovered / focused). */
+  setHighlight(body: BodyId | null): void
   /** Where a body is on screen, in client CSS pixels; null when it is not in view. */
   bodyScreenCircle(body: BodyId): ScreenCircle | null
   /**

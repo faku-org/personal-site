@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type CSSProperties } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import type { BodyId } from '@site/scene/api'
 import { siteConfig, socialLinks, type Project } from '../config'
@@ -20,7 +20,9 @@ import {
   type Stop,
 } from '../space/stops'
 import TopBar from '../ui/TopBar'
+import TopVeil from '../ui/TopVeil'
 import { PLANET_FACTS, WIKI_POSTER } from './wikiContent'
+import WikiProgress from './WikiProgress'
 import { w } from './wikiStrings'
 import './wiki.css'
 
@@ -70,6 +72,7 @@ export default function WikiPage() {
         <span className="wiki__ground" />
       </div>
       <div className="wiki__shade" aria-hidden="true" />
+      <TopVeil />
 
       <TopBar place="wiki" />
 
@@ -114,7 +117,7 @@ export default function WikiPage() {
             <StopLead stop={stop} />
           </header>
 
-          <div className="wiki__grid">
+          <div className="wiki__lede">
             <figure className="wiki__figure">
               <img
                 className="wiki__photo"
@@ -131,7 +134,10 @@ export default function WikiPage() {
               <h2 id="wiki-facts" className="wiki__h2">
                 {t(w.factsTitle)}
               </h2>
-              <dl className="wiki__facts glass">
+              <dl
+                className="wiki__facts glass"
+                style={{ '--n': PLANET_FACTS[id].length } as CSSProperties}
+              >
                 {PLANET_FACTS[id].map((f) => (
                   <div key={t(f.label)}>
                     <dt>{t(f.label)}</dt>
@@ -168,6 +174,8 @@ export default function WikiPage() {
           </footer>
         </main>
       </div>
+
+      <WikiProgress title={t(stop.body)} watch={id} />
     </div>
   )
 }

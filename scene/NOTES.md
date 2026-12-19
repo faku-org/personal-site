@@ -150,7 +150,7 @@ after 60 s. A 1.5 s settle window follows every change, and an upgrade that gets
 
 - **System map** (`map.wgsl` + `scene/src/map.ts`): screen-space map rendered in the `map` scene. `layoutMap(w,h)`
   places the Sun on the right and the stops in route order toward the left on a gentle wave (portrait: diagonal);
-  each body is packed into an 18 x vec4f storage buffer (position/radius/index, orbit orbitK/0/0) in isotropic NDC.
+  each body is packed into an 18 x vec4f storage buffer (position/radius/index, orbit/rx/ry/0) in isotropic NDC.
   Orbit arcs are ellipses through each body centered on the Sun (Luna an ellipse around Earth), so the layout
   drives shader discs, orbit lines, selection rings, hit-testing (`pick` in `map` mode, reach max(r*1.18, 20 px))
   and the DOM labels (`MapLabels.tsx` reading `bodyScreenCircle`). Bodies shade with the live planet/Earth/moon/Ring
@@ -170,3 +170,30 @@ after 60 s. A 1.5 s settle window follows every change, and an upgrade that gets
   terminator and more frequent transits from the default view.
 - **Wiki / light route** (`src/wiki/*`): static `/wiki/<stop>` pages sharing the stops, projects and orgs data;
   planet photos in `public/wiki/`.
+
+## v0.5.x: system map in 3D (light, scale, depth)
+
+- **View model** (`map.wgsl`): the map is a view looking down on the ecliptic at the elevation the orbit
+  ellipses imply (`sin e = ry / rx`; landscape `k` 0.3 ~ 17 deg, portrait 0.8 ~ 53 deg). Every planet is lit from
+  the Sun's real 3D direction for its orbit phase (`sunLight`): far half of the orbit (above the Sun's centre on
+  screen) shows the day side, near half is backlit. Night side ambient 0.012; atmosphere rims only on the lit limb;
+  light falls off gently with orbit size. Poles tip toward the viewer by `e` + axial tilt (`poleRoll`), Saturn's
+  equator is its ring plane, ring opening `e + 0.2` (landscape) / `e - 0.45` (portrait, its season), and Saturn and
+  its ring shadow each other (ray vs sphere / ring plane).
+- **Scale** (`map.ts`): the Sun is a giant past the right edge (landscape r = 0.34 H, portrait 0.95 W);
+  Jupiter = Sun / 9.96 and Saturn = 0.83 Jupiter (true); Neptune, Earth, Mars, Luna compressed as
+  `(R / R_J)^0.4`, min 5 px. Salto and the pulsar are symbols sized from the canvas.
+- **Depth**: orbit arcs' near halves are drawn over the Sun's disc, far halves hidden behind it; Luna's orbit
+  crosses in front of Earth. Orbit lines are a faint ring plus a trail behind each body.
+- **Buffer**: per body (x, y, r, index), (orbit, rx, ry, 0); the Sun's last float is the pan. The body lies on
+  its ellipse by construction.
+- **Cost**: the layout and its buffer are cached per canvas size (uploaded on resize only); labels are placed on
+  resize, not per frame; Saturn's ring is sampled only inside its bounding circle. Map pass ~0.44 ms at
+  1440 x 900 on the dev GPU (same as before the 3D lighting). `hitTest` / `setHighlight` drive the hover ring
+  (pointer over a body or a route stop hovered / keyboard-focused).
+- **Portrait pan**: the portrait world is 1.65 x the canvas height (`TALL_WORLD`); the visitor drags it
+  vertically (pointer drag with inertia, wheel), the sky follows at a third of the speed (parallax) and the labels
+  follow on `map-pan` events. A drag never picks; a tap does. Entering the map or focusing a route stop scrolls
+  that body into the band between the top bar and the route strip (`revealOnMap`). Landscape does not pan.
+- **Luna near Earth only**: Luna's disc, orbit, ring, label and hit target show only when Earth or Luna is
+  hovered / focused or is the current stop (`params.moon`, eased in the loop; `data-far` on the label).
