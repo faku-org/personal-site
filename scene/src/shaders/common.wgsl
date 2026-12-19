@@ -75,48 +75,86 @@ fn starTemp(h: f32) -> f32 {
   return mix(2900.0, 11000.0, pow(h, 2.2)) + 22000.0 * pow(h, 30.0);
 }
 
-// Abramowitz-Stegun erf approximation (max error ~1.5e-7).
-fn erfApprox(z: f32) -> f32 {
-  let x = abs(z);
-  let t = 1.0 / (1.0 + 0.3275911 * x);
-  let poly = (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t +
-    0.254829592) * t);
-  let y = 1.0 - poly * exp(-x * x);
-  return select(-y, y, z >= 0.0);
-}
+// --- Procedural stars: round, seam-free.
+// Equal-area cells on the sphere (longitude x sin(latitude)), in a grid frame
+// whose pole is off the usual views. Longitude wraps (no seam); every star is a
+// unit vector and its distance to the pixel direction is the chord length, so
+// the profile is isotropic at any latitude and zoom (no cross or square from a
+// separable product). Profile: Gaussian core (pixel box integrated as extra
+// variance px^2 * GAUSS_PX, flux conserving) plus a faint Moffat halo, the way a
+// lens spreads a very bright point. Stars carry a blackbody colour.
+const GRID_X: vec3f = vec3f(-0.761015, -0.648734, 0.0);
+const GRID_Y: vec3f = vec3f(0.519351, -0.609239, 0.599251);
+const GRID_Z: vec3f = vec3f(-0.388755, 0.456039, 0.800561);
+const GAUSS_PX: f32 = 0.18;   // box footprint -> Gaussian variance (0.42 px std)
+const HALO_AMP: f32 = 0.03;   // halo peak relative to the core
+const HALO_R: f32 = 0.04;     // halo cut-off, radians
+const TAU: f32 = 6.28318531;
 
-// Pixel-box average of a unit-peak Gaussian (1D), footprint px wide.
-// Conserves the star's total flux and removes sub-pixel sparkle/crawl.
-fn gaussBox(x: f32, sigma: f32, px: f32) -> f32 {
-  if (px <= 1e-6) {
-    return exp(-x * x / (2.0 * sigma * sigma));
-  }
-  let inv = 1.0 / (sigma * 1.41421356);
-  let a = inv * (x - 0.5 * px);
-  let b = inv * (x + 0.5 * px);
-  return (sigma * 1.25331414 / px) * (erfApprox(b) - erfApprox(a));
+// How much a real star is already at this direction in the map (excess of the
+// texel over its neighbourhood). The procedural star is hidden there so map and
+// procedural layers never double the same star.
+fn mapStarness(dirW: vec3f, tex: texture_2d<f32>, smp: sampler) -> f32 {
+  let uv = skyUV(dirW);
+  let a = textureSampleLevel(tex, smp, uv, 1.0).rgb;
+  let b = textureSampleLevel(tex, smp, uv, 4.0).rgb;
+  return max(dot(a - b * 1.2, vec3f(0.2126, 0.7152, 0.0722)), 0.0);
 }
 
 fn starLayer(
-  lon: f32, lat: f32, cell: f32, prob: f32, seed: f32, sigma: f32, peak: f32, px: f32,
+  dir: vec3f, g: vec3f, cellRad: f32, prob: f32, seed: f32, sigma: f32, peak: f32, px: f32,
+  minMag: f32, hasMap: f32, tex: texture_2d<f32>, smp: sampler,
 ) -> vec3f {
-  let g = vec2f(lon, lat) / cell;
-  let base = floor(g);
+  let n = max(round(TAU / cellRad), 8.0);
+  let dphi = TAU / n;
+  let m = max(round(2.0 / dphi), 4.0);
+  let dz = 2.0 / m;
+  let bi = floor((atan2(g.x, g.z) + 3.14159265) / dphi);
+  let bj = clamp(floor((g.y + 1.0) / dz), 0.0, m - 1.0);
+  // Around the grid pole the ring cells get narrow: look further along it.
+  let ni = select(1, 4, abs(g.y) > 0.985);
+  let se2 = sigma * sigma + GAUSS_PX * px * px;
+  let amp = sigma * sigma / se2;
+  let rh2 = 6.25 * se2;
+  let rmax2 = HALO_R * HALO_R;
   var acc = vec3f(0.0);
-  for (var j = -1; j <= 1; j = j + 1) {
-    for (var i = -1; i <= 1; i = i + 1) {
-      let id = base + vec2f(f32(i), f32(j));
-      let h = hash3(vec3f(id, seed));
+  for (var i = -ni; i <= ni; i = i + 1) {
+    let iu = bi + f32(i);
+    let iw = iu - n * floor(iu / n);
+    for (var j = -1; j <= 1; j = j + 1) {
+      let jj = bj + f32(j);
+      if (jj < 0.0 || jj > m - 1.0) {
+        continue;
+      }
+      let h = hash3(vec3f(iw, jj, seed));
       if (h.z > prob) {
         continue;
       }
-      let h2 = hash2(id + vec2f(seed * 7.0, 13.0));
-      let center = (id + 0.12 + h2 * 0.76) * cell;
-      let d = vec2f((lon - center.x) * cos(center.y), lat - center.y);
-      let w = gaussBox(d.x, sigma, px) * gaussBox(d.y, sigma, px);
       // Power-law magnitudes: many faint stars, a handful of bright ones.
       let mag = 0.02 + peak * pow(h.y, 9.0);
-      acc = acc + blackbodyWB(starTemp(h.x), 6500.0) * mag * w;
+      if (mag < minMag) {
+        continue;
+      }
+      let h2 = hash2(vec2f(iw, jj) + vec2f(seed * 7.0, 13.0));
+      let zc = (jj + 0.12 + 0.76 * h2.y) * dz - 1.0;
+      let pc = (iu + 0.12 + 0.76 * h2.x) * dphi - 3.14159265;
+      let sc = sqrt(max(1.0 - zc * zc, 0.0));
+      let d = g - vec3f(sc * sin(pc), zc, sc * cos(pc));
+      let r2 = dot(d, d);
+      if (r2 > rmax2) {
+        continue;
+      }
+      var vis = 1.0;
+      if (hasMap > 0.5) {
+        let sw = GRID_X * (sc * sin(pc)) + GRID_Y * zc + GRID_Z * (sc * cos(pc));
+        vis = 1.0 - smoothstep(0.03, 0.18, mapStarness(sw, tex, smp));
+      }
+      let w = 1.0 - r2 / rmax2;
+      let core = exp(-r2 / (2.0 * se2));
+      let halo = HALO_AMP * w * w * inverseSqrt(pow(1.0 + r2 / rh2, 3.0));
+      var col = blackbodyWB(starTemp(h.x), 6500.0);
+      col = mix(col, vec3f(1.0), 0.3 * smoothstep(0.6, 3.0, mag));
+      acc = acc + col * (mag * vis * amp * (core + halo));
     }
   }
   return acc;
@@ -134,18 +172,48 @@ const SKY_ROW1: vec3f = vec3f(-0.360934, -0.835985, 0.413291);
 const SKY_ROW2: vec3f = vec3f(0.341082, 0.294175, 0.892839);
 // HDR scale for the linearized map: the dust and band stay faint, well below
 // the planets' night side and below bloom, while still reading as sky.
-export const skyStrength: f32 = 0.6;
+export const skyStrength: f32 = 0.52;
+// Tone of the map (linear light). The raw map has a grey floor (median 0.0075);
+// a black point puts true black between stars, a soft gamma lifts the band and
+// dust against it, and a quadratic punch pushes the brightest texels (the real
+// bright stars, clipped at 1.0 in 8 bit) into HDR so they bloom a little.
+const SKY_BLACK: f32 = 0.0016;
+const SKY_GAMMA: f32 = 0.88;
+const SKY_PUNCH: f32 = 2.2;
+const SKY_SAT: f32 = 1.18;
+const SKY_TAP: f32 = 0.5;     // texels, diagonal tap offset near 1:1
+
+fn skyUV(dir: vec3f) -> vec2f {
+  let q = vec3f(dot(SKY_ROW0, dir), dot(SKY_ROW1, dir), dot(SKY_ROW2, dir));
+  let ra = atan2(q.z, q.x);
+  let dec = asin(clamp(q.y, -1.0, 1.0));
+  return vec2f(0.5 - ra * 0.15915494309, 0.5 - dec * 0.31830988618);
+}
 
 // The texture is rgba8unorm-srgb, so textureSampleLevel returns linear light.
 // LOD follows the pixel footprint px (texels per radian = width / 2pi).
 fn skyMap(dir: vec3f, px: f32, tex: texture_2d<f32>, smp: sampler) -> vec4f {
-  let q = vec3f(dot(SKY_ROW0, dir), dot(SKY_ROW1, dir), dot(SKY_ROW2, dir));
-  let ra = atan2(q.z, q.x);
-  let dec = asin(clamp(q.y, -1.0, 1.0));
-  let uv = vec2f(0.5 - ra * 0.15915494309, 0.5 - dec * 0.31830988618);
+  let uv = skyUV(dir);
   let dims = vec2f(textureDimensions(tex, 0));
   let lod = max(log2(max(px * dims.x * 0.15915494309, 1.0)), 0.0);
-  return textureSampleLevel(tex, smp, uv, lod);
+  var t = textureSampleLevel(tex, smp, uv, lod);
+  if (lod < 1.0) {
+    // Near 1:1 a one-texel star under bilinear filtering is a cross or a 2x2
+    // square. Four diagonal taps (tent-like, ~0.5 texel std) round it off; the
+    // spread fades out as the mips take over.
+    let o = SKY_TAP * (1.0 - lod) / dims;
+    t = 0.25 * (
+      textureSampleLevel(tex, smp, uv + vec2f(o.x, o.y), lod) +
+      textureSampleLevel(tex, smp, uv + vec2f(-o.x, o.y), lod) +
+      textureSampleLevel(tex, smp, uv + vec2f(o.x, -o.y), lod) +
+      textureSampleLevel(tex, smp, uv + vec2f(-o.x, -o.y), lod)
+    );
+  }
+  let lum = dot(t.rgb, vec3f(0.2126, 0.7152, 0.0722));
+  let u = max(lum - SKY_BLACK, 0.0);
+  let f = pow(u, SKY_GAMMA) + SKY_PUNCH * u * u;
+  let chroma = mix(vec3f(lum), t.rgb, SKY_SAT);
+  return vec4f(max(chroma, vec3f(0.0)) * (f / max(lum, 1e-5)), t.a);
 }
 
 // dir: unit view direction. sigmaMul > 1 widens stars where the lens
@@ -158,20 +226,20 @@ fn skyMap(dir: vec3f, px: f32, tex: texture_2d<f32>, smp: sampler) -> vec4f {
 export fn starfield(
   dir: vec3f, sigmaMul: f32, px: f32, mapTex: texture_2d<f32>, mapSamp: sampler,
 ) -> vec3f {
-  let lon = atan2(dir.x, -dir.z);
-  let lat = asin(clamp(dir.y, -1.0, 1.0));
+  let g = vec3f(dot(GRID_X, dir), dot(GRID_Y, dir), dot(GRID_Z, dir));
   let fp = max(px, 0.0);
   let sky = skyMap(dir, fp, mapTex, mapSamp);
   let hasMap = sky.a;
   var c = sky.rgb * skyStrength;
-  // Brightest procedural layer stays on top (crisp stars that bloom); the
-  // two fainter layers are removed where the map already has stars so the
-  // field does not look doubled.
-  c = c + starLayer(lon, lat, 0.075, 0.55, 1.0, 0.0010 * sigmaMul, 4.0, fp);
-  c = c + (1.0 - hasMap) * (
-    starLayer(lon, lat, 0.032, 0.55, 2.0, 0.00085 * sigmaMul, 0.8, fp) +
-    starLayer(lon, lat, 0.015, 0.45, 3.0, 0.0007 * sigmaMul, 0.25, fp)
-  );
+  if (hasMap > 0.5) {
+    // The map carries the faint stars; only the brightest procedural ones stay
+    // (crisp, round, with a PSF halo, and they bloom).
+    c = c + starLayer(dir, g, 0.075, 0.55, 1.0, 0.0010 * sigmaMul, 4.0, fp, 0.12, hasMap, mapTex, mapSamp);
+  } else {
+    c = c + starLayer(dir, g, 0.075, 0.55, 1.0, 0.0010 * sigmaMul, 4.0, fp, 0.0, 0.0, mapTex, mapSamp);
+    c = c + starLayer(dir, g, 0.032, 0.55, 2.0, 0.00085 * sigmaMul, 0.8, fp, 0.0, 0.0, mapTex, mapSamp);
+    c = c + starLayer(dir, g, 0.015, 0.45, 3.0, 0.0007 * sigmaMul, 0.25, fp, 0.0, 0.0, mapTex, mapSamp);
+  }
   return c;
 }
 
