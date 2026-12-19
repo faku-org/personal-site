@@ -14,7 +14,7 @@
  *     sources as the site (`src/config.ts`, `posts/`).
  */
 
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import matter from 'gray-matter'
 import { Marked } from 'marked'
@@ -58,6 +58,8 @@ function isoDate(value: unknown): string {
 /** Mirrors `src/blog/blogLoader.ts`: same required fields, same slug rule, same sort. */
 function loadPosts(root: string): Post[] {
   const dir = join(root, 'posts')
+  // A fresh checkout has no posts/ when there are no posts (git keeps no empty folders).
+  if (!existsSync(dir)) return []
   const files = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) =>
     f.endsWith('.md'),
   )
