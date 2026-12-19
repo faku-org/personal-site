@@ -120,7 +120,7 @@ export default function WikiProgress({ title, watch }: { title: string; watch: s
       </p>
       <ol className="wiki-progress__list">
         {items.map((it, i) => (
-          <li key={`${i}-${it.text}`} className="wiki-progress__entry" data-level={it.level}>
+          <li key={`${it.level}-${it.text}`} className="wiki-progress__entry" data-level={it.level}>
             <button
               type="button"
               className="wiki-progress__item"

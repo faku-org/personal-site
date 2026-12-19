@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react'
 import { Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import BlogIndex from './blog/BlogIndex'
 import BlogPost from './blog/BlogPost'
@@ -39,6 +40,10 @@ function PageLayout() {
 function App() {
   // The scene stays mounted on every route; it only renders on the space routes.
   const { pathname } = useLocation()
+  // First committed render: lifts the inline boot cover and shows the app (no unstyled flash).
+  useLayoutEffect(() => {
+    document.documentElement.classList.add('app-ready')
+  }, [])
 
   return (
     <>

@@ -26,33 +26,68 @@ import {
 
 type P = { size?: number }
 
-function wrap(Rune: ComponentType<{ size?: number }>) {
-  const Icon = ({ size = 20 }: P) => (
+function Wrap({ Rune, size = 20 }: P & { Rune: ComponentType<{ size?: number }> }) {
+  return (
     <span className="inline-flex shrink-0" aria-hidden="true">
       <Rune size={size} />
     </span>
   )
-  return Icon
 }
 
-export const SettingsIcon = wrap(SlidersHorizontal)
-export const CloseIcon = wrap(X)
-export const ChevronLeftIcon = wrap(ChevronLeft)
-export const ChevronRightIcon = wrap(ChevronRight)
-export const ArrowLeftIcon = wrap(ArrowLeft)
-export const ArrowRightIcon = wrap(ArrowRight)
-export const ArrowUpIcon = wrap(ArrowUp)
-export const ExternalIcon = wrap(ArrowUpRight)
-export const MapIcon = wrap(Compass)
-export const SkipIcon = wrap(SkipForward)
-export const RetryIcon = wrap(RotateCw)
-export const CheckIcon = wrap(Check)
-export const AlertIcon = wrap(CircleAlert)
-export const TimelineIcon = wrap(History)
-export const BookIcon = wrap(BookBookmark)
-export const MailIcon = wrap(Mail)
-export const SearchIcon = wrap(Search)
-export const InfoIcon = wrap(Info)
+export function SettingsIcon(props: P) {
+  return <Wrap Rune={SlidersHorizontal} {...props} />
+}
+export function CloseIcon(props: P) {
+  return <Wrap Rune={X} {...props} />
+}
+export function ChevronLeftIcon(props: P) {
+  return <Wrap Rune={ChevronLeft} {...props} />
+}
+export function ChevronRightIcon(props: P) {
+  return <Wrap Rune={ChevronRight} {...props} />
+}
+export function ArrowLeftIcon(props: P) {
+  return <Wrap Rune={ArrowLeft} {...props} />
+}
+export function ArrowRightIcon(props: P) {
+  return <Wrap Rune={ArrowRight} {...props} />
+}
+export function ArrowUpIcon(props: P) {
+  return <Wrap Rune={ArrowUp} {...props} />
+}
+export function ExternalIcon(props: P) {
+  return <Wrap Rune={ArrowUpRight} {...props} />
+}
+export function MapIcon(props: P) {
+  return <Wrap Rune={Compass} {...props} />
+}
+export function SkipIcon(props: P) {
+  return <Wrap Rune={SkipForward} {...props} />
+}
+export function RetryIcon(props: P) {
+  return <Wrap Rune={RotateCw} {...props} />
+}
+export function CheckIcon(props: P) {
+  return <Wrap Rune={Check} {...props} />
+}
+export function AlertIcon(props: P) {
+  return <Wrap Rune={CircleAlert} {...props} />
+}
+export function TimelineIcon(props: P) {
+  return <Wrap Rune={History} {...props} />
+}
+export function BookIcon(props: P) {
+  return <Wrap Rune={BookBookmark} {...props} />
+}
+export function MailIcon(props: P) {
+  return <Wrap Rune={Mail} {...props} />
+}
+export function SearchIcon(props: P) {
+  return <Wrap Rune={Search} {...props} />
+}
+export function InfoIcon(props: P) {
+  return <Wrap Rune={Info} {...props} />
+}
 
 /** Open book with text lines: the text-first wiki. */
 export const WikiIcon = ({ size = 20 }: P) => (

@@ -159,8 +159,8 @@ export default function ProjectDock({
               </>
             ) : (
               <ol className="dock__milestones">
-                {project.milestones.map((m, index) => (
-                  <li key={`${m.when}-${index}`}>
+                {project.milestones.map((m) => (
+                  <li key={`${m.when}-${t(m.title)}`}>
                     <p className="dock__when tabular">{m.when}</p>
                     <h3 className="dock__mtitle">{t(m.title)}</h3>
                     <p className="dock__mdetail">{t(m.detail)}</p>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
 import { Link } from 'react-router-dom'
 import { siteConfig } from '../config'
 import { useLocale } from '../i18n/useLocale'
@@ -31,6 +31,87 @@ function useCoarsePointer() {
   return coarse
 }
 
+function IntroSky() {
+  return (
+    <div className="intro__sky" aria-hidden="true">
+      <Starfield />
+    </div>
+  )
+}
+
+function Step({ n, children }: { n: number; children: string }) {
+  return (
+    <li>
+      <span className="intro__step-n" aria-hidden="true">
+        {n}
+      </span>
+      <span>{children}</span>
+    </li>
+  )
+}
+
+function WelcomeCard({
+  sceneShown,
+  still,
+  enterRef,
+  onEnter,
+}: {
+  sceneShown: boolean
+  still: boolean
+  enterRef: RefObject<HTMLButtonElement | null>
+  onEnter: () => void
+}) {
+  const { t } = useLocale()
+  const coarse = useCoarsePointer()
+  const status = still ? t(s.introStill) : sceneShown ? t(s.introReady) : t(s.introPreparing)
+  return (
+    <div className="intro__card">
+      <p className="intro__kicker">{t(s.introKicker)}</p>
+      <h2 id="intro-title" className="intro__title">
+        {t(s.introTitle)}
+      </h2>
+      <p className="intro__lead">{t(s.introLead)}</p>
+      <h3 className="intro__steps-title">{t(s.introStepsLabel)}</h3>
+      <ol className="intro__steps glass">
+        <Step n={1}>{t(s.introStepPick)}</Step>
+        <Step n={2}>{t(coarse ? s.introStepZoomTouch : s.introStepZoom)}</Step>
+        <Step n={3}>{t(s.introStepKeys)}</Step>
+      </ol>
+      <div className="intro__actions">
+        <button
+          ref={enterRef}
+          type="button"
+          className="btn btn--primary glass intro__enter"
+          onClick={onEnter}
+        >
+          <span>{t(s.introEnter)}</span>
+          <ArrowRightIcon size={18} />
+        </button>
+        <Link to="/wiki" className="btn btn--quiet glass">
+          {t(s.introWiki)}
+        </Link>
+      </div>
+      <p className="intro__status" aria-live="polite">
+        <span className="intro__dot" data-ready={sceneShown || still || undefined} />
+        {status}
+      </p>
+    </div>
+  )
+}
+
+function BootCard() {
+  const { t } = useLocale()
+  return (
+    <div className="intro__boot">
+      <p className="intro__name">{siteConfig.name}</p>
+      <p className="intro__status">
+        <span className="intro__dot" />
+        {t(s.booting)}
+      </p>
+    </div>
+  )
+}
+
 /**
  * The page's introduction and its boot cover, one layer over the scene.
  *
@@ -42,13 +123,12 @@ function useCoarsePointer() {
  *   as soon as the first map frame is really on screen.
  */
 export default function SpaceIntro({ mode, sceneShown, still, onEnter }: SpaceIntroProps) {
-  const { t } = useLocale()
-  const coarse = useCoarsePointer()
   const enterRef = useRef<HTMLButtonElement>(null)
   // The content stays while the layer fades out.
   const [shown, setShown] = useState<IntroMode>(mode ?? 'boot')
   if (mode && mode !== shown) setShown(mode)
   const open = mode !== null
+  const onEnterEvent = useEffectEvent(onEnter)
 
   useEffect(() => {
     if (mode === 'welcome') enterRef.current?.focus({ preventScroll: true })
@@ -59,13 +139,11 @@ export default function SpaceIntro({ mode, sceneShown, still, onEnter }: SpaceIn
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       e.preventDefault()
-      onEnter()
+      onEnterEvent()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [mode, onEnter])
-
-  const status = still ? t(s.introStill) : sceneShown ? t(s.introReady) : t(s.introPreparing)
+  }, [mode])
 
   return (
     <div
@@ -79,65 +157,11 @@ export default function SpaceIntro({ mode, sceneShown, still, onEnter }: SpaceIn
       aria-hidden={open ? undefined : true}
       inert={!open}
     >
-      <div className="intro__sky" aria-hidden="true">
-        <Starfield />
-      </div>
-
+      <IntroSky />
       {shown === 'welcome' ? (
-        <div className="intro__card">
-          <p className="intro__kicker">{t(s.introKicker)}</p>
-          <h2 id="intro-title" className="intro__title">
-            {t(s.introTitle)}
-          </h2>
-          <p className="intro__lead">{t(s.introLead)}</p>
-          <h3 className="intro__steps-title">{t(s.introStepsLabel)}</h3>
-          <ol className="intro__steps glass">
-            <li>
-              <span className="intro__step-n" aria-hidden="true">
-                1
-              </span>
-              <span>{t(s.introStepPick)}</span>
-            </li>
-            <li>
-              <span className="intro__step-n" aria-hidden="true">
-                2
-              </span>
-              <span>{t(coarse ? s.introStepZoomTouch : s.introStepZoom)}</span>
-            </li>
-            <li>
-              <span className="intro__step-n" aria-hidden="true">
-                3
-              </span>
-              <span>{t(s.introStepKeys)}</span>
-            </li>
-          </ol>
-          <div className="intro__actions">
-            <button
-              ref={enterRef}
-              type="button"
-              className="btn btn--primary glass intro__enter"
-              onClick={onEnter}
-            >
-              <span>{t(s.introEnter)}</span>
-              <ArrowRightIcon size={18} />
-            </button>
-            <Link to="/wiki" className="btn btn--quiet glass">
-              {t(s.introWiki)}
-            </Link>
-          </div>
-          <p className="intro__status" aria-live="polite">
-            <span className="intro__dot" data-ready={sceneShown || still || undefined} />
-            {status}
-          </p>
-        </div>
+        <WelcomeCard sceneShown={sceneShown} still={still} enterRef={enterRef} onEnter={onEnter} />
       ) : (
-        <div className="intro__boot">
-          <p className="intro__name">{siteConfig.name}</p>
-          <p className="intro__status">
-            <span className="intro__dot" />
-            {t(s.booting)}
-          </p>
-        </div>
+        <BootCard />
       )}
     </div>
   )

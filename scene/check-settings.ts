@@ -32,8 +32,35 @@ const SCENES = [
   ['ftl', 'Salto FTL'],
 ] as const
 
+// Named probes over the legacy debug object: no eval, only the few values this check reads.
 const spike = <T>(page: Page, fn: string) =>
-  page.evaluate((f) => new Function('s', `return ${f}`)((window as any).__spike), fn) as Promise<T>
+  page.evaluate((expr) => {
+    const s = (window as any).__spike
+    switch (expr) {
+      case 'tier':
+        return { tier: s.resolved().tier, initial: s.initialTier(), auto: s.resolved().auto }
+      case 'render':
+        return s.resolved().render
+      case 'auto':
+        return s.resolved().auto
+      case 'motion':
+        return s.resolved().motion
+      case 'scene':
+        return s.stats().scene
+      case 'jumping':
+        return s.stats().jumping
+      case 'fps':
+        return s.stats().fps
+      case 'tierResolved':
+        return s.resolved().tier
+      case 'quality':
+        return s.store.get().quality
+      case 'stats':
+        return s.stats()
+      default:
+        throw new Error(`unknown spike probe: ${expr}`)
+    }
+  }, fn) as Promise<T>
 const ok = (c: boolean, msg: string) => console.log(`${c ? 'PASS' : 'FAIL'}  ${msg}`)
 
 async function open(page: Page) {
@@ -79,10 +106,7 @@ async function newPage(dsf: number) {
 {
   const { ctx, page, logs } = await newPage(1)
   const marker = await page.evaluate(() => ((window as any).__marker = Math.random()))
-  const info = await spike<any>(
-    page,
-    '({ tier: s.resolved().tier, initial: s.initialTier(), auto: s.resolved().auto })',
-  )
+  const info = await spike<any>(page, 'tier')
   console.log('auto start:', JSON.stringify(info))
   ok(info.auto && info.tier === info.initial, 'Automática resolves to the adapter pick')
 
@@ -159,14 +183,14 @@ async function newPage(dsf: number) {
   // live switching without reload
   await pickTier(page, 'Baja')
   await page.waitForTimeout(800)
-  let r = await spike<any>(page, 's.resolved().render')
+  let r = await spike<any>(page, 'render')
   ok(
     r.bloomMips === 5 && r.hazeStrength === 0 && r.arcPerLoop === 600,
     `Baja applied live: ${JSON.stringify(r)}`,
   )
   await pickTier(page, 'Ultra')
   await page.waitForTimeout(800)
-  r = await spike<any>(page, 's.resolved().render')
+  r = await spike<any>(page, 'render')
   ok(
     r.bloomMips === 8 && r.hazeStrength === 1 && r.arcPerLoop === 3600,
     `Ultra applied live: ${JSON.stringify(r)}`,
@@ -190,7 +214,7 @@ async function newPage(dsf: number) {
   await page.getByRole('checkbox', { name: 'Distorsión de calor' }).uncheck()
   await page.getByRole('checkbox', { name: 'Partículas' }).uncheck()
   await page.waitForTimeout(500)
-  r = await spike<any>(page, 's.resolved().render')
+  r = await spike<any>(page, 'render')
   ok(
     r.bloomGain === 1.5 && r.hazeStrength === 0 && r.particles === false,
     'effects overrides reach the render config',
@@ -198,7 +222,7 @@ async function newPage(dsf: number) {
   await page.getByRole('button', { name: 'Restablecer' }).click()
   await page.waitForTimeout(300)
   ok(
-    (await spike<any>(page, 's.resolved().auto')) === true && (await glow.inputValue()) === '100',
+    (await spike<any>(page, 'auto')) === true && (await glow.inputValue()) === '100',
     'Restablecer restores defaults',
   )
   await closeEsc(page)
@@ -208,11 +232,11 @@ async function newPage(dsf: number) {
   await page.getByRole('radio', { name: 'Reducido' }).check()
   await closeEsc(page)
   await page.waitForTimeout(600)
-  ok((await spike<any>(page, 's.resolved().motion')) === 'reduced', 'Movimiento Reducido')
+  ok((await spike<any>(page, 'motion')) === 'reduced', 'Movimiento Reducido')
   await page.getByRole('button', { name: 'Saltar', exact: true }).click()
   await page.waitForTimeout(800)
   ok(
-    (await spike<any>(page, 's.stats().scene')) === 'pulsar',
+    (await spike<any>(page, 'scene')) === 'pulsar',
     'Saltar under reduced motion crossfades to the next scene (no FTL)',
   )
   await open(page)
@@ -222,14 +246,11 @@ async function newPage(dsf: number) {
   await page.getByRole('button', { name: 'Sol', exact: true }).click()
   await page.waitForTimeout(900)
   await page.getByRole('button', { name: 'Saltar', exact: true }).click()
-  const jumping = await spike<boolean>(page, 's.stats().jumping')
+  const jumping = await spike<boolean>(page, 'jumping')
   const kind = await page.evaluate(() => (window as any).__spike.stats().scene)
   await page.waitForTimeout(900)
   ok(kind === 'sol' && jumping, 'Saltar los viajes: crossfade timeline (0.5 s), not the 2.5 s FTL')
-  ok(
-    (await spike<any>(page, 's.stats().scene')) === 'pulsar',
-    '...arrives at the target scene within 1 s',
-  )
+  ok((await spike<any>(page, 'scene')) === 'pulsar', '...arrives at the target scene within 1 s')
 
   // scene 3D off -> poster
   await open(page)
@@ -245,7 +266,7 @@ async function newPage(dsf: number) {
   )
   await page.screenshot({ path: `${dir}/panel-scene-off.png` })
   await closeEsc(page)
-  const f0 = await spike<number>(page, 's.stats().fps')
+  const f0 = await spike<number>(page, 'fps')
   await page.getByRole('button', { name: 'Tierra' }).click()
   await page.waitForTimeout(300)
   ok(
@@ -267,8 +288,8 @@ async function newPage(dsf: number) {
   await page.reload()
   await page.waitForFunction(() => (window as any).__spike?.ready === true)
   ok(
-    (await spike<any>(page, 's.resolved().tier')) === 'media' &&
-      (await spike<any>(page, 's.store.get().quality')) === 'media',
+    (await spike<any>(page, 'tierResolved')) === 'media' &&
+      (await spike<any>(page, 'quality')) === 'media',
     'choice persisted across reload',
   )
 
@@ -290,7 +311,7 @@ async function measure(dsf: number) {
       if (sid === 'ftl') await page.evaluate(() => (window as any).__spike.setVelocity(0.85))
       // wait for the GPU timing window to refill after the change
       await page.waitForTimeout(3500)
-      const s = await spike<any>(page, 's.stats()')
+      const s = await spike<any>(page, 'stats')
       table[tid]![sid] = `${s.gpuMs.toFixed(2)}`
       if (dsf === 1 && sid === 'sol' && (tid === 'baja' || tid === 'ultra'))
         await page.screenshot({ path: `${dir}/sol-${tid}-1280x720.png` })

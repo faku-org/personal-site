@@ -369,8 +369,8 @@ function ProjectEntry({ project, paused }: { project: Project; paused: boolean }
           <dd>{project.stack.join(' · ')}</dd>
         </div>
       </dl>
-      {story.map((para, i) => (
-        <p key={i} className="wiki__p">
+      {story.map((para) => (
+        <p key={para} className="wiki__p">
           {para}
         </p>
       ))}
@@ -378,8 +378,8 @@ function ProjectEntry({ project, paused }: { project: Project; paused: boolean }
         <div className="wiki__milestones-wrap">
           <h4 className="wiki__h4">{t(w.milestonesTitle)}</h4>
           <ol className="wiki__milestones glass">
-            {project.milestones.map((m, i) => (
-              <li key={`${m.when}-${i}`}>
+            {project.milestones.map((m) => (
+              <li key={`${m.when}-${t(m.title)}`}>
                 <span className="wiki__when tabular">{m.when}</span>
                 <span className="wiki__milestone-body">
                   <strong>{t(m.title)}</strong> {t(m.detail)}

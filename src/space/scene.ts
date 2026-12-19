@@ -51,7 +51,11 @@ export function useScene(): SceneController | null {
 
 export function useSceneEvents(listener: (e: SceneEvent) => void) {
   const scene = useScene()
-  useEffect(() => scene?.on(listener), [scene, listener])
+  useEffect(() => {
+    if (!scene) return undefined
+    const off = scene.on(listener)
+    return () => off()
+  }, [scene, listener])
 }
 
 const EMPTY_SUB = () => () => {}

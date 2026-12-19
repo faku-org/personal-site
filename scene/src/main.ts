@@ -424,7 +424,9 @@ function stats() {
 }
 
 async function decode(url: string) {
-  const blob = await (await fetch(url)).blob()
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`texture ${url}: HTTP ${res.status}`)
+  const blob = await res.blob()
   const bmp = await createImageBitmap(blob, {
     colorSpaceConversion: 'none',
     premultiplyAlpha: 'none',

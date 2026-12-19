@@ -23,7 +23,7 @@ export default function TravelOverlay({ trip, onSkip }: { trip: Trip | null; onS
       <p className="travel__where">
         <span className="travel__label">
           {trip.arrival ? t(s.arriving) : t(s.traveling)(t(stop.body))}
-          {!trip.arrival && <span className="travel__what"> · {t(stop.title)}</span>}
+          {trip.arrival ? null : <span className="travel__what"> · {t(stop.title)}</span>}
         </span>
       </p>
       {story && (

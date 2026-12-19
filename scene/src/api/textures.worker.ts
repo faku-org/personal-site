@@ -7,7 +7,9 @@ import { mipChain, packEarth, packGrey } from '../texpack'
 import type { DecodeJob, DecodeResult } from './textures'
 
 async function rgba(url: string) {
-  const blob = await (await fetch(url)).blob()
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`texture ${url}: HTTP ${res.status}`)
+  const blob = await res.blob()
   const bmp = await createImageBitmap(blob, {
     colorSpaceConversion: 'none',
     premultiplyAlpha: 'none',
