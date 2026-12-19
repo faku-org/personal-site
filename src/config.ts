@@ -22,8 +22,8 @@ export const siteConfig = {
 export const socialLinks = [
   { label: 'GitHub', url: 'https://github.com/fakusys' },
   { label: 'LinkedIn', url: 'https://linkedin.com/in/fakusys' },
-  { label: 'X', url: 'https://x.com/faku_sys' },
-  { label: 'Instagram', url: 'https://instagram.com/faku.sys' },
+  { label: 'X', url: 'https://x.com/fakusys' },
+  { label: 'Instagram', url: 'https://instagram.com/fakusys' },
 ] as const
 
 // ─── Orgs / Brands ───
