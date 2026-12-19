@@ -6,16 +6,16 @@ export const ui = {
   heroLocation: { en: 'Uruguay', es: 'Uruguay' },
 
   backgroundLabel: { en: 'Background', es: 'Recorrido' },
-  orgsLabel: { en: 'Where the work lives', es: 'Dónde vive el trabajo' },
+  orgsLabel: { en: 'Organizations', es: 'Organizaciones' },
   orgsHeading: {
     en: (n: number) => `${n} umbrellas`,
     es: (n: number) => `${n} paraguas`,
   },
   orgsBlurb: {
-    en: 'Ideas start in one place and move as they find their sector. These are the homes they move between.',
-    es: 'Las ideas arrancan en un lugar y se mueven a medida que encuentran su sector. Estos son los lugares por los que pasan.',
+    en: 'Ideas move between orgs as they find their sector.',
+    es: 'Las ideas pasan de una organización a otra a medida que encuentran su sector.',
   },
-  timelineLabel: { en: 'The Timeline', es: 'La Línea de Tiempo' },
+  timelineLabel: { en: 'Timeline', es: 'Línea de tiempo' },
 
   cardCta: { en: 'Read the story', es: 'Ver la historia' },
   milestoneCount: {
@@ -26,7 +26,7 @@ export const ui = {
   modalRole: { en: 'Role', es: 'Rol' },
   modalStack: { en: 'Stack', es: 'Stack' },
   modalTags: { en: 'Tags', es: 'Etiquetas' },
-  modalOrg: { en: 'Lives in', es: 'Vive en' },
+  modalOrg: { en: 'Organization', es: 'Organización' },
   modalBackground: { en: 'Background', es: 'Contexto' },
   modalEvolution: { en: 'Evolution', es: 'Evolución' },
   modalVisit: { en: (name: string) => `Visit ${name}`, es: (name: string) => `Ir a ${name}` },
@@ -51,8 +51,12 @@ export const ui = {
 
   // Blog chrome (posts themselves are written in one language)
   blogSubtitle: {
-    en: 'Thoughts on tech, design, and building things.',
-    es: 'Ideas sobre tecnología, diseño y cómo construir cosas.',
+    en: 'Notes.',
+    es: 'Notas.',
+  },
+  blogNoPosts: {
+    en: 'No posts yet.',
+    es: 'Todavía no hay notas.',
   },
   blogSearch: { en: 'Search posts…', es: 'Buscar notas…' },
   blogSearchLabel: { en: 'Search blog posts', es: 'Buscar en el blog' },
@@ -69,8 +73,8 @@ export const ui = {
     es: (n: number) => `${n} nota${n === 1 ? '' : 's'}`,
   },
   blogEmpty: {
-    en: 'No posts match your filters. Try broadening your search.',
-    es: 'Ninguna nota coincide con los filtros. Probá con una búsqueda más amplia.',
+    en: 'No posts match those filters. Try broadening the search.',
+    es: 'No hay notas con esos filtros. Probá ampliando la búsqueda.',
   },
   blogBack: { en: 'Back to Blog', es: 'Volver al blog' },
   blogPrev: { en: 'Previous post', es: 'Nota anterior' },
@@ -81,8 +85,8 @@ export const ui = {
     es: (s: string) => `Parte de la serie: ${s}`,
   },
   blog404: {
-    en: "This post doesn't exist. Maybe it was moved, or perhaps it never was.",
-    es: 'Esta nota no existe. Puede que se haya movido, o que nunca haya existido.',
+    en: 'This post does not exist.',
+    es: 'Esta nota no existe.',
   },
   blogBrowse: { en: 'Browse all posts', es: 'Ver todas las notas' },
   backToTop: { en: 'Back to top', es: 'Volver arriba' },

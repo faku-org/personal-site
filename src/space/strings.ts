@@ -15,8 +15,8 @@ export const s = {
   nextStop: { es: 'Parada siguiente', en: 'Next stop' },
   map: { es: 'Mapa', en: 'Map' },
   mapHint: {
-    es: 'Elegí un planeta en la ruta. Cada uno guarda una parte del trabajo.',
-    en: 'Pick a planet on the route. Each one holds part of the work.',
+    es: 'Elegí un planeta en la ruta.',
+    en: 'Pick a planet on the route.',
   },
 
   timeline: { es: 'Línea de tiempo', en: 'Timeline' },
@@ -35,25 +35,21 @@ export const s = {
   readStory: { es: 'Ver la historia', en: 'Read the story' },
   stack: { es: 'Stack', en: 'Stack' },
   role: { es: 'Rol', en: 'Role' },
-  livesIn: { es: 'Vive en', en: 'Lives in' },
+  livesIn: { es: 'Organización', en: 'Organization' },
   paused: { es: 'En pausa', en: 'On hold' },
   openBlog: { es: 'Abrir el blog', en: 'Open the blog' },
   blogLead: {
-    es: 'Lo que escribo sobre construir software: arquitectura, diseño y lo que aprendo en el camino.',
-    en: 'What I write about building software: architecture, design and what I learn along the way.',
+    es: 'Notas del blog.',
+    en: 'Blog notes.',
   },
   openTimeline: { es: 'Ver la línea de tiempo', en: 'See the timeline' },
   roadmapSoon: {
-    es: 'En preparación: el roadmap público llega con la próxima versión del sitio.',
-    en: 'In preparation: the public roadmap arrives with the next version of the site.',
-  },
-  contactLead: {
-    es: 'Abierto a colaboraciones y proyectos nuevos.',
-    en: 'Open for collaborations and new ventures.',
+    es: 'El roadmap público todavía no está publicado.',
+    en: 'The public roadmap is not published yet.',
   },
   homeLead: {
-    es: 'Este sitio es un sistema solar: cada planeta es una parte de lo que hago.',
-    en: 'This site is a solar system: each planet is part of what I do.',
+    es: 'Cada planeta es una parte de lo que hago.',
+    en: 'Each planet is part of what I do.',
   },
   goToStart: { es: 'Ir a la Tierra', en: 'Go to Earth' },
 
@@ -118,8 +114,8 @@ export const s = {
 
   glow: { es: 'Resplandor', en: 'Glow' },
   glowHelp: {
-    es: 'Cuánta luz se derrama alrededor del Sol y las estrellas.',
-    en: 'How much light spills around the Sun and the stars.',
+    es: 'Luz alrededor del Sol y las estrellas.',
+    en: 'Light around the Sun and the stars.',
   },
   lensing: { es: 'Distorsión', en: 'Distortion' },
   lensingHelp: {
@@ -156,12 +152,12 @@ export const s = {
 
   soundEnabled: { es: 'Sonido', en: 'Sound' },
   soundHelp: {
-    es: 'Lo que se oye adentro de la nave y la radio de cada planeta. En el vacío no hay sonido.',
-    en: 'What you hear inside the ship and each planet’s radio. There is no sound in a vacuum.',
+    es: 'Sonido dentro de la nave y la radio de cada planeta.',
+    en: "Sound inside the ship and each planet's radio.",
   },
   soundSoon: {
-    es: 'En preparación: el audio llega en una próxima versión. El ajuste ya queda guardado.',
-    en: 'In preparation: audio arrives in a coming version. The setting is already saved.',
+    es: 'El audio todavía no está. El ajuste se guarda igual.',
+    en: 'Audio is not in yet. The setting is saved anyway.',
   },
   volume: { es: 'Volumen', en: 'Volume' },
 } satisfies Record<string, L<unknown>>

@@ -37,8 +37,8 @@ export const stops: readonly Stop[] = [
     orgs: [],
     projects: [],
     travel: {
-      es: ['Todo lo que sigue gira alrededor de una idea: herramientas buenas para gente real.'],
-      en: ['Everything that follows orbits one idea: good tools for real people.'],
+      es: ['Planetas, proyectos y notas: cada parada es una parte del trabajo.'],
+      en: ['Planets, projects and notes: each stop is part of the work.'],
     },
   },
   {
@@ -57,8 +57,8 @@ export const stops: readonly Stop[] = [
     orgs: [],
     projects: [],
     travel: {
-      es: ['Notas sobre construir cosas: arquitectura, diseño y lo que sale mal.'],
-      en: ['Notes on building things: architecture, design and what goes wrong.'],
+      es: ['Notas del blog.'],
+      en: ['Blog notes.'],
     },
   },
   {

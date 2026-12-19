@@ -1,3 +1,5 @@
+import type { L } from '../i18n/types'
+
 // ─── Site-wide SEO constants ───
 // Shared by the browser (`useHead`) and the build-time plugin
 // (`vite-plugins/seo.ts`), so the prerendered HTML and the client-side head
@@ -6,18 +8,25 @@
 export const SITE_URL = 'https://facupresa.com'
 export const SITE_NAME = 'Facundo Presa'
 
-export const DEFAULT_TITLE = 'Facundo Presa — Entrepreneur, Designer & Developer'
+export const DEFAULT_TITLE: L = {
+  en: 'Facundo Presa — Developer and designer',
+  es: 'Facundo Presa — Desarrollador y diseñador',
+}
 
 /**
  * First sentence is a self-contained definition ("X is a Y from Z"): it is the
  * span answer engines lift verbatim, and what search snippets truncate to.
  */
-export const DEFAULT_DESCRIPTION =
-  'Facundo Presa is an entrepreneur, designer and developer from Uruguay. Founder of WeFaber, building products end to end with Bun, TypeScript and React.'
+export const DEFAULT_DESCRIPTION: L = {
+  en: 'Facundo Presa is a software developer and designer from Uruguay. Founder of WeFaber, building products with Bun, TypeScript and React.',
+  es: 'Facundo Presa es desarrollador y diseñador de software de Uruguay. Fundador de WeFaber; construye productos con Bun, TypeScript y React.',
+}
 
 export const BLOG_TITLE = `Blog — ${SITE_NAME}`
-export const BLOG_DESCRIPTION =
-  'Thoughts on tech, design, and building things — writing by Facundo Presa on software architecture, engineering and shipping products.'
+export const BLOG_DESCRIPTION: L = {
+  en: 'Notes written by Facundo Presa.',
+  es: 'Notas escritas por Facundo Presa.',
+}
 
 export const TWITTER_HANDLE = '@faku_sys'
 
@@ -26,7 +35,10 @@ export const OG_IMAGE = {
   width: 1200,
   height: 630,
   type: 'image/png',
-  alt: 'Facundo Presa — Entrepreneur, Design, Programming',
+  alt: {
+    en: 'Facundo Presa, software developer and designer',
+    es: 'Facundo Presa, desarrollador y diseñador de software',
+  } satisfies L,
 } as const
 
 /**

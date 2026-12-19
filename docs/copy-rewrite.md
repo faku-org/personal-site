@@ -1,5 +1,22 @@
 # Propuesta de recorte de copy
 
+## Aplicado (2026-12-18)
+
+Aplicado al código con estas decisiones de Faku:
+
+1. Se quitó todo contenido personal (terapia, momentos bajos, familia, terceros).
+2. Se borró `posts/example-post.md`; el índice del blog muestra una línea corta con cero notas ("Todavía no hay notas." / "No posts yet.").
+3. No se nombra la marca anterior en ningún lado: WeFaber desde julio de 2025, con los hitos viejos fusionados en su historia.
+4. Sin temas de blog declarados; el blog queda vacío hasta que exista una nota.
+5. Parada Salto / roadmap: "El roadmap público todavía no está publicado." / "The public roadmap is not published yet."
+6. Colaboraciones solo de software y producto (los textos de colaboración se eliminaron según la propuesta).
+7. Stat de proyectos activos calculado desde los datos, etiqueta "Proyectos activos" / "Active projects".
+8. WeFaber solo proyectos propios, sin trabajo para clientes.
+9. Tagline "Desarrollador y diseñador" / "Developer and designer" en todo el sitio, SEO incluido.
+10. SEO y `llms.txt` en español e inglés (`llms.txt` y `llms-full.txt`: inglés primero, español bajo su propio título).
+
+Pendiente por forma de los datos (no se cambiaron tipos): `milestones[].when` de Talentum y `links[].label` siguen en inglés porque son `string`, no `L`.
+
 Auditoría de todo el texto visible del sitio (es y en), sin aplicar cambios.
 Fuentes: `src/config.ts`, `src/i18n/strings.ts`, `src/space/strings.ts`,
 `src/space/stops.ts` (líneas de viaje), `src/seo/site.ts`, `vite-plugins/seo.ts`,

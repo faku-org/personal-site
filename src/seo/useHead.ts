@@ -1,9 +1,11 @@
 import { useEffect } from 'react'
+import { useLocale } from '../i18n/useLocale'
+import { pick, type L } from '../i18n/types'
 import { OG_IMAGE, SITE_NAME, absoluteUrl, pageUrl } from './site'
 
 export interface HeadMeta {
-  title: string
-  description: string
+  title: string | L
+  description: string | L
   /** Route path, e.g. `/blog/some-post`. Becomes the canonical and `og:url`. */
   path: string
   type?: 'website' | 'article'
@@ -13,6 +15,10 @@ export interface HeadMeta {
 }
 
 type Restore = () => void
+
+function resolve(value: string | L, locale: 'en' | 'es'): string {
+  return typeof value === 'string' ? value : pick(value, locale)
+}
 
 function upsert(
   selector: string,
@@ -74,14 +80,18 @@ export function useHead({
   image,
   noindex = false,
 }: HeadMeta) {
+  const { locale } = useLocale()
+  const resolvedTitle = resolve(title, locale)
+  const resolvedDescription = resolve(description, locale)
+
   useEffect(() => {
     const url = pageUrl(path)
     const img = absoluteUrl(image ?? OG_IMAGE.path)
     const previousTitle = document.title
-    document.title = title
+    document.title = resolvedTitle
 
     const restores: Restore[] = [
-      meta('name', 'description', description),
+      meta('name', 'description', resolvedDescription),
       canonical(url),
       meta(
         'name',
@@ -90,12 +100,12 @@ export function useHead({
       ),
       meta('property', 'og:type', type),
       meta('property', 'og:site_name', SITE_NAME),
-      meta('property', 'og:title', title),
-      meta('property', 'og:description', description),
+      meta('property', 'og:title', resolvedTitle),
+      meta('property', 'og:description', resolvedDescription),
       meta('property', 'og:url', url),
       meta('property', 'og:image', img),
-      meta('name', 'twitter:title', title),
-      meta('name', 'twitter:description', description),
+      meta('name', 'twitter:title', resolvedTitle),
+      meta('name', 'twitter:description', resolvedDescription),
       meta('name', 'twitter:image', img),
     ]
 
@@ -103,5 +113,5 @@ export function useHead({
       document.title = previousTitle
       for (const restore of restores.reverse()) restore()
     }
-  }, [title, description, path, type, image, noindex])
+  }, [resolvedTitle, resolvedDescription, path, type, image, noindex])
 }

@@ -1,12 +1,19 @@
 import { Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import BlogIndex from './blog/BlogIndex'
 import BlogPost from './blog/BlogPost'
+import { DEFAULT_DESCRIPTION, DEFAULT_TITLE } from './seo/site'
+import { useHead } from './seo/useHead'
 import SceneStage from './space/SceneStage'
 import SpaceShell from './space/SpaceShell'
 import TimelinePage from './timeline/TimelinePage'
 import BackToTop from './ui/BackToTop'
 import Starfield from './ui/Starfield'
 import TopBar from './ui/TopBar'
+
+function HomeHead() {
+  useHead({ title: DEFAULT_TITLE, description: DEFAULT_DESCRIPTION, path: '/' })
+  return null
+}
 
 /**
  * The reading pages (timeline, blog): the same language as the map, over a calm, still starfield
@@ -35,7 +42,15 @@ function App() {
     <>
       <SceneStage active={pathname === '/'} />
       <Routes>
-        <Route path="/" element={<SpaceShell />} />
+        <Route
+          path="/"
+          element={
+            <>
+              <HomeHead />
+              <SpaceShell />
+            </>
+          }
+        />
         <Route element={<PageLayout />}>
           <Route path="/timeline" element={<TimelinePage />} />
           <Route path="/blog" element={<BlogIndex />} />

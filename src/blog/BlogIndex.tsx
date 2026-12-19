@@ -108,6 +108,17 @@ export default function BlogIndex() {
     })
   }, [posts, search, activeTags, dateFilter, seriesFilter])
 
+  if (posts.length === 0) {
+    return (
+      <section className="blog">
+        <header className="blog__head">
+          <h1 className="blog__title">Blog</h1>
+        </header>
+        <p className="blog-empty">{t(ui.blogNoPosts)}</p>
+      </section>
+    )
+  }
+
   return (
     <section className="blog">
       <header className="blog__head">

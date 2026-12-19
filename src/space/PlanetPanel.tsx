@@ -153,7 +153,6 @@ function StopContent({
   if (stop.kind === 'contact') {
     return (
       <>
-        <p className="panel__lead">{t(s.contactLead)}</p>
         <a className="btn btn--primary glass" href={`mailto:${siteConfig.email}`}>
           <MailIcon size={18} />
           <span>{siteConfig.email}</span>

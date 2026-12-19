@@ -67,7 +67,7 @@ export default function BlogPost() {
         }
       : {
           title: `Post not found — ${SITE_NAME}`,
-          description: 'This post does not exist.',
+          description: t(ui.blog404),
           path: `/blog/${slug ?? ''}`,
           noindex: true,
         },

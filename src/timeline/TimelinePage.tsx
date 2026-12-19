@@ -237,7 +237,6 @@ function Contact() {
           <br />
           {second}
         </h2>
-        <p className="tl__blurb">{t(siteConfig.footerSubtext)}</p>
       </header>
       <a className="btn btn--primary glass tl__mail" href={`mailto:${siteConfig.email}`}>
         <MailIcon size={18} />
