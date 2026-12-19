@@ -24,8 +24,8 @@ export const DEFAULT_DESCRIPTION: L = {
 
 export const BLOG_TITLE = `Blog — ${SITE_NAME}`
 export const BLOG_DESCRIPTION: L = {
-  en: 'Notes written by Facundo Presa.',
-  es: 'Notas escritas por Facundo Presa.',
+  en: 'Notes by Facundo Presa on building software: Bun, TypeScript, React, WebGPU and the products behind WeFaber.',
+  es: 'Notas de Facundo Presa sobre construir software: Bun, TypeScript, React, WebGPU y los productos de WeFaber.',
 }
 
 export const TWITTER_HANDLE = '@faku_sys'
@@ -47,6 +47,7 @@ export const OG_IMAGE = {
  */
 export function pageUrl(path: string): string {
   if (path === '/') return `${SITE_URL}/`
+  if (path.endsWith('.html')) return `${SITE_URL}${path.startsWith('/') ? path : `/${path}`}`
   return `${SITE_URL}${path.endsWith('/') ? path : `${path}/`}`
 }
 

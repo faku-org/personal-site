@@ -336,7 +336,6 @@ function homePage(posts: Post[]): Page {
       .join('\n        ')
     return `
       <section lang="${locale}">
-        <h1>${esc(siteConfig.name)}</h1>
         <p>${esc(pick(siteConfig.tagline, locale))}</p>
         <p>${esc(pick(DEFAULT_DESCRIPTION, locale))}</p>
         <h2>${esc(pick(background.heading, locale))}</h2>
@@ -371,6 +370,7 @@ function homePage(posts: Post[]): Page {
 
   const body = `
       <main data-prerender>
+        <h1>${esc(siteConfig.name)}</h1>
         ${sections}
       </main>
     `
@@ -402,7 +402,7 @@ function blogIndexPage(posts: Post[]): Page {
   const description = BLOG_DESCRIPTION.en
   const list =
     posts.length === 0
-      ? '<p>No posts yet.</p>'
+      ? `<p>${esc(description)}</p>\n        <p>No posts yet. The projects are on the home page, one planet per area of work, and the history is on <a href="/timeline">the timeline</a>.</p>`
       : `<ul>${posts
           .map(
             (p) =>
@@ -496,6 +496,44 @@ function postPage(post: Post): Page {
   }
 }
 
+function audioCreditsPage(): Page {
+  const path = '/audio/credits.html'
+  const description =
+    'Sources and licences of the space sounds on facupresa.com: NASA public domain and University of Iowa CC BY 4.0 recordings.'
+
+  return {
+    path,
+    title: 'Audio credits — Facundo Presa',
+    description,
+    type: 'website',
+    image: absoluteUrl(OG_IMAGE.path),
+    graph: [
+      website,
+      person,
+      {
+        '@type': 'WebPage',
+        '@id': `${pageUrl(path)}#webpage`,
+        url: pageUrl(path),
+        name: 'Audio credits — Facundo Presa',
+        description,
+        inLanguage: 'es',
+        isPartOf: { '@id': WEBSITE_ID },
+        author: { '@id': PERSON_ID },
+      },
+      breadcrumbs([
+        { name: 'Home', path: '/' },
+        { name: 'Audio credits', path },
+      ]),
+    ],
+    body: '',
+  }
+}
+
+function audioCreditsHtml(root: string): string {
+  const template = readFileSync(join(root, 'vite-plugins', 'audio-credits.html'), 'utf8')
+  return between(template, HEAD_START, HEAD_END, `\n    ${renderHead(audioCreditsPage())}\n    `)
+}
+
 /* ─── Machine-readable files ─── */
 
 function sitemap(posts: Post[]): string {
@@ -503,6 +541,12 @@ function sitemap(posts: Post[]): string {
   const entries = [
     { loc: pageUrl('/'), lastmod: undefined, changefreq: 'monthly', priority: '1.0' },
     { loc: pageUrl('/blog'), lastmod: newest, changefreq: 'weekly', priority: '0.6' },
+    {
+      loc: pageUrl('/audio/credits.html'),
+      lastmod: undefined,
+      changefreq: 'yearly',
+      priority: '0.3',
+    },
     ...posts.map((p) => ({
       loc: pageUrl(`/blog/${p.slug}`),
       lastmod: p.date,
@@ -625,6 +669,7 @@ export function seo(): Plugin {
         emit('blog/index.html', applyPage(template, blogIndexPage(posts)))
         for (const post of posts)
           emit(`blog/${post.slug}/index.html`, applyPage(template, postPage(post)))
+        emit('audio/credits.html', audioCreditsHtml(root))
         emit('sitemap.xml', sitemap(posts))
         emit('llms-full.txt', llmsFull(posts))
       },

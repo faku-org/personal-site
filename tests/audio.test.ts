@@ -268,8 +268,8 @@ describe('audio assets', () => {
     }
   })
 
-  test('credits exist (docs + public page)', () => {
+  test('credits exist (docs + generated page template)', () => {
     expect(statSync(join(root, 'docs', 'audio-credits.md')).size).toBeGreaterThan(500)
-    expect(statSync(join(root, 'public', 'audio', 'credits.html')).size).toBeGreaterThan(500)
+    expect(statSync(join(root, 'vite-plugins', 'audio-credits.html')).size).toBeGreaterThan(500)
   })
 })
