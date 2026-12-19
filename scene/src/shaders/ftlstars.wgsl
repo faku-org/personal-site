@@ -1,5 +1,10 @@
 // Velocity streaks: each star is a quad from its tail (deeper in z) to its
 // head. Trail length grows with velocity squared, so at rest they are dots.
+// With Distorsion on (`view.pad` = strength) star directions get relativistic
+// aberration toward the direction of travel, and their colour/brightness gets
+// the relativistic Doppler shift + D^3 beaming (clamped).
+
+import { blackbodyWB } from "./common.wgsl";
 
 struct View {
   aspect: f32,
@@ -16,19 +21,43 @@ struct View {
 
 // Project a star point expressed in the default camera frame (x right, y up,
 // z toward the viewer) through the rotated view camera + principal point.
-fn projectStar(p: vec3f, view: View) -> vec3f {
+fn projectStar(p: vec3f, view: View, beta: f32) -> vec3f {
   let right = view.camRight.xyz;
   let up = view.camUp.xyz;
   let fwd = view.camFwd.xyz;
-  let xc = p.x * right.x + p.y * right.y - p.z * right.z;
-  let yc = p.x * up.x + p.y * up.y - p.z * up.z;
-  let depth = p.x * fwd.x + p.y * fwd.y - p.z * fwd.z;
+  var xc = p.x * right.x + p.y * right.y - p.z * right.z;
+  var yc = p.x * up.x + p.y * up.y - p.z * up.z;
+  var depth = p.x * fwd.x + p.y * fwd.y - p.z * fwd.z;
+  if (beta > 1e-4) {
+    let len = sqrt(xc * xc + yc * yc + depth * depth);
+    let c = depth / max(len, 1e-4);
+    let cObs = clamp((c + beta) / (1.0 + beta * c), -1.0, 1.0);
+    let sRest = sqrt(max(1.0 - c * c, 0.0));
+    let sObs = sqrt(max(1.0 - cObs * cObs, 0.0));
+    let scale = clamp(sObs / max(sRest, 1e-3), 0.0, 3.0);
+    xc = xc * scale;
+    yc = yc * scale;
+    depth = len * cObs;
+  }
   let d = max(depth, 0.05);
   return vec3f(
     xc / (d * view.tanHalf * view.aspect) + view.lens.x,
     yc / (d * view.tanHalf) + view.lens.y,
     depth,
   );
+}
+
+// Observed cosine of the rest-frame direction p against the travel axis.
+fn observedCos(p: vec3f, view: View, beta: f32) -> f32 {
+  let right = view.camRight.xyz;
+  let up = view.camUp.xyz;
+  let fwd = view.camFwd.xyz;
+  let xc = p.x * right.x + p.y * right.y - p.z * right.z;
+  let yc = p.x * up.x + p.y * up.y - p.z * up.z;
+  let depth = p.x * fwd.x + p.y * fwd.y - p.z * fwd.z;
+  let len = max(sqrt(xc * xc + yc * yc + depth * depth), 1e-4);
+  let c = depth / len;
+  return clamp((c + beta) / (1.0 + beta * c), -1.0, 1.0);
 }
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var<storage, read> stars: array<vec4f>;
@@ -50,8 +79,10 @@ struct VOut {
   let trail = view.velocity * view.velocity * 24.0;
   let ztail = zw + trail;
   let xy = s.xy * 3.0;
-  let h3 = projectStar(vec3f(xy.x, xy.y, zw), view);
-  let t3 = projectStar(vec3f(xy.x, xy.y, ztail), view);
+  let strength = clamp(view.pad, 0.0, 1.0);
+  let beta = 0.82 * clamp(view.velocity, 0.0, 1.0) * strength;
+  let h3 = projectStar(vec3f(xy.x, xy.y, zw), view, beta);
+  let t3 = projectStar(vec3f(xy.x, xy.y, ztail), view, beta);
   let head = h3.xy;
   let tail = t3.xy;
 
@@ -84,9 +115,15 @@ struct VOut {
   out.across = sd[c];
   out.along = along;
 
+  let gamma = 1.0 / sqrt(max(1.0 - beta * beta, 1e-4));
+  let cObs = observedCos(vec3f(xy.x, xy.y, zw), view, beta);
+  let dop = 1.0 / (gamma * (1.0 - beta * cObs));
+  let dopTint = blackbodyWB(clamp(6500.0 * dop, 1000.0, 40000.0), 6500.0);
+  let beam = clamp(pow(dop, 3.0), 0.18, 2.6);
   let tint = mix(vec3f(1.0, 0.92, 0.80), vec3f(0.62, 0.80, 1.0), s.w);
-  let shifted = mix(tint, vec3f(0.55, 0.78, 1.0), view.velocity * 0.75);
-  let bright = (0.30 + 1.1 * s.w * s.w) * (1.0 + view.velocity * 0.9) * clamp(5.0 / zw, 0.4, 2.2);
+  let shifted = mix(tint, vec3f(0.55, 0.78, 1.0), view.velocity * 0.75) * dopTint;
+  let bright = (0.30 + 1.1 * s.w * s.w) * (1.0 + view.velocity * 0.9) *
+    clamp(5.0 / zw, 0.4, 2.2) * mix(1.0, beam, strength);
   out.color = shifted * bright * fadeFar / (1.0 + pxLen * 0.012);
   out.wpx = widthPx;
   out.lenPx = pxLen;

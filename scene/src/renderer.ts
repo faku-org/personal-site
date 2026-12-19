@@ -72,6 +72,7 @@ export interface Shaders {
   ftlSim: ShaderSource
   ftlStars: ShaderSource
   ftlBg: ShaderSource
+  ftlBlur: ShaderSource
   haze: ShaderSource
   bloomDown: ShaderSource
   bloomUp: ShaderSource
@@ -1012,6 +1013,14 @@ export function createRenderer(
       },
     },
   })
+  const ftlBlurH = effect(gpu, sh.ftlBlur, {
+    label: 'ftl-blur-h',
+    set: { samp, params: { texel: [1, 1], dir: [1, 0] } },
+  })
+  const ftlBlurV = effect(gpu, sh.ftlBlur, {
+    label: 'ftl-blur-v',
+    set: { samp, params: { texel: [1, 1], dir: [0, 1] } },
+  })
   const downs = Array.from({ length: MAX_BLOOM_MIPS }, (_, i) =>
     effect(gpu, sh.bloomDown, {
       label: `bloom-down-${i}`,
@@ -1034,10 +1043,10 @@ export function createRenderer(
         bloom: 0,
         exposure: 1,
         flash: 0,
-        ca: 0,
-        distort: 0,
-        blurAmt: 0,
+        edgeBlur: 0,
+        edgeR0: 0.5,
         time: 0,
+        pad: 0,
         glare: [0.5, 0.5, 0, 0],
         glareTint: [1, 1, 1, 0.2],
         tonemap: 0,
@@ -1058,6 +1067,8 @@ export function createRenderer(
     sceneA: Target
     sceneB: Target
     hazed: Target
+    blurA: Target
+    blurB: Target
     ldr: Target
     down: Target[]
     up: Target[]
@@ -1077,17 +1088,41 @@ export function createRenderer(
       sceneA: mk(size, 'scene-a'),
       sceneB: mk(size, 'scene-b'),
       hazed: mk(size, 'hazed'),
+      blurA: mk(
+        cfg.ftlBlurHalf
+          ? [Math.max(1, Math.ceil(size[0] / 2)), Math.max(1, Math.ceil(size[1] / 2))]
+          : size,
+        'blur-a',
+      ),
+      blurB: mk(
+        cfg.ftlBlurHalf
+          ? [Math.max(1, Math.ceil(size[0] / 2)), Math.max(1, Math.ceil(size[1] / 2))]
+          : size,
+        'blur-b',
+      ),
       ldr: target(gpu, { size, format: 'rgba8unorm', label: 'ldr' }),
       down: Array.from({ length: levels }, (_, i) => mk(lv(i), `down-${i}`)),
       up: Array.from({ length: levels - 1 }, (_, i) => mk(lv(i), `up-${i}`)),
     }
   }
   const destroyTargets = (t: T) => {
-    for (const x of [t.scene, t.sceneA, t.sceneB, t.hazed, t.ldr, ...t.down, ...t.up])
+    for (const x of [
+      t.scene,
+      t.sceneA,
+      t.sceneB,
+      t.hazed,
+      t.blurA,
+      t.blurB,
+      t.ldr,
+      ...t.down,
+      ...t.up,
+    ])
       (x as unknown as { destroy?: () => void }).destroy?.()
   }
   const bind = () => {
     haze.set({ scene: tg.scene })
+    ftlBlurH.set({ src: tg.hazed, params: { texel: tg.blurA.texelSize, dir: [1, 0] } })
+    ftlBlurV.set({ src: tg.blurA, params: { texel: tg.blurB.texelSize, dir: [0, 1] } })
     for (let i = 0; i < levels; i++) {
       const src = i === 0 ? tg.hazed : tg.down[i - 1]!
       downs[i]!.set({ src, params: { texel: src.texelSize } })
@@ -1101,6 +1136,7 @@ export function createRenderer(
     composite.set({
       scene: tg.hazed,
       bloomTex: tg.up[0]!,
+      blurTex: tg.blurB,
       params: { aspect: size[0] / size[1], bloomNorm: 1 / levels },
     })
     fxaa.set({ src: tg.ldr, params: { texel: [1 / size[0], 1 / size[1]] } })
@@ -1435,12 +1471,15 @@ export function createRenderer(
         camRight: [...cam.right, 0],
         camUp: [...cam.up, 0],
         camFwd: [...cam.fwd, 0],
-        lens: [lx, ly, 0, 0] as [number, number, number, number],
+        // lens.z = Distorsion strength: 0 turns off aberration/Doppler.
+        lens: [lx, ly, cfg.hazeStrength, 0] as [number, number, number, number],
       }
       ftlBg.set({
         params: { aspect, tanHalf, velocity: st.velocity, scroll: st.scroll, ...basis },
       })
-      ftlStars.set({ view: { aspect, tanHalf, velocity: st.velocity, ...basis } })
+      ftlStars.set({
+        view: { aspect, tanHalf, velocity: st.velocity, pad: cfg.hazeStrength, ...basis },
+      })
       ftlSim.set({
         params: { dt: st.dt, velocity: st.velocity, count: cfg.ftlStars, frameIndex: frameIndex++ },
       })
@@ -1529,8 +1568,16 @@ export function createRenderer(
     const m = mixing ? st.mix : 0
     const aspect = size[0] / size[1]
 
-    // The haze pass only carries the FTL exit burst (so it blooms) and the
-    // reserved warp-bubble slot; background lensing is per ray in the scene
+    const ftlW = (st.a === 'ftl' ? 1 - m : 0) + (st.b === 'ftl' ? m : 0)
+    const v = st.velocity * ftlW
+    // Warp-bubble wall follows the FOV (fixed ~25 deg bubble half-angle).
+    const ftlTanHalf = tanOf(st.fovDeg)
+    const ringR = Math.min(0.9, Math.max(0.25, Math.tan((25 * Math.PI) / 180) / ftlTanHalf))
+    const ringOn = cfg.motion && cfg.ftlRing && cfg.hazeStrength > 0 && v > 0.001
+    const chromaUv = 0.75 / size[1]
+
+    // The haze pass carries the FTL exit burst (so it blooms) and the
+    // warp-bubble lens ring; background lensing is per ray in the scene
     // shaders (cfg.hazeStrength is passed to them).
     haze.set({
       params: {
@@ -1538,11 +1585,17 @@ export function createRenderer(
         aspect,
         burst: st.flash,
         pad: 0,
-        warpC: [0.5, 0.5, 0, 0],
-        warpP: [0, 0, 0, 0],
+        warpC: [0.5, 0.5, 0, ringOn ? 3 : 0],
+        warpP: [ringOn ? v : 0, ringR, 0.022, chromaUv],
       },
     })
     f.pass({ target: tg.hazed, clear: CLEAR, ...span('haze') }, (p) => p.draw(haze))
+    // Edge blur (separable, full or half res) only while moving under motion.
+    const blurOn = cfg.motion && v > 0.001
+    if (blurOn) {
+      f.pass({ target: tg.blurA, clear: CLEAR, ...span('ftlblur-h') }, (p) => p.draw(ftlBlurH))
+      f.pass({ target: tg.blurB, clear: CLEAR, ...span('ftlblur-v') }, (p) => p.draw(ftlBlurV))
+    }
     // Bloom contributes nothing at 0 %: skip the whole pyramid.
     const bloomMix = lerp(la.bloom, lb.bloom, m) * cfg.bloomGain
     if (bloomMix > 0) {
@@ -1566,8 +1619,6 @@ export function createRenderer(
     const tint =
       domId === 'pulsar' ? blackbodyRGB(st.pulsar?.tempK ?? st.starK ?? PULSAR_K) : dominant.tint
 
-    const ftlW = (st.a === 'ftl' ? 1 - m : 0) + (st.b === 'ftl' ? m : 0)
-    const v = st.velocity * ftlW
     composite.set({
       params: {
         aspect,
@@ -1577,10 +1628,10 @@ export function createRenderer(
           2 ** (st.adaptEV ?? 0) *
           cfg.exposure,
         flash: st.flash * 0.04,
-        ca: 0.06 * v,
-        distort: 0.16 * v,
-        blurAmt: 0.16 * v * v,
+        edgeBlur: cfg.motion ? v : 0,
+        edgeR0: ringR,
         time: st.time,
+        pad: 0,
         glare: [gpos[0], gpos[1], veil, burst],
         glareTint: [...tint, dominant.spike * cfg.veilGain],
         tonemap: opts.tonemap ?? lerp(la.tonemap, lb.tonemap, m),
@@ -1713,6 +1764,8 @@ export function createRenderer(
       ftlSim.compile(),
       ftlStars.compile(tg.scene),
       ftlBg.compile(tg.scene),
+      ftlBlurH.compile(tg.blurA),
+      ftlBlurV.compile(tg.blurB),
       haze.compile(tg.hazed),
       downs[0]!.compile(tg.down[0]!),
       ups[0]!.compile(tg.up[0]!),
@@ -1725,9 +1778,10 @@ export function createRenderer(
   // Live settings: counts, steps and gains are read per frame; only a change of
   // the bloom pyramid depth needs new targets.
   function setConfig(next: RenderConfig) {
+    const halfChanged = next.ftlBlurHalf !== cfg.ftlBlurHalf
     cfg = next
-    if (next.bloomMips !== levels) {
-      levels = next.bloomMips
+    if (next.bloomMips !== levels || halfChanged) {
+      if (next.bloomMips !== levels) levels = next.bloomMips
       const old = tg
       tg = makeTargets()
       bind()

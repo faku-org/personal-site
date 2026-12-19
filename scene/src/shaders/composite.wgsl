@@ -1,8 +1,8 @@
-// Final pass: FTL tunnel distortion / radial blur / chromatic aberration,
-// energy-conserving bloom mix, lens response (soft veiling glare + restrained
-// 6-spike diffraction starburst at the light source, which may sit off
-// screen), exposure, filmic tonemap (AgX by default, ACES fitted optional),
-// display encoding, dither.
+// Final pass: FTL warp-bubble edge blur (mip/separable blur mixed in only
+// toward the screen edges; the centre stays sharp), energy-conserving bloom
+// mix, lens response (soft veiling glare + restrained 6-spike diffraction
+// starburst at the light source, which may sit off screen), exposure, filmic
+// tonemap (AgX by default, ACES fitted optional), display encoding, dither.
 
 import { hash1 } from "@vgpu/wgsl-std/hash";
 
@@ -11,10 +11,10 @@ struct Params {
   bloom: f32,
   exposure: f32,
   flash: f32,
-  ca: f32,
-  distort: f32,
-  blurAmt: f32,
+  edgeBlur: f32,    // strength 0..1 of the edge-masked blurred mix (velocity-scaled)
+  edgeR0: f32,      // warp-bubble wall radius in isotropic uv-y units
   time: f32,
+  pad: f32,
   glare: vec4f,     // xy = source in uv (may be outside 0..1), z = veiling, w = starburst
   glareTint: vec4f, // rgb tint, w = spike length (uv units)
   tonemap: f32,     // 0 = AgX, 1 = ACES fitted
@@ -26,6 +26,7 @@ struct Params {
 @group(0) @binding(1) var bloomTex: texture_2d<f32>;
 @group(0) @binding(2) var samp: sampler;
 @group(0) @binding(3) var<uniform> params: Params;
+@group(0) @binding(4) var blurTex: texture_2d<f32>;
 
 // --- AgX (Sobotka), minimal polynomial fit (Wrensch). Output is display-encoded.
 fn agxContrast(x: vec3f) -> vec3f {
@@ -82,6 +83,12 @@ fn sampleHdr(uv: vec2f) -> vec3f {
   return mix(s, b, params.bloom);
 }
 
+fn sampleHdrBlur(uv: vec2f) -> vec3f {
+  let s = textureSampleLevel(blurTex, samp, uv, 0.0).rgb;
+  let b = textureSampleLevel(bloomTex, samp, uv, 0.0).rgb * params.bloomNorm;
+  return mix(s, b, params.bloom);
+}
+
 fn starburst(uv: vec2f) -> vec3f {
   let d = (uv - params.glare.xy) * vec2f(params.aspect, 1.0);
   let r2 = dot(d, d);
@@ -112,22 +119,13 @@ fn starburst(uv: vec2f) -> vec3f {
   let c0 = vec2f(0.5, 0.5);
   let d = (uv - c0) * vec2f(params.aspect, 1.0);
   let r2 = dot(d, d);
-  let warp = 1.0 - params.distort * r2;
-  let cuv = c0 + (uv - c0) * warp;
-  let toCenter = (c0 - cuv);
-  var col = vec3f(0.0);
-  if (params.blurAmt > 0.0 || params.ca > 0.0) {
-    let n = 7;
-    var acc = vec3f(0.0);
-    for (var i = 0; i < n; i = i + 1) {
-      let f = (f32(i) / f32(n - 1)) - 0.5;
-      let o = toCenter * f * params.blurAmt;
-      let ca = (cuv - c0) * (params.ca * r2);
-      acc = acc + vec3f(sampleHdr(cuv + o + ca).r, sampleHdr(cuv + o).g, sampleHdr(cuv + o - ca).b);
+  var col = sampleHdr(uv);
+  if (params.edgeBlur > 0.0) {
+    let rr = sqrt(r2) / max(params.edgeR0, 0.01);
+    let mask = min(smoothstep(0.45, 1.10, rr) * params.edgeBlur, 1.0);
+    if (mask > 0.0) {
+      col = mix(col, sampleHdrBlur(uv), mask);
     }
-    col = acc / f32(n);
-  } else {
-    col = sampleHdr(cuv);
   }
 
   col = col + starburst(uv);

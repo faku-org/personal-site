@@ -117,6 +117,9 @@ describe('apply: tier mapping', () => {
       atmoLightSteps: 6,
       exposure: 1,
       fxaa: true,
+      ftlRing: true,
+      ftlBlurHalf: false,
+      motion: true,
     })
   })
 
@@ -132,6 +135,10 @@ describe('apply: tier mapping', () => {
     expect(hi.ftlStars).toBe(15000)
     expect(lo.coronaSteps).toBeLessThan(hi.coronaSteps)
     expect(lo.atmoViewSteps * lo.atmoLightSteps).toBeLessThan(hi.atmoViewSteps * hi.atmoLightSteps)
+    expect(lo.ftlRing).toBe(false)
+    expect(lo.ftlBlurHalf).toBe(true)
+    expect(hi.ftlRing).toBe(true)
+    expect(hi.ftlBlurHalf).toBe(false)
   })
 
   test('effects follow the tier unless overridden', () => {
