@@ -155,10 +155,11 @@ export const s = {
     es: 'Sonido dentro de la nave y la radio de cada planeta.',
     en: "Sound inside the ship and each planet's radio.",
   },
-  soundSoon: {
-    es: 'El audio todavía no está. El ajuste se guarda igual.',
-    en: 'Audio is not in yet. The setting is saved anyway.',
+  soundCredits: {
+    es: 'Grabaciones de NASA y la Universidad de Iowa (CC BY 4.0); el resto es sintetizado.',
+    en: 'Recordings by NASA and the University of Iowa (CC BY 4.0); the rest is synthesized.',
   },
+  soundCreditsLink: { es: 'Ver créditos de audio', en: 'Audio credits' },
   volume: { es: 'Volumen', en: 'Volume' },
 } satisfies Record<string, L<unknown>>
 

@@ -847,15 +847,27 @@
 }
 
 .settings__status,
-.settings__soon {
+.settings__credits {
   margin-top: -14px;
   font-size: var(--text-caption);
   color: var(--color-ink-2);
 }
 
-.settings__soon {
+.settings__credits {
   margin-top: 0;
-  font-style: italic;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+}
+
+.settings__credit-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .settings__foot {
