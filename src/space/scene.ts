@@ -104,6 +104,8 @@ export interface SceneView {
   /** Where the camera is (the destination while travelling). */
   body: BodyId
   trip: Trip | null
+  /** The arrival approach path (fly-around / Sun drop) is playing. */
+  approach: boolean
   camera: CameraMode
   live: boolean
   fallback: FallbackReason | null
@@ -111,7 +113,14 @@ export interface SceneView {
 
 // One view store per page, fed by the controller's events from the moment it exists, so every
 // component (stage, shell) reads the same state without its own subscription.
-let view: SceneView = { body: 'sol', trip: null, camera: 'focus', live: false, fallback: null }
+let view: SceneView = {
+  body: 'sol',
+  trip: null,
+  approach: false,
+  camera: 'focus',
+  live: false,
+  fallback: null,
+}
 const viewListeners = new Set<() => void>()
 
 function setView(next: Partial<SceneView>) {
@@ -140,10 +149,14 @@ function trackView(scene: SceneController) {
             arrival: e.arrival,
             startedAt: performance.now(),
           },
+          approach: false,
         })
         break
       case 'travel-end':
         setView({ body: e.at, trip: null })
+        break
+      case 'approach':
+        setView({ approach: e.active })
         break
       case 'camera':
         setView({ camera: e.mode })

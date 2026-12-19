@@ -27,7 +27,7 @@
 
 import { perlin3d } from "@vgpu/wgsl-std/noise/perlin";
 import { hash1 } from "@vgpu/wgsl-std/hash";
-import { starfield, rotY, spaceColor, limbRefract } from "./common.wgsl";
+import { starfield, rotY, spaceColor, limbRefract, sunDisc } from "./common.wgsl";
 
 struct Params {
   time: f32,
@@ -44,6 +44,7 @@ struct Params {
   camUp: vec4f,
   camFwd: vec4f,
   quality: vec4f, // x = atmosphere view steps, y = sun steps per view step
+  lens: vec4f, // xy = principal-point offset (NDC), full viewport covered
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var samp: sampler;
@@ -654,7 +655,7 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f, pixAng: f32, mu: f32, dist: f32) -> 
   let fwd = normalize(params.camFwd.xyz);
   let right = normalize(params.camRight.xyz);
   let up = normalize(params.camUp.xyz);
-  let ndc = vec2f((uv.x * 2.0 - 1.0) * params.aspect, (1.0 - uv.y * 2.0));
+  let ndc = vec2f(((uv.x * 2.0 - 1.0) - params.lens.x) * params.aspect, (1.0 - uv.y * 2.0) - params.lens.y);
   let rd = normalize(fwd + (right * ndc.x + up * ndc.y) * params.tanHalf);
   let L = normalize(params.sunDir.xyz);
   let lLocal = normalize(toLocal(L));
@@ -674,17 +675,8 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f, pixAng: f32, mu: f32, dist: f32) -> 
   let skyBase = spaceColor + starfield(rdS, 1.0, pixAng) * 1.3;
   var skyCol = skyBase;
 
-  // Sun disc + glare when looking sunward.
-  let sunDot = dot(rdS, L);
-  if (sunDot > 0.90) {
-    let ang = acos(clamp(sunDot, -1.0, 1.0));
-    let disc = 1.0 - smoothstep(0.028, 0.036, ang);
-    // Both terms are multiplied by a fade that reaches exactly 0 well inside the
-    // 0.90 cutoff (ang = 0.451), so there is no visible dome edge.
-    let fade = 1.0 - smoothstep(0.20, 0.44, ang);
-    let glow = (10.0 * exp(-pow(ang / 0.035, 2.0)) + 0.5 * exp(-pow(ang / 0.22, 2.0))) * fade;
-    skyCol = skyCol + vec3f(1.0, 0.93, 0.82) * (disc * 26.0 + glow) * 0.16 * params.radiance;
-  }
+  // Sun disc (small, bright, limb-darkened) + glare when looking sunward.
+  skyCol = skyCol + sunDisc(rdS, L, 0.012, pixAng, 1.0) * 0.16 * params.radiance;
 
   // --- Galilean moons (Jupiter) ---
   var bestT = 1e9;

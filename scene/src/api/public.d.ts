@@ -2,6 +2,9 @@
 // here and never reads the renderer or its WGSL. `index.ts` is checked against this file in the
 // scene's own build (see the assertion at its end), so the two cannot drift. `SceneController` (with
 // `bodyScreen`, the per-frame projection of the framed body) comes from `contract.ts`.
+// `setViewInset` is a principal-point (off-axis) camera offset, not a canvas transform: the canvas stays
+// full-viewport, the body is centred in the free area and framed to fit it (240 ms eased, cut under
+// reduced motion). `skipTravel` also skips an active arrival approach; `approach` events report it.
 
 import type { SceneController, SceneControllerOptions } from './contract'
 

@@ -7,7 +7,7 @@
 
 import { perlin3d } from "@vgpu/wgsl-std/noise/perlin";
 import { hash1 } from "@vgpu/wgsl-std/hash";
-import { starfield, rotY, cameraRay, spaceColor, blackbodyWB, fbm3 } from "./common.wgsl";
+import { starfield, rotY, spaceColor, blackbodyWB, fbm3 } from "./common.wgsl";
 
 struct Params {
   time: f32,
@@ -20,6 +20,11 @@ struct Params {
   radiance: f32,
   flashDir: vec4f,
   quality: vec4f, // x = corona raymarch steps
+  camPos: vec4f,
+  camRight: vec4f,
+  camUp: vec4f,
+  camFwd: vec4f,
+  lens: vec4f, // xy = principal-point offset (NDC)
 }
 @group(0) @binding(0) var<uniform> params: Params;
 
@@ -220,8 +225,9 @@ fn chromosphere(rho: f32, a: f32, t: f32) -> vec3f {
 }
 
 @fragment fn fs_main(@location(0) uv: vec2f, @builtin(position) frag: vec4f) -> @location(0) vec4f {
-  let rd = cameraRay(uv, params.aspect, params.tanHalf);
-  let ro = vec3f(0.0, 0.0, params.dist);
+  let ndc = vec2f((uv.x * 2.0 - 1.0 - params.lens.x) * params.aspect, (1.0 - uv.y * 2.0) - params.lens.y);
+  let rd = normalize(params.camFwd.xyz + (params.camRight.xyz * ndc.x + params.camUp.xyz * ndc.y) * params.tanHalf);
+  let ro = params.camPos.xyz;
   let b = dot(ro, rd);
   let c = dot(ro, ro) - 1.0;
   let disc = b * b - c;
@@ -230,8 +236,9 @@ fn chromosphere(rho: f32, a: f32, t: f32) -> vec3f {
   // Angular footprint of one pixel (uniform control flow).
   let pixAng = abs(dpdy(uv.y)) * 2.0 * params.tanHalf;
   // Signed distance to the photosphere limb in pixels: d(rho)/d(angle) =
-  // sqrt(dist^2 - rho^2) for a sphere centred on the optical axis.
-  let limbGrad = max(pixAng * sqrt(max(params.dist * params.dist - rho * rho, 1e-4)), 1e-6);
+  // sqrt(dist^2 - rho^2) for a sphere centred at the origin.
+  let dist = length(ro);
+  let limbGrad = max(pixAng * sqrt(max(dist * dist - rho * rho, 1e-4)), 1e-6);
   let px = limbGrad;
   let jitter = hash1(dot(frag.xy, vec2f(0.1031, 0.11369)));
   let a = atan2(rd.y, rd.x);

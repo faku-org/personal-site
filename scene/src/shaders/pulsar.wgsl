@@ -7,7 +7,7 @@
 import { perlin3d } from "@vgpu/wgsl-std/noise/perlin";
 import { voronoi3d } from "@vgpu/wgsl-std/noise";
 import { hash1 } from "@vgpu/wgsl-std/hash";
-import { starfield, rotAxis, cameraRay, spaceColor, bodyFrame, blackbodyWB } from "./common.wgsl";
+import { starfield, rotAxis, spaceColor, bodyFrame, blackbodyWB } from "./common.wgsl";
 
 struct Params {
   time: f32,
@@ -27,6 +27,11 @@ struct Params {
   diskI: f32, // accretion disk intensity 0..1.5
   diskOn: f32, // 1 = disk visible
   pad2: f32,
+  camPos: vec4f,
+  camRight: vec4f,
+  camUp: vec4f,
+  camFwd: vec4f,
+  lens: vec4f, // xy = principal-point offset (NDC)
 }
 @group(0) @binding(0) var<uniform> params: Params;
 
@@ -155,8 +160,12 @@ fn accretionDisk(
 }
 
 @fragment fn fs_main(@location(0) uv: vec2f, @builtin(position) frag: vec4f) -> @location(0) vec4f {
-  let rd = cameraRay(uv, params.aspect, params.tanHalf);
-  let ro = vec3f(0.0, 0.0, params.dist);
+  let fwd = normalize(params.camFwd.xyz);
+  let right = normalize(params.camRight.xyz);
+  let up = normalize(params.camUp.xyz);
+  let ndc = vec2f(((uv.x * 2.0 - 1.0) - params.lens.x) * params.aspect, (1.0 - uv.y * 2.0) - params.lens.y);
+  let rd = normalize(fwd + (right * ndc.x + up * ndc.y) * params.tanHalf);
+  let ro = params.camPos.xyz;
   let omega = normalize(params.omega.xyz);
   let frame = bodyFrame(omega, params.incl);
   let mw = rotAxis(frame.m, omega, params.phase);
@@ -165,7 +174,8 @@ fn accretionDisk(
   let rho = sqrt(max(dot(ro, ro) - b * b, 0.0));
   // Angular footprint of one pixel (uniform control flow).
   let pixAng = abs(dpdy(uv.y)) * 2.0 * params.tanHalf;
-  let limbGrad = max(pixAng * sqrt(max(params.dist * params.dist - rho * rho, 1e-4)), 1e-6);
+  let dist = length(ro);
+  let limbGrad = max(pixAng * sqrt(max(dist * dist - rho * rho, 1e-4)), 1e-6);
   let px = limbGrad;
 
   // Apparent radius of a star of radius 1 with rs/R = compactness.
@@ -174,12 +184,13 @@ fn accretionDisk(
 
   // Background: lensed starfield. Surface brightness is conserved; stars are
   // only stretched (sigma follows the tangential magnification).
-  let theta = acos(clamp(-rd.z, -1.0, 1.0));
+  let theta = acos(clamp(dot(rd, fwd), -1.0, 1.0));
   let te2 = params.thetaE * params.thetaE;
   let thS = theta - te2 / max(theta, 1e-4);
   let stretch = clamp(theta / max(abs(thS), 1e-4), 1.0, 4.0);
-  let az = normalize(rd.xy + vec2f(1e-6, 0.0));
-  let src = vec3f(sin(thS) * az.x, sin(thS) * az.y, -cos(thS));
+  let localXY = vec2f(dot(rd, right), dot(rd, up));
+  let az = normalize(localXY + vec2f(1e-6, 0.0));
+  let src = right * (sin(thS) * az.x) + up * (sin(thS) * az.y) + fwd * cos(thS);
   var col = spaceColor + starfield(src, stretch, pixAng) * 0.8;
 
   // Star surface.

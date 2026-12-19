@@ -4,12 +4,16 @@
 // Real today: init / fallback, setBody, travelTo (FTL with a held cruise so the host can show the
 // destination's stories), arrive (first-load FTL exit), skipTravel, settings + auto quality, pause,
 // posters, stats.
+// Orbit camera: pointer/touch drag + wheel/pinch zoom around the current body (per-scene damped orbit,
+// idle return to the slow drift). Arrival approach paths play after the FTL transit ends (or `arrive`):
+// spline fly-around for planets/Earth/moon, drop from above for the Sun; both skippable.
 // STUB (approximated until the renderer grows a solar-system scene, see docs/scene-architecture.md):
-// - `map` camera renders the Sun; `orbit` behaves like `focus`.
+// - `map` camera renders the Sun.
 // - `bodyScreen` / `bodyScreenCircle` use the renderer's projection (`getBodyScreen`) when the renderer has
 //   it, and a per-body estimate of the framed body otherwise.
 // - `pick` hits only the framed body.
-// - `setViewInset` shifts the canvas element (CSS translate) instead of the camera's principal point.
+// `setViewInset` moves the camera's principal point (off-axis projection, canvas stays full-viewport) and
+// scales the framing so the body fits the free area; inset changes animate over 240 ms.
 
 import * as vgpu from 'vgpu'
 import type { FrameLoopHandle, Gpu, InitOptions, Surface, Timer } from 'vgpu'
@@ -34,6 +38,16 @@ import {
 import { initAuto, rollingMean, stepAuto, type AutoState } from '../settings/auto'
 import type { Tier } from '../settings/schema'
 import { createSettingsStore } from '../settings/store'
+import {
+  approachKind,
+  approachPose,
+  clamp,
+  computeView,
+  sceneDefaultOrbit,
+  zoomBounds,
+  type OrbitPose,
+  type ViewProjection,
+} from '../camera'
 import { EARTH_URLS, PLANET_URLS, posterUrl } from './assets'
 import type {
   BodyId,
@@ -76,6 +90,66 @@ const ADAPT_AT = 1.9
 const DEFAULT_TRIP_MS = 6500
 const DEFAULT_ARRIVAL_MS = 3400
 const ADAPT_TAU = 0.8
+const APPROACH_MS = 3500
+const SUN_APPROACH_MS = 3000
+const INSET_MS = 240
+const IDLE_RETURN_MS = 6000
+const MAX_EL = (80 * Math.PI) / 180
+
+function cubicBezierEase(x1: number, y1: number, x2: number, y2: number) {
+  const cx = 3 * x1
+  const bx = 3 * (x2 - x1) - cx
+  const ax = 1 - cx - bx
+  const cy = 3 * y1
+  const by = 3 * (y2 - y1) - cy
+  const ay = 1 - cy - by
+  const sampleX = (u: number) => ((ax * u + bx) * u + cx) * u
+  const sampleY = (u: number) => ((ay * u + by) * u + cy) * u
+  const sampleDX = (u: number) => (3 * ax * u + 2 * bx) * u + cx
+  return (t: number) => {
+    const x = clamp(t, 0, 1)
+    let u = x
+    for (let i = 0; i < 8; i++) {
+      const err = sampleX(u) - x
+      if (Math.abs(err) < 1e-6) break
+      const d = sampleDX(u)
+      if (Math.abs(d) < 1e-6) break
+      u = clamp(u - err / d, 0, 1)
+    }
+    let lo = 0
+    let hi = 1
+    if (Math.abs(sampleX(u) - x) > 1e-4) {
+      for (let i = 0; i < 24; i++) {
+        const mid = (lo + hi) * 0.5
+        if (sampleX(mid) < x) lo = mid
+        else hi = mid
+      }
+      u = (lo + hi) * 0.5
+    }
+    return sampleY(u)
+  }
+}
+const insetEase = cubicBezierEase(0.2, 0, 1, 1)
+
+interface Approach {
+  kind: 'orbit' | 'sun'
+  scene: SceneId
+  t0: number
+  durationMs: number
+  guard?: number
+}
+
+interface OrbitInput {
+  offAz: number
+  offEl: number
+  dist: number
+  distTarget: number
+  velAz: number
+  velEl: number
+  lastInput: number
+  returning: boolean
+  dragging: boolean
+}
 const STILL_TIME: Record<SceneId, number> = {
   sol: 9.0,
   pulsar: 0.31,
@@ -182,6 +256,30 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
   let phase: ScenePhase = 'booting'
   let cameraMode: CameraMode = 'focus'
   let inset: Required<ViewInset> = { left: 0, right: 0, bottom: 0 }
+  let insetCur: Required<ViewInset> = { left: 0, right: 0, bottom: 0 }
+  let insetFrom: Required<ViewInset> = { left: 0, right: 0, bottom: 0 }
+  let insetT0 = 0
+  let insetAnim = false
+  let cssW = 1
+  let cssH = 1
+  let approach: Approach | undefined
+  const orbit: OrbitInput = {
+    offAz: 0,
+    offEl: 0,
+    dist: 0,
+    distTarget: 0,
+    velAz: 0,
+    velEl: 0,
+    lastInput: -1e9,
+    returning: false,
+    dragging: false,
+  }
+  const pointers = new Map<number, { x: number; y: number }>()
+  let dragLast: { x: number; y: number; t: number } | null = null
+  let pinchPrev = 0
+  let dragged = false
+  let suppressPickUntil = 0
+  let idleCutTimer: number | undefined
   let simTime = 0
   let scroll = 0
   let lastNow = 0
@@ -193,13 +291,410 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
   const capabilities = (): SceneCapabilities => ({
     live: ready && R.sceneEnabled,
     map: false,
-    freeCamera: false,
+    freeCamera: true,
     picking: 'focused',
     exactScreenCircles: typeof screenSource()?.getBodyScreen === 'function',
   })
 
   // The scene the camera frames: the Sun stands in for the map until the renderer has one.
   const framed = (): SceneId => (cameraMode === 'map' ? 'sol' : scene)
+
+  // --- Orbit camera + approach paths + view inset ---------------------------------------------
+
+  function measureCss() {
+    if (!canvas) return
+    const w = canvas.clientWidth
+    const h = canvas.clientHeight
+    if (w > 0) cssW = w
+    if (h > 0) cssH = h
+  }
+
+  function insetAt(now: number): Required<ViewInset> {
+    if (!insetAnim || isReduced()) return insetCur
+    const t = clamp((now - insetT0) / INSET_MS, 0, 1)
+    if (t >= 1) {
+      insetCur = { ...inset }
+      insetAnim = false
+      return insetCur
+    }
+    const e = insetEase(t)
+    insetCur = {
+      left: insetFrom.left + (inset.left - insetFrom.left) * e,
+      right: insetFrom.right + (inset.right - insetFrom.right) * e,
+      bottom: insetFrom.bottom + (inset.bottom - insetFrom.bottom) * e,
+    }
+    return insetCur
+  }
+
+  function viewAt(now: number, dominant: SceneId): ViewProjection {
+    if (cssW <= 1 || cssH <= 1) measureCss()
+    return computeView(dominant, cssW, cssH, insetAt(now))
+  }
+
+  function cancelIdleCut() {
+    if (idleCutTimer !== undefined) {
+      window.clearTimeout(idleCutTimer)
+      idleCutTimer = undefined
+    }
+  }
+
+  function resetOrbit(id: SceneId = framed()) {
+    orbit.offAz = 0
+    orbit.offEl = 0
+    orbit.velAz = 0
+    orbit.velEl = 0
+    orbit.returning = false
+    orbit.dragging = false
+    const base = sceneDefaultOrbit(id, simTime)
+    orbit.dist = base.dist
+    orbit.distTarget = base.dist
+    orbit.lastInput = -1e9
+    cancelIdleCut()
+  }
+
+  function releasePointers() {
+    if (canvas) {
+      for (const id of pointers.keys()) {
+        try {
+          canvas.releasePointerCapture(id)
+        } catch {
+          // already released
+        }
+      }
+    }
+    pointers.clear()
+    orbit.dragging = false
+    dragLast = null
+    pinchPrev = 0
+    orbit.velAz = 0
+    orbit.velEl = 0
+    cancelIdleCut()
+  }
+
+  function noteInput(now: number) {
+    orbit.lastInput = now
+    orbit.returning = false
+    cancelIdleCut()
+  }
+
+  function scheduleIdleCut() {
+    if (!isReduced()) return
+    cancelIdleCut()
+    idleCutTimer = window.setTimeout(() => {
+      idleCutTimer = undefined
+      if (!isReduced() || trip || approach || pointers.size > 0) return
+      const id = framed()
+      const base = sceneDefaultOrbit(id, simTime)
+      orbit.offAz = 0
+      orbit.offEl = 0
+      orbit.velAz = 0
+      orbit.velEl = 0
+      if (id !== 'ftl') {
+        orbit.dist = base.dist
+        orbit.distTarget = base.dist
+      }
+      renderStillOnce()
+    }, IDLE_RETURN_MS)
+  }
+
+  function orbitInputAllowed(): boolean {
+    return !!ready && R.sceneEnabled && !trip && !approach && !paused && !disposed
+  }
+
+  function pointerDistance() {
+    const ps = [...pointers.values()]
+    if (ps.length < 2) return 0
+    return Math.hypot(ps[0]!.x - ps[1]!.x, ps[0]!.y - ps[1]!.y)
+  }
+
+  function applyDrag(dx: number, dy: number, dt: number, now: number) {
+    const id = framed()
+    const sens = 2.6 / Math.max(320, Math.min(cssW, cssH))
+    const dAz = -dx * sens
+    const dEl = dy * sens
+    orbit.offAz += dAz
+    orbit.offEl += dEl
+    const base = sceneDefaultOrbit(id, simTime)
+    orbit.offEl = clamp(orbit.offEl, -MAX_EL - base.el, MAX_EL - base.el)
+    if (dt > 0.001) {
+      orbit.velAz = orbit.velAz * 0.5 + clamp(dAz / dt, -8, 8) * 0.5
+      orbit.velEl = orbit.velEl * 0.5 + clamp(dEl / dt, -8, 8) * 0.5
+    }
+    noteInput(now)
+    if (isReduced()) renderStillOnce()
+  }
+
+  function applyZoom(factor: number, now: number) {
+    const id = framed()
+    if (id === 'ftl') return
+    measureCss()
+    const bounds = zoomBounds(id, cssW, cssH, insetAt(now))
+    orbit.distTarget = clamp(orbit.distTarget * factor, bounds.min, bounds.max)
+    noteInput(now)
+    if (isReduced()) {
+      orbit.dist = orbit.distTarget
+      scheduleIdleCut()
+      renderStillOnce()
+    }
+  }
+
+  const onPointerDown = (e: PointerEvent) => {
+    if (!canvas) return
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    if (!orbitInputAllowed()) return
+    measureCss()
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    try {
+      canvas.setPointerCapture(e.pointerId)
+    } catch {
+      // capture may be unavailable
+    }
+    const now = performance.now()
+    dragged = false
+    if (pointers.size === 1) {
+      dragLast = { x: e.clientX, y: e.clientY, t: now }
+      orbit.dragging = true
+      orbit.velAz = 0
+      orbit.velEl = 0
+      noteInput(now)
+    } else if (pointers.size === 2) {
+      orbit.dragging = false
+      dragLast = null
+      pinchPrev = pointerDistance()
+      orbit.velAz = 0
+      orbit.velEl = 0
+      noteInput(now)
+    }
+  }
+
+  const onPointerMove = (e: PointerEvent) => {
+    if (!pointers.has(e.pointerId)) return
+    if (!orbitInputAllowed()) {
+      releasePointers()
+      return
+    }
+    const now = performance.now()
+    const nx = e.clientX
+    const ny = e.clientY
+    pointers.set(e.pointerId, { x: nx, y: ny })
+    if (pointers.size === 1 && orbit.dragging && dragLast) {
+      const dx = nx - dragLast.x
+      const dy = ny - dragLast.y
+      const dt = (now - dragLast.t) / 1000
+      dragLast = { x: nx, y: ny, t: now }
+      if (dx !== 0 || dy !== 0) dragged = true
+      applyDrag(dx, dy, dt, now)
+    } else if (pointers.size >= 2) {
+      const nd = pointerDistance()
+      if (pinchPrev > 1 && nd > 1) applyZoom(pinchPrev / nd, now)
+      pinchPrev = nd
+    }
+  }
+
+  const onPointerUp = (e: PointerEvent) => {
+    if (!pointers.has(e.pointerId)) return
+    pointers.delete(e.pointerId)
+    try {
+      canvas?.releasePointerCapture(e.pointerId)
+    } catch {
+      // already released
+    }
+    const now = performance.now()
+    if (pointers.size === 0) {
+      const wasDragging = orbit.dragging
+      const lastT = dragLast?.t ?? now
+      orbit.dragging = false
+      dragLast = null
+      pinchPrev = 0
+      if (dragged) suppressPickUntil = now + 250
+      if (wasDragging) {
+        noteInput(now)
+        if (isReduced()) {
+          orbit.velAz = 0
+          orbit.velEl = 0
+          scheduleIdleCut()
+        } else if (now - lastT > 120) {
+          orbit.velAz = 0
+          orbit.velEl = 0
+        } else {
+          orbit.velAz *= 0.35
+          orbit.velEl *= 0.35
+        }
+      } else {
+        noteInput(now)
+        if (isReduced()) scheduleIdleCut()
+      }
+    } else if (pointers.size === 1) {
+      const p = [...pointers.values()][0]!
+      dragLast = { x: p.x, y: p.y, t: now }
+      orbit.dragging = true
+      orbit.velAz = 0
+      orbit.velEl = 0
+      pinchPrev = 0
+      noteInput(now)
+    }
+  }
+
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault()
+    if (!orbitInputAllowed()) return
+    if (framed() === 'ftl') return
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1
+    const dy = clamp(e.deltaY * unit, -400, 400)
+    applyZoom(Math.exp(dy * 0.0012), performance.now())
+  }
+
+  function orbitPoseFor(id: SceneId): OrbitPose {
+    const base = sceneDefaultOrbit(id, simTime)
+    if (id !== framed()) return base
+    const el = clamp(base.el + orbit.offEl, -MAX_EL, MAX_EL)
+    if (id === 'ftl') return { az: base.az + orbit.offAz, el, dist: 0 }
+    return { az: base.az + orbit.offAz, el, dist: orbit.dist }
+  }
+
+  function willApproach(t: Trip): boolean {
+    if (t.kind !== 'ftl' || t.skipped || isReduced()) return false
+    return approachKind(SCENE_OF[t.toBody]) !== null
+  }
+
+  function startApproach(id: SceneId) {
+    const kind = approachKind(id)
+    if (!kind) return
+    const durationMs = id === 'sol' ? SUN_APPROACH_MS : APPROACH_MS
+    resetOrbit(id)
+    const a: Approach = { kind, scene: id, t0: performance.now(), durationMs }
+    approach = a
+    emit({ type: 'approach', active: true })
+    a.guard = window.setTimeout(() => {
+      if (approach === a) finishApproach()
+    }, durationMs + 900)
+  }
+
+  function finishApproach() {
+    const a = approach
+    if (!a) return
+    approach = undefined
+    if (a.guard !== undefined) window.clearTimeout(a.guard)
+    resetOrbit(a.scene)
+    emit({ type: 'approach', active: false })
+    if (isReduced()) renderStillOnce()
+  }
+
+  function failApproach() {
+    const a = approach
+    if (!a) return
+    approach = undefined
+    if (a.guard !== undefined) window.clearTimeout(a.guard)
+    resetOrbit()
+    emit({ type: 'approach', active: false })
+  }
+
+  function poseForScene(id: SceneId, st: RenderState, now: number): OrbitPose {
+    if (id === 'ftl') {
+      return trip ? sceneDefaultOrbit('ftl', simTime) : orbitPoseFor('ftl')
+    }
+    if (trip) {
+      if (st.a === 'ftl' && st.b === id && willApproach(trip)) {
+        return approachPose(approachKind(id) ?? 'orbit', sceneDefaultOrbit(id, simTime), 0)
+      }
+      return id === scene ? orbitPoseFor(id) : sceneDefaultOrbit(id, simTime)
+    }
+    if (approach && id === scene) {
+      const u = clamp((now - approach.t0) / approach.durationMs, 0, 1)
+      return approachPose(approach.kind, sceneDefaultOrbit(id, simTime), u)
+    }
+    return id === scene ? orbitPoseFor(id) : sceneDefaultOrbit(id, simTime)
+  }
+
+  function attachCamera(st: RenderState, now: number): RenderState {
+    const ids: SceneId[] = st.b && st.mix > 0 ? [st.a, st.b] : [st.a]
+    const map: Partial<Record<SceneId, OrbitPose>> = {}
+    for (const id of ids) map[id] = poseForScene(id, st, now)
+    st.orbit = map
+    const dominant: SceneId = st.b && st.mix > 0 ? st.b : st.a
+    st.view = viewAt(now, dominant)
+    return st
+  }
+
+  function updateOrbit(dt: number, now: number) {
+    if (approach) {
+      if (now - approach.t0 >= approach.durationMs) finishApproach()
+      else return
+    }
+    if (trip) return
+    const id = framed()
+    const base = sceneDefaultOrbit(id, simTime)
+    // Inertia after release.
+    if (pointers.size === 0 && !isReduced()) {
+      if (Math.abs(orbit.velAz) > 1e-4 || Math.abs(orbit.velEl) > 1e-4) {
+        orbit.offAz += orbit.velAz * dt
+        orbit.offEl += orbit.velEl * dt
+        orbit.offEl = clamp(orbit.offEl, -MAX_EL - base.el, MAX_EL - base.el)
+        const decay = Math.exp(-dt / 0.22)
+        orbit.velAz *= decay
+        orbit.velEl *= decay
+        if (Math.abs(orbit.velAz) < 1e-4) orbit.velAz = 0
+        if (Math.abs(orbit.velEl) < 1e-4) orbit.velEl = 0
+      }
+    }
+    // Zoom + clamp.
+    if (id !== 'ftl') {
+      const bounds = zoomBounds(id, cssW, cssH, insetAt(now))
+      orbit.distTarget = clamp(orbit.distTarget, bounds.min, bounds.max)
+      orbit.dist = clamp(orbit.dist, bounds.min, bounds.max)
+      if (isReduced()) orbit.dist = orbit.distTarget
+      else {
+        orbit.dist += (orbit.distTarget - orbit.dist) * (1 - Math.exp(-dt / 0.09))
+        if (Math.abs(orbit.distTarget - orbit.dist) < 1e-4) orbit.dist = orbit.distTarget
+      }
+    } else {
+      orbit.dist = 0
+      orbit.distTarget = 0
+    }
+    // Idle: ease back into the slow idle drift (cut under reduced motion).
+    const idle = pointers.size === 0 && now - orbit.lastInput > IDLE_RETURN_MS
+    const needsReturn =
+      orbit.offAz !== 0 ||
+      orbit.offEl !== 0 ||
+      (id !== 'ftl' && Math.abs(orbit.dist - base.dist) > 1e-3)
+    if (idle && needsReturn) {
+      if (isReduced()) {
+        orbit.offAz = 0
+        orbit.offEl = 0
+        orbit.velAz = 0
+        orbit.velEl = 0
+        if (id !== 'ftl') {
+          orbit.dist = base.dist
+          orbit.distTarget = base.dist
+        }
+      } else {
+        if (!orbit.returning) {
+          orbit.returning = true
+          orbit.offAz = orbit.offAz - Math.round(orbit.offAz / (2 * Math.PI)) * 2 * Math.PI
+          orbit.velAz = 0
+          orbit.velEl = 0
+        }
+        const k = 1 - Math.exp(-dt / 0.65)
+        orbit.offAz += (0 - orbit.offAz) * k
+        orbit.offEl += (0 - orbit.offEl) * k
+        if (id !== 'ftl') {
+          orbit.dist += (base.dist - orbit.dist) * k
+          orbit.distTarget = orbit.dist
+        }
+        if (Math.abs(orbit.offAz) < 1e-4) orbit.offAz = 0
+        if (Math.abs(orbit.offEl) < 1e-4) orbit.offEl = 0
+        if (id !== 'ftl' && Math.abs(orbit.dist - base.dist) < 1e-3) {
+          orbit.dist = base.dist
+          orbit.distTarget = base.dist
+        }
+        if (orbit.offAz === 0 && orbit.offEl === 0 && (id === 'ftl' || orbit.dist === base.dist)) {
+          orbit.returning = false
+        }
+      }
+    } else if (!idle) {
+      orbit.returning = false
+    }
+  }
 
   function adaptTo(from: SceneId, to: SceneId) {
     adaptEV = Math.max(-1, Math.min(1, Math.log2(LOOK[from].exposure / LOOK[to].exposure))) * 0.7
@@ -214,13 +709,18 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     scene = t.to
     body = t.toBody
     phase = 'idle'
+    const doApproach =
+      t.kind === 'ftl' && !skipped && !t.skipped && !isReduced() && approachKind(t.to) !== null
+    resetOrbit(t.to)
     emit({ type: 'travel-end', at: body, skipped: skipped || t.skipped })
     for (const d of t.done) d()
     if (queued) {
       const q = queued
       queued = undefined
       void startTrip(q.body, q.opts, false).then(() => q.done.forEach((d) => d()))
+      return
     }
+    if (doApproach) startApproach(t.to)
   }
 
   function travelMode(): TravelMode {
@@ -250,6 +750,8 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       const fromScene = framed()
       const toScene = SCENE_OF[to]
       const live = travelMode()
+      failApproach()
+      releasePointers()
       // A trip leaves the map: the camera follows the ship to the destination.
       if (!arrival && cameraMode === 'map') {
         cameraMode = 'focus'
@@ -337,7 +839,7 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     return u - hold
   }
 
-  function stateAt(dt: number): RenderState {
+  function stateAt(dt: number, now = performance.now()): RenderState {
     adaptEV *= Math.exp(-dt / ADAPT_TAU)
     const pulsar = store.get().pulsar
     const st: RenderState = {
@@ -354,18 +856,18 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       pulsar,
     }
     const t = trip
-    if (!t || !renderer) return st
-    const u = (performance.now() - t.t0) / 1000
+    if (!t || !renderer) return attachCamera(st, now)
+    const u = (now - t.t0) / 1000
     if (t.kind === 'fade') {
-      if (isReduced()) return st
+      if (isReduced()) return attachCamera(st, now)
       st.a = t.from
       st.b = t.to
       st.mix = smooth(0, FADE_S, u)
       if (u >= t.total) {
         finishTrip(false)
-        return stateAt(0)
+        return stateAt(0, now)
       }
-      return st
+      return attachCamera(st, now)
     }
     const c = curveTime(t, u)
     const up = smooth(0, 0.9, c) ** 3
@@ -394,12 +896,16 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     }
     if (u >= t.total) {
       finishTrip(false)
-      return stateAt(0)
+      return stateAt(0, now)
     }
-    return st
+    return attachCamera(st, now)
   }
 
   function skipTravel() {
+    if (approach) {
+      finishApproach()
+      return
+    }
     const t = trip
     if (!t) return
     t.skipped = true
@@ -419,6 +925,14 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
 
   function stillState(): RenderState {
     const s = framed()
+    const now = performance.now()
+    const map: Partial<Record<SceneId, OrbitPose>> = {}
+    if (approach && s === scene) {
+      const u = clamp((now - approach.t0) / approach.durationMs, 0, 1)
+      map[s] = approachPose(approach.kind, sceneDefaultOrbit(s, simTime), u)
+    } else {
+      map[s] = orbitPoseFor(s)
+    }
     return {
       time: STILL_TIME[s],
       dt: 0,
@@ -430,6 +944,8 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       scroll: 3,
       starK: store.get().pulsar.tempK,
       pulsar: store.get().pulsar,
+      orbit: map,
+      view: viewAt(now, s),
     }
   }
 
@@ -454,7 +970,8 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       if (frameTimes.length > 90) frameTimes.shift()
       tickAuto(now)
       simTime += dt
-      const st = stateAt(dt)
+      updateOrbit(dt, now)
+      const st = stateAt(dt, now)
       scroll += dt * (0.3 + st.velocity * 9)
       if (pendingConfig) {
         r.setConfig(pendingConfig)
@@ -493,11 +1010,13 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
 
   function makeSurface(cap: number) {
     if (!gpu || !canvas) return
+    measureCss()
     surfaceDprCap = cap
     const s = vgpu.surface(gpu, canvas, { dpr: [1, cap] })
     surface = s
     s.onResize(() => {
       pendingResize = true
+      measureCss()
       if (isReduced())
         requestAnimationFrame(() => {
           renderer?.resize(s.size)
@@ -695,7 +1214,7 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       return bodyScreenCircle(cameraMode === 'map' ? 'sol' : body)
     const c = source.getBodyScreen()
     if (!c) return null
-    // The bounding box includes the inset translate, mid-transition too.
+    // The canvas stays full-viewport; its box is the viewport origin.
     const box = canvas.getBoundingClientRect()
     return { x: box.left + c.x, y: box.top + c.y, r: c.r }
   }
@@ -731,6 +1250,14 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       if (disposed) return
       if (canvas && canvas !== c) throw new Error('[scene] init with a different canvas')
       canvas = c
+      measureCss()
+      resetOrbit(framed())
+      canvas.style.touchAction = 'none'
+      canvas.addEventListener('pointerdown', onPointerDown)
+      canvas.addEventListener('wheel', onWheel, { passive: false })
+      window.addEventListener('pointermove', onPointerMove)
+      window.addEventListener('pointerup', onPointerUp)
+      window.addEventListener('pointercancel', onPointerUp)
       document.addEventListener('visibilitychange', onVisibility)
       applyState()
       await initPromise
@@ -784,19 +1311,31 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       return cameraMode
     },
     setViewInset(i) {
-      inset = {
+      const next = {
         left: Math.max(0, i.left ?? 0),
         right: Math.max(0, i.right ?? 0),
         bottom: Math.max(0, i.bottom ?? 0),
       }
-      if (!canvas) return
-      canvas.style.transition = isReduced() ? '' : 'translate 240ms cubic-bezier(0.2, 0, 0, 1)'
-      canvas.style.translate =
-        inset.left || inset.right || inset.bottom
-          ? `${(inset.left - inset.right) / 2}px ${-inset.bottom / 2}px`
-          : ''
+      const same =
+        next.left === inset.left && next.right === inset.right && next.bottom === inset.bottom
+      if (same) return
+      const now = performance.now()
+      const cur = insetAt(now)
+      inset = next
+      if (isReduced()) {
+        insetCur = { ...next }
+        insetFrom = { ...next }
+        insetAnim = false
+        renderStillOnce()
+        return
+      }
+      insetFrom = { ...cur }
+      insetCur = { ...cur }
+      insetT0 = now
+      insetAnim = true
     },
     pick(x, y) {
+      if (performance.now() < suppressPickUntil) return null
       let hit: BodyId | null = null
       const candidate: BodyId = cameraMode === 'map' ? 'sol' : body
       const c = bodyScreenCircle(candidate)
@@ -838,6 +1377,17 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       disposed = true
       stopLoop()
       window.clearTimeout(fadeTimer)
+      cancelIdleCut()
+      if (approach?.guard !== undefined) window.clearTimeout(approach.guard)
+      approach = undefined
+      releasePointers()
+      if (canvas) {
+        canvas.removeEventListener('pointerdown', onPointerDown)
+        canvas.removeEventListener('wheel', onWheel)
+      }
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerUp)
       document.removeEventListener('visibilitychange', onVisibility)
       unsubscribeStore()
       listeners.clear()

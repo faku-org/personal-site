@@ -37,7 +37,9 @@ export const BODY_IDS: readonly BodyId[] = [
 /**
  * - `map`: the whole system, every body visible and pickable. STUB: renders the Sun.
  * - `focus`: framed on the current body (what the renderer does today).
- * - `orbit`: free orbit around the current body (pointer, touch, keyboard). STUB: same as `focus`.
+ * - `orbit`: free orbit around the current body (pointer drag, touch, wheel/pinch zoom). Every body scene
+ *   supports it; the camera eases back into the slow idle drift after ~6 s without input (no inertia or
+ *   idle-return animation under reduced motion).
  */
 export type CameraMode = 'map' | 'focus' | 'orbit'
 
@@ -58,7 +60,13 @@ export interface ScreenCircle {
   r: number
 }
 
-/** Space the host's UI takes over the canvas; the scene keeps the focused body centred in the rest. */
+/**
+ * Space the host's UI takes over the canvas (CSS px). The canvas keeps covering the full viewport; the
+ * camera moves its principal point (off-axis projection) so the focused body is centred in the free area
+ * (viewport minus these insets) and scales the framing so the body — including the Sun's corona margin and
+ * Saturn's rings — fits inside it with margin. Changes animate over 240 ms cubic-bezier(0.2,0,0,1) (cut
+ * under reduced motion).
+ */
 export interface ViewInset {
   left?: number
   right?: number
@@ -70,7 +78,7 @@ export interface SceneCapabilities {
   live: boolean
   /** The `map` camera shows every body. False while it is stubbed. */
   map: boolean
-  /** The `orbit` camera takes input. False while it is stubbed. */
+  /** The orbit camera takes input (drag rotates, wheel/pinch zooms). */
   freeCamera: boolean
   /** `ray` = per-body ray picking; `focused` = only the body in frame can be picked (approximate circle). */
   picking: 'ray' | 'focused'
@@ -95,6 +103,8 @@ export type SceneEvent =
       arrival: boolean
     }
   | { type: 'travel-end'; at: BodyId; skipped: boolean }
+  /** Arrival approach path (fly-around / Sun drop) starts or ends (skipped or finished). */
+  | { type: 'approach'; active: boolean }
   | { type: 'pick'; body: BodyId | null; circle: ScreenCircle | null }
   | { type: 'camera'; mode: CameraMode }
   | { type: 'resolved'; resolved: Resolved }
@@ -150,12 +160,15 @@ export interface SceneController {
   travelTo(body: BodyId, opts?: TravelOptions): Promise<void>
   /** First load: start inside the FTL bubble and exit into the system at `body`. */
   arrive(body: BodyId, opts?: TravelOptions): Promise<void>
-  /** End the current trip now (the exit still plays, short). */
+  /** End the current trip now (the exit still plays, short). During an arrival approach, jumps to the final view. */
   skipTravel(): void
 
   setCameraMode(mode: CameraMode): void
   readonly cameraMode: CameraMode
-  /** Keep the focused body centred in the part of the canvas the UI leaves free. */
+  /**
+   * Keep the focused body centred in the part of the canvas the UI leaves free, via a principal-point
+   * (off-axis) camera offset. The canvas stays full-viewport; framing scales to fit the free area.
+   */
   setViewInset(inset: ViewInset): void
 
   /** Pick at client coordinates. Emits `pick` and returns the body (or null). */
@@ -165,8 +178,9 @@ export interface SceneController {
   /**
    * The framed body on screen now, in client CSS pixels. Cheap: meant to be read every animation frame
    * (the halo follows it). From the renderer's projection when it reports one
-   * (`capabilities.exactScreenCircles`), otherwise the per-body estimate. Null while travelling and
-   * without the live scene. For Saturn `r` is the planet alone, without its rings.
+   * (`capabilities.exactScreenCircles`), otherwise the per-body estimate. Null while the FTL/fade
+   * transit runs and without the live scene; valid every frame during an arrival approach and while
+   * orbiting or the view inset animates. For Saturn `r` is the planet alone, without its rings.
    */
   bodyScreen(): ScreenCircle | null
   /** Baked still for a body (fallback and first paint). */

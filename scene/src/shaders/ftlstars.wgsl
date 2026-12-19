@@ -8,6 +8,27 @@ struct View {
   pad: f32,
   resolution: vec2f,
   pad1: vec2f,
+  camRight: vec4f,
+  camUp: vec4f,
+  camFwd: vec4f,
+  lens: vec4f,
+}
+
+// Project a star point expressed in the default camera frame (x right, y up,
+// z toward the viewer) through the rotated view camera + principal point.
+fn projectStar(p: vec3f, view: View) -> vec3f {
+  let right = view.camRight.xyz;
+  let up = view.camUp.xyz;
+  let fwd = view.camFwd.xyz;
+  let xc = p.x * right.x + p.y * right.y - p.z * right.z;
+  let yc = p.x * up.x + p.y * up.y - p.z * up.z;
+  let depth = p.x * fwd.x + p.y * fwd.y - p.z * fwd.z;
+  let d = max(depth, 0.05);
+  return vec3f(
+    xc / (d * view.tanHalf * view.aspect) + view.lens.x,
+    yc / (d * view.tanHalf) + view.lens.y,
+    depth,
+  );
 }
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var<storage, read> stars: array<vec4f>;
@@ -29,14 +50,15 @@ struct VOut {
   let trail = view.velocity * view.velocity * 24.0;
   let ztail = zw + trail;
   let xy = s.xy * 3.0;
-  let k = vec2f(1.0 / (view.tanHalf * view.aspect), 1.0 / view.tanHalf);
-  let head = xy / zw * k;
-  let tail = xy / ztail * k;
+  let h3 = projectStar(vec3f(xy.x, xy.y, zw), view);
+  let t3 = projectStar(vec3f(xy.x, xy.y, ztail), view);
+  let head = h3.xy;
+  let tail = t3.xy;
 
   var out: VOut;
   out.position = vec4f(2.0, 2.0, 0.0, 1.0);
   let fadeFar = smoothstep(1.0, 0.82, s.z) * smoothstep(0.0, 0.03, s.z);
-  if (fadeFar <= 0.0) {
+  if (fadeFar <= 0.0 || h3.z <= 0.05 || t3.z <= 0.05) {
     return out;
   }
   let c = v % 6u;
@@ -44,7 +66,11 @@ struct VOut {
   // Direction in isotropic space; fall back to radial at rest.
   var dv = (head - tail) * vec2f(view.aspect, 1.0);
   if (length(dv) < 1e-5) {
-    dv = normalize(xy + vec2f(1e-4, 0.0)) * 1e-3;
+    let radial = vec2f(
+      xy.x * view.camRight.x + xy.y * view.camRight.y,
+      xy.x * view.camUp.x + xy.y * view.camUp.y,
+    );
+    dv = normalize(radial + vec2f(1e-4, 0.0)) * 1e-3;
   }
   let dir = normalize(dv);
   let nrm = vec2f(-dir.y, dir.x);

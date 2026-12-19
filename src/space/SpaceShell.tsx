@@ -163,18 +163,18 @@ export default function SpaceShell() {
       const tag = (e.target as HTMLElement | null)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       if (e.key === 'Escape') {
-        if (view.trip) scene?.skipTravel()
+        if (view.trip || view.approach) scene?.skipTravel()
         else if (panelOpen) setPanelOpen(false)
         return
       }
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-        if (view.trip) return
+        if (view.trip || view.approach) return
         travel(neighbour(view.body, e.key === 'ArrowRight' ? 1 : -1))
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [scene, settingsOpen, panelOpen, view.trip, view.body, travel])
+  }, [scene, settingsOpen, panelOpen, view.trip, view.approach, view.body, travel])
 
   const stop = stopById[view.body]
   const showPanel = panelOpen && !view.trip

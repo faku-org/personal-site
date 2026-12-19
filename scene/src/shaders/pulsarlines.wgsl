@@ -19,6 +19,11 @@ struct Params {
   radiance: f32,
   pad1: f32,
   omega: vec4f,
+  camPos: vec4f,
+  camRight: vec4f,
+  camUp: vec4f,
+  camFwd: vec4f,
+  lens: vec4f,
 }
 @group(0) @binding(0) var<uniform> params: Params;
 
@@ -41,18 +46,23 @@ fn shellL(shell: u32) -> f32 {
 
 // Returns (ndc.x, ndc.y, visibility).
 fn project(P: vec3f) -> vec3f {
-  let cam = vec3f(0.0, 0.0, params.dist);
+  let cam = params.camPos.xyz;
+  let right = normalize(params.camRight.xyz);
+  let up = normalize(params.camUp.xyz);
+  let fwd = normalize(params.camFwd.xyz);
   let rel = P - cam;
-  let depth = max(-rel.z, 0.05);
-  var ndc = vec2f(rel.x / (depth * params.tanHalf * params.aspect), rel.y / (depth * params.tanHalf));
+  let depth = max(dot(rel, fwd), 0.05);
+  let xc = dot(rel, right);
+  let yc = dot(rel, up);
+  var ndc = vec2f(xc / (depth * params.tanHalf * params.aspect), yc / (depth * params.tanHalf));
 
-  // Primary lensed image for points behind the star plane.
-  let w = smoothstep(1.0, -2.0, P.z);
-  let ts = length(rel.xy) / depth;
+  // Primary lensed image for points behind the star plane (depth beyond the origin).
+  let w = smoothstep(-1.0, 2.0, dot(P, fwd));
+  let ts = length(vec2f(xc, yc)) / depth;
   let ths = atan(ts);
   let thi = 0.5 * (ths + sqrt(ths * ths + 4.0 * params.thetaE * params.thetaE));
   let scale = min(tan(thi) / max(ts, 1e-4), 6.0);
-  ndc = ndc * mix(1.0, scale, w);
+  ndc = ndc * mix(1.0, scale, w) + params.lens.xy;
 
   // Occlusion by the star for the unlensed (front) part.
   var vis = 1.0;

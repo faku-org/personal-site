@@ -2,18 +2,23 @@
 // tunnel of radial streaks scrolling toward the viewer.
 
 import { fbmPerlin3d } from "@vgpu/wgsl-std/noise/perlin";
-import { starfield, cameraRay, spaceColor } from "./common.wgsl";
+import { starfield, spaceColor } from "./common.wgsl";
 
 struct Params {
   aspect: f32,
   tanHalf: f32,
   velocity: f32,
   scroll: f32,
+  camRight: vec4f,
+  camUp: vec4f,
+  camFwd: vec4f,
+  lens: vec4f,
 }
 @group(0) @binding(0) var<uniform> params: Params;
 
 @fragment fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
-  let rd = cameraRay(uv, params.aspect, params.tanHalf);
+  let ndc = vec2f(((uv.x * 2.0 - 1.0) - params.lens.x) * params.aspect, (1.0 - uv.y * 2.0) - params.lens.y);
+  let rd = normalize(params.camFwd.xyz + (params.camRight.xyz * ndc.x + params.camUp.xyz * ndc.y) * params.tanHalf);
   let pixAng = abs(dpdy(uv.y)) * 2.0 * params.tanHalf;
   let v = params.velocity;
   var col = spaceColor + starfield(rd, 1.0, pixAng) * 0.7 * (1.0 - smoothstep(0.05, 0.55, v));

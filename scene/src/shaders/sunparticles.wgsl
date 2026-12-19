@@ -7,6 +7,11 @@ struct View {
   tanHalf: f32,
   dist: f32,
   pad: f32,
+  camPos: vec4f,
+  camRight: vec4f,
+  camUp: vec4f,
+  camFwd: vec4f,
+  lens: vec4f,
 }
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var<storage, read> particles: array<vec4f>;
@@ -25,9 +30,9 @@ struct VOut {
   let corner = quad[v];
   let pa = particles[i * 2u];
   let pb = particles[i * 2u + 1u];
-  let cam = vec3f(0.0, 0.0, view.dist);
+  let cam = view.camPos.xyz;
   let rel = pa.xyz - cam;
-  let depth = -rel.z;
+  let depth = dot(rel, view.camFwd.xyz);
 
   var out: VOut;
   out.local = corner;
@@ -53,7 +58,10 @@ struct VOut {
   }
 
   let f = 1.0 / (depth * view.tanHalf);
-  let center = vec2f(rel.x * f / view.aspect, rel.y * f);
+  let center = vec2f(
+    dot(rel, view.camRight.xyz) * f / view.aspect + view.lens.x,
+    dot(rel, view.camUp.xyz) * f + view.lens.y,
+  );
   let hs = pa.w * f;
   out.position = vec4f(center + vec2f(corner.x * hs / view.aspect, corner.y * hs), 0.0, 1.0);
   return out;

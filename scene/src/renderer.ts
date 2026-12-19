@@ -19,6 +19,16 @@ import {
   MAX_PARTICLE_SCALE,
   type RenderConfig,
 } from './settings/schema'
+import {
+  PLANET_BODY,
+  PLANET_DIST,
+  PULSAR,
+  SUN,
+  orbitCamera,
+  sceneBaseFov,
+  type OrbitPose,
+  type ViewProjection,
+} from './camera'
 
 export type Api = Pick<
   typeof V,
@@ -86,6 +96,10 @@ export interface RenderState {
   adaptEV?: number // eye-adaptation offset in stops (0 = adapted)
   starK?: number // pulsar surface temperature override (test hook), K
   pulsar?: PulsarState
+  /** Per-scene orbit camera override (from the controller). Missing scenes use their default camera. */
+  orbit?: Partial<Record<SceneId, OrbitPose>>
+  /** Off-axis principal point + framing zoom-out for the view inset. */
+  view?: ViewProjection
 }
 
 export interface PulsarState {
@@ -177,12 +191,9 @@ export const REQUIRED_LIMITS = { maxStorageBuffersInVertexStage: 1 } as const
 
 const HDR = 'rgba16float' as const
 const CLEAR = [0, 0, 0, 0] as const
-const SUN = { fov: 40, dist: 5.0 }
-const PULSAR = { fov: 34, dist: 18 }
 // Einstein angle (rad) of the per-ray point-mass lens in pulsar.wgsl/pulsarlines.wgsl;
 // scaled by sqrt(cfg.hazeStrength) so 0 = no lensing (theta_E^2 is what deflects).
 const PULSAR_THETA_E = 0.06
-const EARTH = { fov: 34 }
 
 // Per-scene look: exposure (linear), bloom mix (energy-conserving), lens.
 interface Look {
@@ -547,14 +558,7 @@ function mipChain(data: Uint8Array, w: number, h: number, ch: number) {
 }
 
 // --- Planet scenes: slow orbiting camera, fixed sun direction in world space ---
-export const PLANET_BODY: Partial<Record<SceneId, number>> = {
-  luna: 0,
-  marte: 1,
-  jupiter: 2,
-  saturno: 3,
-  neptuno: 4,
-}
-export const PLANET_DIST: Record<number, number> = { 0: 3.9, 1: 4.1, 2: 5.3, 3: 7.2, 4: 4.3 }
+export { PLANET_BODY, PLANET_DIST, SUN }
 export const PLANET_SPIN: Record<number, number> = { 0: 0.01, 1: 0.02, 2: 0.05, 3: 0.045, 4: 0.04 }
 export const PLANET_TILT: Record<number, number> = { 0: 0.12, 1: 0.44, 2: 0.05, 3: -0.45, 4: 0.49 }
 // Initial spin phase (rad): puts Jupiter's Great Red Spot in view at the still time.
@@ -693,6 +697,8 @@ function sphereScreen(
   tanHalf: number,
   cssW: number,
   cssH: number,
+  lensX = 0,
+  lensY = 0,
 ): BodyScreen {
   const f = (cssH * 0.5) / tanHalf
   const v: V3 = [-ro[0], -ro[1], -ro[2]]
@@ -726,8 +732,8 @@ function sphereScreen(
   const a = Kc / l1 > 0 ? Math.sqrt(Kc / l1) : 0
   const b = Kc / l2 > 0 ? Math.sqrt(Kc / l2) : 0
   return {
-    x: cssW * 0.5 + u0 * f,
-    y: cssH * 0.5 - v0 * f,
+    x: cssW * 0.5 * (1 + lensX) + u0 * f,
+    y: cssH * 0.5 * (1 - lensY) - v0 * f,
     r: 0.5 * (a + b) * f,
   }
 }
@@ -891,7 +897,20 @@ export function createRenderer(
     instances: MAX_SUN_PARTICLES,
     blend: premul,
     label: 'sun-particles',
-    set: { view: { aspect: 1, tanHalf: 0.36, dist: SUN.dist, pad: 0 }, particles: particleBuf },
+    set: {
+      view: {
+        aspect: 1,
+        tanHalf: 0.36,
+        dist: SUN.dist,
+        pad: 0,
+        camPos: [0, 0, SUN.dist, 0],
+        camRight: [1, 0, 0, 0],
+        camUp: [0, 1, 0, 0],
+        camFwd: [0, 0, -1, 0],
+        lens: [0, 0, 0, 0],
+      },
+      particles: particleBuf,
+    },
   })
   const pulsarFx = effect(gpu, sh.pulsar, { label: 'pulsar' })
   const SEGMENTS = 128
@@ -922,7 +941,18 @@ export function createRenderer(
     blend: premul,
     label: 'ftl-stars',
     set: {
-      view: { aspect: 1, tanHalf: 0.6, velocity: 0, pad: 0, resolution: [1, 1], pad1: [0, 0] },
+      view: {
+        aspect: 1,
+        tanHalf: 0.6,
+        velocity: 0,
+        pad: 0,
+        resolution: [1, 1],
+        pad1: [0, 0],
+        camRight: [1, 0, 0, 0],
+        camUp: [0, 1, 0, 0],
+        camFwd: [0, 0, -1, 0],
+        lens: [0, 0, 0, 0],
+      },
       stars: ftlBuf,
     },
   })
@@ -1041,8 +1071,7 @@ export function createRenderer(
   // --- Earth camera (fixed framing) ----------------------------------------
   const earthCam = (() => {
     const pos: V3 = [0, 0.32, 3.75]
-    const look: V3 = [0.62, 0.02, 0]
-    const fwd = norm([look[0] - pos[0], look[1] - pos[1], look[2] - pos[2]])
+    const fwd = norm([-pos[0], -pos[1], -pos[2]])
     const right = norm(cross(fwd, [0, 1, 0]))
     const up = cross(right, fwd)
     const sun = norm([1.0, 0.2, -0.5])
@@ -1086,8 +1115,16 @@ export function createRenderer(
     return { pos, fwd, right, up }
   }
   const earthSunsetCache = new Map<number, typeof earthCam>()
+  const orbitFor = (st: RenderState, id: SceneId): OrbitPose | undefined => st.orbit?.[id]
   const earthCamFor = (st: RenderState): typeof earthCam => {
-    if (!st.sunset) return earthCam
+    if (!st.sunset) {
+      const orb = orbitFor(st, 'tierra')
+      if (orb) {
+        const cam = orbitCamera(orb)
+        return { ...earthCam, pos: cam.pos, fwd: cam.fwd, right: cam.right, up: cam.up }
+      }
+      return earthCam
+    }
     const off = st.sunsetOffDeg ?? SUNSET_OFF_DEG.earth
     let c = earthSunsetCache.get(off)
     if (!c) {
@@ -1101,21 +1138,57 @@ export function createRenderer(
     }
     return c
   }
-  const planetCamFor = (st: RenderState, body: number) =>
-    st.sunset
-      ? sunsetBasis(SUN_DIR, PLANET_DIST[body]!, st.sunsetOffDeg ?? SUNSET_OFF_DEG[body] ?? 1)
-      : planetCam(st.camTime ?? st.time, body)
+  const planetCamFor = (st: RenderState, body: number, id: SceneId) => {
+    if (st.sunset)
+      return sunsetBasis(SUN_DIR, PLANET_DIST[body]!, st.sunsetOffDeg ?? SUNSET_OFF_DEG[body] ?? 1)
+    const orb = orbitFor(st, id)
+    return orb ? orbitCamera(orb) : planetCam(st.camTime ?? st.time, body)
+  }
+  const sunCamFor = (st: RenderState) =>
+    orbitCamera(orbitFor(st, 'sol') ?? { az: 0, el: 0, dist: SUN.dist })
+  const pulsarCamFor = (st: RenderState) =>
+    orbitCamera(orbitFor(st, 'pulsar') ?? { az: 0, el: 0, dist: PULSAR.dist })
+  const ftlCamFor = (st: RenderState) => {
+    const orb = orbitFor(st, 'ftl') ?? { az: 0, el: 0, dist: 0 }
+    return orbitCamera({ az: orb.az, el: orb.el, dist: 0 }, false)
+  }
+  const lensOf = (st: RenderState) => ({
+    lx: st.view?.lensX ?? 0,
+    ly: st.view?.lensY ?? 0,
+    fit: st.view?.fit ?? 1,
+  })
+  const sceneTanHalf = (id: SceneId, st: RenderState) => {
+    if (id === 'ftl') return tanOf(st.fovDeg)
+    return tanOf(sceneBaseFov(id)) * lensOf(st).fit
+  }
+  const projectUv = (
+    cam: { fwd: V3; right: V3; up: V3 },
+    dir: V3,
+    aspect: number,
+    tanHalf: number,
+    lensX: number,
+    lensY: number,
+  ): [number, number] | null => {
+    const z = dot(dir, cam.fwd)
+    if (z <= 0.05) return null
+    const nx = dot(dir, cam.right) / (z * aspect * tanHalf) + lensX
+    const ny = dot(dir, cam.up) / (z * tanHalf) + lensY
+    return [(nx + 1) * 0.5, (1 - ny) * 0.5]
+  }
 
   const glareFor = (id: SceneId, aspect: number, st: RenderState): [number, number] | null => {
-    if (id === 'sol' || id === 'pulsar' || PLANET_BODY[id] !== undefined) return [0.5, 0.5]
+    const { lx, ly } = lensOf(st)
+    const th = sceneTanHalf(id, st)
+    if (id === 'sol' || id === 'pulsar') {
+      // The body sits at the principal point (the free-area centre).
+      return [(lx + 1) * 0.5, (1 - ly) * 0.5]
+    }
     if (id === 'tierra') {
-      const c = earthCamFor(st)
-      const z = dot(c.sun, c.fwd)
-      if (z <= 0.05) return null
-      const th = tanOf(EARTH.fov)
-      const x = dot(c.sun, c.right) / (z * th * aspect)
-      const y = dot(c.sun, c.up) / (z * th)
-      return [x * 0.5 + 0.5, 0.5 - y * 0.5]
+      return projectUv(earthCamFor(st), earthCam.sun, aspect, th, lx, ly)
+    }
+    const body = PLANET_BODY[id]
+    if (body !== undefined) {
+      return projectUv(planetCamFor(st, body, id), SUN_DIR, aspect, th, lx, ly)
     }
     return null
   }
@@ -1126,7 +1199,9 @@ export function createRenderer(
   const updateScene = (id: SceneId, st: RenderState) => {
     const aspect = size[0] / size[1]
     if (id === 'sol') {
-      const tanHalf = tanOf(SUN.fov)
+      const { lx, ly } = lensOf(st)
+      const tanHalf = sceneTanHalf('sol', st)
+      const cam = sunCamFor(st)
       const cme = eruptAt(st.time)
       const spin = st.time * SPIN_RATE
       refreshLoops(st.time)
@@ -1163,13 +1238,18 @@ export function createRenderer(
           time: st.time,
           aspect,
           tanHalf,
-          dist: SUN.dist,
+          dist: Math.hypot(cam.pos[0], cam.pos[1], cam.pos[2]),
           spin,
           flash: cme.flash,
           white: 6500,
           radiance: 9,
           flashDir: [cme.dir[0], cme.dir[1], cme.dir[2], 0],
           quality: [cfg.coronaSteps, 0, 0, 0],
+          camPos: [...cam.pos, 0],
+          camRight: [...cam.right, 0],
+          camUp: [...cam.up, 0],
+          camFwd: [...cam.fwd, 0],
+          lens: [lx, ly, 0, 0],
         },
       })
       // Fewer particles keep the same energy: each one is brighter and a bit larger.
@@ -1189,9 +1269,21 @@ export function createRenderer(
           erupt: [cme.start, cme.eject ? 1 : 0, cme.seed, 1],
         },
       })
-      sunParticles.set({ view: { aspect, tanHalf } })
+      sunParticles.set({
+        view: {
+          aspect,
+          tanHalf,
+          camPos: [...cam.pos, 0],
+          camRight: [...cam.right, 0],
+          camUp: [...cam.up, 0],
+          camFwd: [...cam.fwd, 0],
+          lens: [lx, ly, 0, 0],
+        },
+      })
     } else if (id === 'pulsar') {
-      const tanHalf = tanOf(PULSAR.fov)
+      const { lx, ly } = lensOf(st)
+      const tanHalf = sceneTanHalf('pulsar', st)
+      const cam = pulsarCamFor(st)
       const ps = st.pulsar ?? PULSAR_DEFAULT_STATE
       // Spin axis from user tilts: tilt about camera X, then about world Y.
       const txr = (ps.axisTiltX * Math.PI) / 180
@@ -1218,6 +1310,11 @@ export function createRenderer(
           diskI: (ps.diskIntensity / 100) * 1.5,
           diskOn: ps.disk ? 1 : 0,
           pad2: 0,
+          camPos: [...cam.pos, 0],
+          camRight: [...cam.right, 0],
+          camUp: [...cam.up, 0],
+          camFwd: [...cam.fwd, 0],
+          lens: [lx, ly, 0, 0],
         },
       })
       pulsarLines.set({
@@ -1225,7 +1322,7 @@ export function createRenderer(
           time: st.time,
           aspect,
           tanHalf,
-          dist: PULSAR.dist,
+          dist: Math.hypot(cam.pos[0], cam.pos[1], cam.pos[2]),
           phase,
           incl: 0.9,
           thetaE: PULSAR_THETA_E * Math.sqrt(cfg.hazeStrength),
@@ -1234,17 +1331,23 @@ export function createRenderer(
           radiance: 6,
           pad1: 0,
           omega: [omega[0], omega[1], omega[2], 0],
+          camPos: [...cam.pos, 0],
+          camRight: [...cam.right, 0],
+          camUp: [...cam.up, 0],
+          camFwd: [...cam.fwd, 0],
+          lens: [lx, ly, 0, 0],
         },
       })
     } else if (PLANET_BODY[id] !== undefined) {
       const body = PLANET_BODY[id]!
       const ct = st.camTime ?? st.time
-      const cam = planetCamFor(st, body)
+      const { lx, ly } = lensOf(st)
+      const cam = planetCamFor(st, body, id)
       planetsFx.set({
         params: {
           time: st.time,
           aspect,
-          tanHalf: tanOf(34),
+          tanHalf: sceneTanHalf(id, st),
           body,
           radiance: 2.0,
           spin: ct * PLANET_SPIN[body]! + (PLANET_SPIN0[body] ?? 0),
@@ -1256,15 +1359,17 @@ export function createRenderer(
           camUp: [...cam.up, 0],
           camFwd: [...cam.fwd, 0],
           quality: [cfg.atmoViewSteps, cfg.atmoLightSteps, 0, 0],
+          lens: [lx, ly, 0, 0],
         },
       })
     } else if (id === 'tierra') {
       const c = earthCamFor(st)
+      const { lx, ly } = lensOf(st)
       earthFx.set({
         params: {
           time: st.time,
           aspect,
-          tanHalf: tanOf(EARTH.fov),
+          tanHalf: sceneTanHalf('tierra', st),
           sunE: 3.2,
           spin: c.spin0 + st.time * 0.004,
           cloudDrift: st.time * 0.0015,
@@ -1278,12 +1383,23 @@ export function createRenderer(
           north: [...c.north, 0],
           prime: [...c.prime, 0],
           quality: [cfg.atmoViewSteps, cfg.atmoLightSteps, cfg.hazeStrength, 0],
+          lens: [lx, ly, 0, 0],
         },
       })
     } else {
+      const { lx, ly } = lensOf(st)
       const tanHalf = tanOf(st.fovDeg)
-      ftlBg.set({ params: { aspect, tanHalf, velocity: st.velocity, scroll: st.scroll } })
-      ftlStars.set({ view: { aspect, tanHalf, velocity: st.velocity } })
+      const cam = ftlCamFor(st)
+      const basis = {
+        camRight: [...cam.right, 0],
+        camUp: [...cam.up, 0],
+        camFwd: [...cam.fwd, 0],
+        lens: [lx, ly, 0, 0] as [number, number, number, number],
+      }
+      ftlBg.set({
+        params: { aspect, tanHalf, velocity: st.velocity, scroll: st.scroll, ...basis },
+      })
+      ftlStars.set({ view: { aspect, tanHalf, velocity: st.velocity, ...basis } })
       ftlSim.set({
         params: { dt: st.dt, velocity: st.velocity, count: cfg.ftlStars, frameIndex: frameIndex++ },
       })
@@ -1326,39 +1442,25 @@ export function createRenderer(
     ) {
       return null
     }
+    const { lx, ly } = lensOf(st)
+    const tanHalf = sceneTanHalf(st.a, st)
     if (st.a === 'sol') {
-      return sphereScreen(
-        [0, 0, SUN.dist],
-        [0, 0, -1],
-        [1, 0, 0],
-        [0, 1, 0],
-        1,
-        tanOf(SUN.fov),
-        cssW,
-        cssH,
-      )
+      const c = sunCamFor(st)
+      return sphereScreen(c.pos, c.fwd, c.right, c.up, 1, tanHalf, cssW, cssH, lx, ly)
     }
     if (st.a === 'pulsar') {
       const robs = 1 / Math.sqrt(1 - 0.42)
-      return sphereScreen(
-        [0, 0, PULSAR.dist],
-        [0, 0, -1],
-        [1, 0, 0],
-        [0, 1, 0],
-        robs,
-        tanOf(PULSAR.fov),
-        cssW,
-        cssH,
-      )
+      const c = pulsarCamFor(st)
+      return sphereScreen(c.pos, c.fwd, c.right, c.up, robs, tanHalf, cssW, cssH, lx, ly)
     }
     if (st.a === 'tierra') {
       const c = earthCamFor(st)
-      return sphereScreen(c.pos, c.fwd, c.right, c.up, 1, tanOf(EARTH.fov), cssW, cssH)
+      return sphereScreen(c.pos, c.fwd, c.right, c.up, 1, tanHalf, cssW, cssH, lx, ly)
     }
     const body = PLANET_BODY[st.a]
     if (body !== undefined) {
-      const cam = planetCamFor(st, body)
-      return sphereScreen(cam.pos, cam.fwd, cam.right, cam.up, 1, tanOf(34), cssW, cssH)
+      const cam = planetCamFor(st, body, st.a)
+      return sphereScreen(cam.pos, cam.fwd, cam.right, cam.up, 1, tanHalf, cssW, cssH, lx, ly)
     }
     return null
   }

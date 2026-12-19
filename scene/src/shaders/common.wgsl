@@ -179,6 +179,29 @@ export fn limbRefract(ro: vec3f, rd: vec3f, K: f32, H: f32, strength: f32, time:
   return normalize(rd * cos(delta) - u * sin(delta));
 }
 
+// Small, very bright limb-darkened Sun disc with a soft bloom halo when looking
+// sunward. `dir` is the background direction (after limbRefract), `L` the unit
+// direction to the Sun, `angRad` the angular radius (radians), `pixAng` the
+// pixel footprint. `glareMul` scales the halo relative to the disc.
+export fn sunDisc(dir: vec3f, L: vec3f, angRad: f32, pixAng: f32, glareMul: f32) -> vec3f {
+  let c = clamp(dot(dir, L), -1.0, 1.0);
+  let ang = acos(c);
+  if (ang > 0.5) {
+    return vec3f(0.0);
+  }
+  let aa = max(pixAng * 1.5, angRad * 0.12);
+  let q = ang / angRad;
+  let cov = 1.0 - smoothstep(1.0 - aa / angRad, 1.0 + aa / angRad, q);
+  // Eddington limb darkening: I(mu) = 1 - u(1 - mu), u = 0.62, plus a small cubic term.
+  let mu = sqrt(max(1.0 - min(q * q, 1.0), 0.0));
+  let om = 1.0 - mu;
+  let lim = 1.0 - 0.62 * om - 0.12 * om * om * om;
+  let disc = cov * lim * 26.0;
+  let fade = 1.0 - smoothstep(0.20, 0.44, ang);
+  let halo = (9.0 * exp(-pow(ang / 0.035, 2.0)) + 0.45 * exp(-pow(ang / 0.22, 2.0))) * fade;
+  return vec3f(1.0, 0.93, 0.82) * (disc + halo * glareMul);
+}
+
 // Neutron-star body frame: m = magnetic axis (inclined from the spin axis),
 // p1/p2 complete the basis. All three rotate rigidly about omega with the star.
 export struct BodyFrame {

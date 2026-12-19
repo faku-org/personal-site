@@ -15,7 +15,7 @@
 
 import { perlin3d } from "@vgpu/wgsl-std/noise/perlin";
 import { hash1 } from "@vgpu/wgsl-std/hash";
-import { starfield, spaceColor, blackbodyWB, fbm3, limbRefract } from "./common.wgsl";
+import { starfield, spaceColor, blackbodyWB, fbm3, limbRefract, sunDisc } from "./common.wgsl";
 
 struct Params {
   time: f32,
@@ -34,6 +34,7 @@ struct Params {
   north: vec4f,
   prime: vec4f,
   quality: vec4f, // x = atmosphere view steps, y = sun steps per view step, z = limb refraction strength (cfg.hazeStrength)
+  lens: vec4f, // xy = principal-point offset (NDC), full viewport covered
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var day: texture_2d<f32>;
@@ -210,7 +211,7 @@ fn sphereCover(ro: vec3f, rd: vec3f, rad: f32, pixAng: f32) -> vec2f {
 }
 
 @fragment fn fs_main(@location(0) uv: vec2f, @builtin(position) frag: vec4f) -> @location(0) vec4f {
-  let ndc = vec2f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+  let ndc = vec2f(uv.x * 2.0 - 1.0 - params.lens.x, 1.0 - uv.y * 2.0 - params.lens.y);
   let ro = params.camPos.xyz;
   let rd = normalize(params.camFwd.xyz + params.camRight.xyz * ndc.x * params.aspect * params.tanHalf +
     params.camUp.xyz * ndc.y * params.tanHalf);
@@ -308,8 +309,7 @@ fn sphereCover(ro: vec3f, rd: vec3f, rad: f32, pixAng: f32) -> vec2f {
     // near the limb are displaced; scintillation is tangential to the limb.
     let rdS = limbRefract(ro, rd, REFR_K, H_R, params.quality.z, params.time);
     var colS = spaceColor + starfield(rdS, 1.0, pixAng) * params.starGain;
-    let sd = dot(rdS, L);
-    colS = colS + blackbodyWB(5800.0, 5800.0) * smoothstep(0.99998, 0.999985, sd) * 4000.0;
+    colS = colS + sunDisc(rdS, L, 0.012, pixAng, 1.0) * 0.5;
     // Atmosphere through the limb air (full shell chord for the miss path).
     if (hitA.x < 1e8) {
       let tA = max(hitA.x, 0.0);
