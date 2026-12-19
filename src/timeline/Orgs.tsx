@@ -1,38 +1,28 @@
-import './Orgs.css'
 import { orgs } from '../config'
-import { useLocale } from '../i18n/useLocale'
 import { ui } from '../i18n/strings'
-import { ArrowIcon } from '../icons'
+import { useLocale } from '../i18n/useLocale'
+import { ExternalIcon } from '../space/icons'
 
-/** The umbrellas the projects are organised under. */
+/** The umbrellas the projects are organised under. One section of the timeline page. */
 export default function Orgs() {
   const { t } = useLocale()
-
   return (
-    <section className="orgs" id="orgs">
-      <p className="section-label">
-        {t(ui.orgsLabel)}
-        <span className="bauhaus-dot" />
-      </p>
-
-      <div className="orgs__intro">
-        <h2 className="orgs__heading">{t(ui.orgsHeading)(orgs.length)}</h2>
-        <p className="orgs__blurb">{t(ui.orgsBlurb)}</p>
-      </div>
-
-      <ul className="orgs__list">
+    <>
+      <header className="tl__head">
+        <h2 className="tl__heading">{t(ui.orgsHeading)(orgs.length)}</h2>
+        <p className="tl__blurb">{t(ui.orgsBlurb)}</p>
+      </header>
+      <ul className="tl__orgs">
         {orgs.map((org) => (
-          <li className="orgs__item" key={org.id}>
-            <a className="orgs__link" href={org.url} target="_blank" rel="noopener noreferrer">
-              <span className={`orgs__name orgs__name--${org.id}`}>{org.name}</span>
-              <span className="orgs__purpose">{t(org.purpose)}</span>
-              <span className="orgs__arrow" aria-hidden="true">
-                <ArrowIcon />
-              </span>
+          <li key={org.id}>
+            <a className="tl-org glass" href={org.url} target="_blank" rel="noopener noreferrer">
+              <span className="tl-org__name">{org.name}</span>
+              <span className="tl-org__purpose">{t(org.purpose)}</span>
+              <ExternalIcon size={16} />
             </a>
           </li>
         ))}
       </ul>
-    </section>
+    </>
   )
 }
