@@ -13,17 +13,50 @@
     <!--seo:head-->
     <!--/seo:head-->
     <meta name="color-scheme" content="dark" />
-    <!-- First paint is the night sky, not the browser's dark grey, while CSS and JS load. -->
+    <!-- First paint is the night sky with a quiet boot wordmark, not unstyled fallback copy:
+         the prerendered body is for crawlers and stays hidden until the app module has rendered. -->
     <style>
       html {
         background: #03050b;
       }
+      html:not(.app-ready) #root > :not(#boot) {
+        display: none;
+      }
+      #boot {
+        position: fixed;
+        inset: 0;
+        display: none;
+        place-items: center;
+        background: #03050b;
+        color: #f4f1ea;
+        font-family: Archivo, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font-size: 15px;
+        font-weight: 600;
+        font-stretch: 125%;
+        letter-spacing: 0.02em;
+      }
+      html:not(.app-ready) #boot {
+        display: grid;
+      }
     </style>
+    <noscript>
+      <style>
+        #root > main[data-prerender] {
+          display: block !important;
+        }
+        #boot {
+          display: none !important;
+        }
+      </style>
+    </noscript>
     <link rel="preload" href="/fonts/Archivo-wdth.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body>
     <!-- Static fallback for crawlers that do not run JS; React replaces it on mount. -->
-    <div id="root"><!--seo:body--><!--/seo:body--></div>
+    <div id="root">
+      <div id="boot" aria-hidden="true">Facundo Presa</div>
+      <!--seo:body--><!--/seo:body-->
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
