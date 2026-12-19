@@ -1,7 +1,10 @@
-// Separable 5-tap Gaussian blur used by the FTL warp-bubble edge blur.
-// Run twice (horizontal into blurA, vertical into blurB); the composite pass
-// mixes it over the sharp frame only toward the screen edges, so the centre
-// stays sharp. The targets can be half resolution on the Baja tier.
+// Separable 13-tap Gaussian (sigma ~3 px) used by the FTL warp-bubble edge blur,
+// as 7 linear fetches. Run twice (horizontal into blurA, vertical into blurB);
+// the composite pass mixes it over the sharp frame only toward the screen
+// edges and corners, so the centre stays sharp. The targets can be half
+// resolution on the Baja tier: `dir` is then scaled by 0.5 so the kernel keeps
+// the same size in screen pixels. The caller can also widen the taps
+// (dir > 1 texel): the content is smooth streaks, so spacing up to ~2 px is fine.
 
 struct Params {
   texel: vec2f,
@@ -13,11 +16,12 @@ struct Params {
 
 @fragment fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
   let d = params.texel * params.dir;
-  // Linear-sampling 5-tap Gaussian (sigma ~ 2 texels).
-  var c = textureSampleLevel(src, samp, uv, 0.0).rgb * 0.2270270270;
-  c = c + textureSampleLevel(src, samp, uv + d * 1.3846153846, 0.0).rgb * 0.3162162162;
-  c = c + textureSampleLevel(src, samp, uv - d * 1.3846153846, 0.0).rgb * 0.3162162162;
-  c = c + textureSampleLevel(src, samp, uv + d * 3.2307692308, 0.0).rgb * 0.0702702703;
-  c = c + textureSampleLevel(src, samp, uv - d * 3.2307692308, 0.0).rgb * 0.0702702703;
+  var c = textureSampleLevel(src, samp, uv, 0.0).rgb * 0.1370228165;
+  c = c + (textureSampleLevel(src, samp, uv + d * 1.4584295, 0.0).rgb +
+    textureSampleLevel(src, samp, uv - d * 1.4584295, 0.0).rgb) * 0.2393373249;
+  c = c + (textureSampleLevel(src, samp, uv + d * 3.4039848, 0.0).rgb +
+    textureSampleLevel(src, samp, uv - d * 3.4039848, 0.0).rgb) * 0.1394403033;
+  c = c + (textureSampleLevel(src, samp, uv + d * 5.3518058, 0.0).rgb +
+    textureSampleLevel(src, samp, uv - d * 5.3518058, 0.0).rgb) * 0.0527109636;
   return vec4f(c, 1.0);
 }

@@ -2,9 +2,9 @@
 // head. Trail length grows with velocity squared, so at rest they are dots.
 // With Distorsion on (`view.pad` = strength) star directions get relativistic
 // aberration toward the direction of travel, and their colour/brightness gets
-// the relativistic Doppler shift + D^3 beaming (clamped).
+// the relativistic Doppler shift + D^2 beaming (clamped).
 
-import { blackbodyWB } from "./common.wgsl";
+import { blackbodyWB, ftlBeta, ftlBeam, ftlMag } from "./common.wgsl";
 
 struct View {
   aspect: f32,
@@ -32,12 +32,13 @@ fn projectStar(p: vec3f, view: View, beta: f32) -> vec3f {
     let len = sqrt(xc * xc + yc * yc + depth * depth);
     let c = depth / max(len, 1e-4);
     let cObs = clamp((c + beta) / (1.0 + beta * c), -1.0, 1.0);
+    // Screen angle: the observed angle re-expanded by ftlMag (see common.wgsl).
+    let thS = min(acos(cObs) * ftlMag(beta), 3.1);
     let sRest = sqrt(max(1.0 - c * c, 0.0));
-    let sObs = sqrt(max(1.0 - cObs * cObs, 0.0));
-    let scale = clamp(sObs / max(sRest, 1e-3), 0.0, 3.0);
+    let scale = clamp(sin(thS) / max(sRest, 1e-3), 0.0, 4.0);
     xc = xc * scale;
     yc = yc * scale;
-    depth = len * cObs;
+    depth = len * cos(thS);
   }
   let d = max(depth, 0.05);
   return vec3f(
@@ -80,7 +81,7 @@ struct VOut {
   let ztail = zw + trail;
   let xy = s.xy * 3.0;
   let strength = clamp(view.pad, 0.0, 1.0);
-  let beta = 0.82 * clamp(view.velocity, 0.0, 1.0) * strength;
+  let beta = ftlBeta * clamp(view.velocity, 0.0, 1.0) * strength;
   let h3 = projectStar(vec3f(xy.x, xy.y, zw), view, beta);
   let t3 = projectStar(vec3f(xy.x, xy.y, ztail), view, beta);
   let head = h3.xy;
@@ -119,7 +120,7 @@ struct VOut {
   let cObs = observedCos(vec3f(xy.x, xy.y, zw), view, beta);
   let dop = 1.0 / (gamma * (1.0 - beta * cObs));
   let dopTint = blackbodyWB(clamp(6500.0 * dop, 1000.0, 40000.0), 6500.0);
-  let beam = clamp(pow(dop, 3.0), 0.18, 2.6);
+  let beam = ftlBeam(dop);
   let tint = mix(vec3f(1.0, 0.92, 0.80), vec3f(0.62, 0.80, 1.0), s.w);
   let shifted = mix(tint, vec3f(0.55, 0.78, 1.0), view.velocity * 0.75) * dopTint;
   let bright = (0.30 + 1.1 * s.w * s.w) * (1.0 + view.velocity * 0.9) *

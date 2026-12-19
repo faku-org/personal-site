@@ -7,6 +7,25 @@ import { perlin3d } from "@vgpu/wgsl-std/noise/perlin";
 // Deep space floor, linear light (kept almost black: the HDR range is for the stars).
 export const spaceColor: vec3f = vec3f(0.0006, 0.0009, 0.0022);
 
+// FTL relativistic observer. ftlBeta = top speed (fraction of c) at full
+// velocity and full Distorsion; it was 0.82, which squeezed every star into a
+// ball in the centre. Aberration (cos t' = (cos t + beta) / (1 + beta cos t))
+// compresses the field toward the axis by sqrt((1 - beta) / (1 + beta)) there.
+// ftlMag() re-expands the screen angle (t'' = ftlMag * t') so only
+// ftlAberrOuter of that compression is kept near the axis: the centre keeps its
+// long rushing streaks, the outer field is bent and stretched toward the
+// edges (where the warp wall is), and the colour/beaming stay physical.
+export const ftlBeta: f32 = 0.45;
+const ftlAberrOuter: f32 = 0.4;
+export fn ftlMag(beta: f32) -> f32 {
+  return pow((1.0 + beta) / (1.0 - beta), 0.5 * (1.0 - ftlAberrOuter));
+}
+// Intensity beaming of the FTL starfields: D^2 (instead of D^3), clamped, so the
+// blue/bright side ahead and the dim red edges stay subtle.
+export fn ftlBeam(dop: f32) -> f32 {
+  return clamp(dop * dop, 0.4, 1.9);
+}
+
 fn srgbToLin(c: vec3f) -> vec3f {
   return select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
 }
@@ -181,7 +200,7 @@ const SKY_BLACK: f32 = 0.0016;
 const SKY_GAMMA: f32 = 0.88;
 const SKY_PUNCH: f32 = 2.2;
 const SKY_SAT: f32 = 1.18;
-const SKY_TAP: f32 = 0.5;     // texels, diagonal tap offset near 1:1
+const SKY_TAP: f32 = 0.62;    // texels, pentagon tap radius near 1:1
 
 fn skyUV(dir: vec3f) -> vec2f {
   let q = vec3f(dot(SKY_ROW0, dir), dot(SKY_ROW1, dir), dot(SKY_ROW2, dir));
@@ -199,14 +218,17 @@ fn skyMap(dir: vec3f, px: f32, tex: texture_2d<f32>, smp: sampler) -> vec4f {
   var t = textureSampleLevel(tex, smp, uv, lod);
   if (lod < 1.0) {
     // Near 1:1 a one-texel star under bilinear filtering is a cross or a 2x2
-    // square. Four diagonal taps (tent-like, ~0.5 texel std) round it off; the
+    // square, and four diagonal taps only trade it for an X. Five taps on a
+    // regular pentagon (odd symmetry: no tap pair lines up with the texel grid
+    // or its diagonals) average to a round, soft point (~0.55 texel std); the
     // spread fades out as the mips take over.
     let o = SKY_TAP * (1.0 - lod) / dims;
-    t = 0.25 * (
-      textureSampleLevel(tex, smp, uv + vec2f(o.x, o.y), lod) +
-      textureSampleLevel(tex, smp, uv + vec2f(-o.x, o.y), lod) +
-      textureSampleLevel(tex, smp, uv + vec2f(o.x, -o.y), lod) +
-      textureSampleLevel(tex, smp, uv + vec2f(-o.x, -o.y), lod)
+    t = 0.2 * (
+      textureSampleLevel(tex, smp, uv + o * vec2f(0.9511, 0.3090), lod) +
+      textureSampleLevel(tex, smp, uv + o * vec2f(0.0000, 1.0000), lod) +
+      textureSampleLevel(tex, smp, uv + o * vec2f(-0.9511, 0.3090), lod) +
+      textureSampleLevel(tex, smp, uv + o * vec2f(-0.5878, -0.8090), lod) +
+      textureSampleLevel(tex, smp, uv + o * vec2f(0.5878, -0.8090), lod)
     );
   }
   let lum = dot(t.rgb, vec3f(0.2126, 0.7152, 0.0722));
@@ -330,7 +352,7 @@ export fn bodyFrame(omega: vec3f, incl: f32) -> BodyFrame {
 // FTL Doppler-shifted starfield: same layers as starfield(), but the observed
 // Doppler factor `dop` shifts each star's blackbody temperature (blue-shifted
 // ahead, red-shifted behind) and `beam` carries the relativistic intensity
-// beaming (D^3, clamped by the caller). The sky map is a photograph, so it only
+// beaming (ftlBeam, clamped by the caller). The sky map is a photograph, so it only
 // gets the blackbody tint ratio at 6500 K and the same beam.
 export fn starfieldDoppler(
   dir: vec3f, sigmaMul: f32, px: f32, mapTex: texture_2d<f32>, mapSamp: sampler,

@@ -59,6 +59,14 @@ const SCENE_FIT_R: Record<string, number> = {
   neptuno: 1.06,
 }
 
+// Jupiter with a side panel open: the Galilean moons orbit out to ~3 radii on a wide, flat ellipse,
+// so they would run under the panel. Fit this much horizontal extent (body radii) in the free
+// width, but never shrink the planet below SIDE_MIN_SCALE of its disc-only size, and shift it
+// left by PANEL_BIAS x the panel width: moons on the right then still have room before the panel.
+const SCENE_SIDE_R: Record<string, number> = { jupiter: 2.2 }
+const SIDE_MIN_SCALE = 0.6
+const SCENE_PANEL_BIAS: Record<string, number> = { jupiter: 0.2 }
+
 export const FIT_MARGIN = 0.9
 
 export const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b)
@@ -157,7 +165,8 @@ export function computeView(
   const bottom = Math.max(0, inset.bottom ?? 0)
   const freeW = Math.max(1, W - left - right)
   const freeH = Math.max(1, H - bottom)
-  const lensX = clamp((left - right) / W, -0.95, 0.95)
+  const bias = SCENE_PANEL_BIAS[id] ?? 0
+  const lensX = clamp((left - right) / W - (2 * bias * right) / W, -0.95, 0.95)
   const lensY = clamp(bottom / H, 0, 0.95)
   const fitR = SCENE_FIT_R[id]
   const fov = sceneBaseFov(id)
@@ -168,6 +177,11 @@ export function computeView(
     const r0 = ((H / 2) * (1 / Math.sqrt(Math.max(D0 * D0 - 1, 1e-6)))) / tan
     const allowed = FIT_MARGIN * Math.min(freeW, freeH) * 0.5
     fit = Math.max(1, (fitR * r0) / Math.max(allowed, 1e-3))
+    const sideR = SCENE_SIDE_R[id]
+    if (sideR !== undefined && right > 0) {
+      const fitSide = (sideR * r0) / Math.max(FIT_MARGIN * freeW * 0.5, 1e-3)
+      fit = Math.max(fit, Math.min(fitSide, fit / SIDE_MIN_SCALE))
+    }
   }
   return { lensX, lensY, fit }
 }

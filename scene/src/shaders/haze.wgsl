@@ -10,14 +10,16 @@
 //
 // What stays here:
 //  - the FTL exit burst (so it blooms),
-//  - the FTL warp-bubble lens ring (kind 3): a deliberate screen-space
-//    resampling of the frame, the one case where resampling is the intent.
-//    A thin Einstein-ring-like shell near the bubble wall bends light radially;
-//    R/G/B sample slightly different displacements (<= 1.5 px total split).
+//  - the FTL warp-bubble wall (kind 3): a deliberate screen-space resampling of
+//    the frame, the one case where resampling is the intent. The wall sits just
+//    outside the frame edge: only the outer ~20 % of the image is bent (light
+//    from further in is stretched outward, growing toward the corners, no ring
+//    anywhere in the middle), with R/G/B displaced slightly differently
+//    (<= 1.5 px total split) and a faint glow where the wall comes into frame.
 //    warpC.w = 0 disables it (identity).
 //
-// warpC = (centre uv, aux, kind: 0 none, 3 warp bubble);
-// warpP = (strength 0..1, ring radius in iso uv-y units, ring width, chroma uv).
+// warpC = (unused, unused, unused, kind: 0 none, 3 warp bubble);
+// warpP = (strength 0..1, edge start (see edgeQ), unused, chroma uv).
 
 struct Params {
   time: f32,
@@ -31,32 +33,38 @@ struct Params {
 @group(0) @binding(1) var samp: sampler;
 @group(0) @binding(2) var<uniform> params: Params;
 
-// No geometric warp outside the ring; kept as the identity hook.
+// No geometric warp outside the bubble wall; kept as the identity hook.
 fn warpUv(uv: vec2f) -> vec2f {
   return uv;
+}
+
+// Edge coordinate: 1 at the middle of every frame edge, 0 at the centre, ~1.19
+// at the corners (quartic norm of the uv in -1..1: a rounded box, aspect-free).
+fn edgeQ(uv: vec2f) -> f32 {
+  let n = (uv - 0.5) * 2.0;
+  let a = n * n;
+  return sqrt(sqrt(dot(a, a)));
 }
 
 @fragment fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
   var col: vec3f;
   if (params.warpC.w > 0.5 && params.warpP.x > 0.0) {
     let aspect = params.aspect;
-    let dIso = (uv - params.warpC.xy) * vec2f(aspect, 1.0);
+    let dIso = (uv - vec2f(0.5)) * vec2f(aspect, 1.0);
     let r = length(dIso);
-    let r0 = params.warpP.y;
-    let w = max(params.warpP.z, 1e-4);
-    let band = exp(-pow((r - r0) / w, 2.0));
     let radialUv = (dIso / max(r, 1e-5)) * vec2f(1.0 / aspect, 1.0);
-    // Bend light from just inside the bubble wall into the thin shell (inward
-    // sample = compressed ring), with a faint wall glow so the shell reads
-    // against the emptied edges.
-    let disp = -radialUv * (params.warpP.x * 0.05 * band);
-    let chroma = radialUv * (params.warpP.w * band);
+    let q = edgeQ(uv);
+    let w = smoothstep(params.warpP.y, 1.19, q);
+    // Sample from further in: the edge stretches outward, more toward the
+    // corners (displacement <= ~7 % of the height, smooth, never folds).
+    let disp = -radialUv * (params.warpP.x * 0.07 * w * w);
+    let chroma = radialUv * (params.warpP.w * w);
     col = vec3f(
       textureSampleLevel(scene, samp, uv + disp + chroma, 0.0).r,
       textureSampleLevel(scene, samp, uv + disp, 0.0).g,
       textureSampleLevel(scene, samp, uv + disp - chroma, 0.0).b,
     );
-    col = col + vec3f(0.42, 0.68, 1.0) * (band * params.warpP.x * 0.13);
+    col = col + vec3f(0.42, 0.68, 1.0) * (w * w * w * params.warpP.x * 0.06);
   } else {
     col = textureSampleLevel(scene, samp, warpUv(uv), 0.0).rgb;
   }

@@ -7,12 +7,12 @@
 //   cos theta = (cos theta' - beta) / (1 - beta cos theta')
 // so the field compresses toward the centre and the edges go empty. Its
 // Doppler factor D = 1 / (gamma (1 - beta cos theta')) shifts the stars'
-// blackbody temperature and beams them (clamped D^3). `params.lens.z` is the
+// blackbody temperature and beams them (ftlBeam, clamped D^2). `params.lens.z` is the
 // Distorsion strength (0 = none: no aberration, no Doppler), beta scales with
 // `params.velocity`.
 
 import { fbmPerlin3d } from "@vgpu/wgsl-std/noise/perlin";
-import { starfieldDoppler, spaceColor } from "./common.wgsl";
+import { starfieldDoppler, spaceColor, ftlBeta, ftlBeam, ftlMag } from "./common.wgsl";
 
 struct Params {
   aspect: f32,
@@ -36,7 +36,7 @@ struct Params {
   let v = params.velocity;
   let strength = clamp(params.lens.z, 0.0, 1.0);
   let fwd = normalize(params.camFwd.xyz);
-  let beta = 0.82 * clamp(v, 0.0, 1.0) * strength;
+  let beta = ftlBeta * clamp(v, 0.0, 1.0) * strength;
 
   // Rest-frame direction + rest-frame pixel footprint + Doppler/beam.
   var rd = rd0;
@@ -45,22 +45,28 @@ struct Params {
   var dop = 1.0;
   if (beta > 1e-4) {
     let gamma = 1.0 / sqrt(1.0 - beta * beta);
-    let cObs = clamp(dot(rd0, fwd), -1.0, 1.0);
+    // rd0 is the screen direction; the observed (physical) angle is its
+    // screen angle divided by ftlMag.
+    let cScr = clamp(dot(rd0, fwd), -1.0, 1.0);
+    let mag = ftlMag(beta);
+    let thObs = acos(cScr) / mag;
+    let cObs = cos(thObs);
     dop = 1.0 / (gamma * (1.0 - beta * cObs));
     let cRest = clamp((cObs - beta) / (1.0 - beta * cObs), -1.0, 1.0);
-    let perp = rd0 - fwd * cObs;
+    let perp = rd0 - fwd * cScr;
     let pl = length(perp);
-    let sObs = sqrt(max(1.0 - cObs * cObs, 0.0));
+    let sObs = sin(thObs);
+    let sScr = sqrt(max(1.0 - cScr * cScr, 0.0));
     let sRest = sqrt(max(1.0 - cRest * cRest, 0.0));
     let dirP = select(vec3f(0.0), perp / max(pl, 1e-6), pl > 1e-5);
     rd = normalize(fwd * cRest + dirP * sRest);
     // Angular compression in the rest frame: one screen pixel covers
-    // D^2 * sin(theta') / sin(theta) of the rest sky.
-    let foot = clamp(dop * dop * sObs / max(sRest, 1e-3), 0.5, 6.0);
+    // D^2 * sin(t') / sin(t) * sin(t') / (mag * sin(t'')) of the rest sky.
+    let foot = clamp(dop * dop * sObs * sObs / (max(sRest, 1e-3) * mag * max(sScr, 1e-3)), 0.5, 6.0);
     px = pixAng * foot;
     sigmaMul = clamp(sqrt(foot), 1.0, 2.5);
   }
-  let beam = clamp(pow(dop, 3.0), 0.18, 3.0);
+  let beam = ftlBeam(dop);
   let starFade = 1.0 - 0.82 * smoothstep(0.05, 0.55, v);
   var col = spaceColor +
     starfieldDoppler(rd, sigmaMul, px, skyTex, skySamp, dop, beam) * 0.7 * starFade;

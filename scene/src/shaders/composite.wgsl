@@ -12,7 +12,7 @@ struct Params {
   exposure: f32,
   flash: f32,
   edgeBlur: f32,    // strength 0..1 of the edge-masked blurred mix (velocity-scaled)
-  edgeR0: f32,      // warp-bubble wall radius in isotropic uv-y units
+  edgeStart: f32,   // edge coordinate (edgeQ) where the blur starts; full strength at the corners
   time: f32,
   pad: f32,
   glare: vec4f,     // xy = source in uv (may be outside 0..1), z = veiling, w = starburst
@@ -121,8 +121,12 @@ fn starburst(uv: vec2f) -> vec3f {
   let r2 = dot(d, d);
   var col = sampleHdr(uv);
   if (params.edgeBlur > 0.0) {
-    let rr = sqrt(r2) / max(params.edgeR0, 0.01);
-    let mask = min(smoothstep(0.45, 1.10, rr) * params.edgeBlur, 1.0);
+    // Rounded-box edge coordinate: 1 mid-edge, ~1.19 at the corners, so the
+    // blur only touches the outer ~20 % and keeps growing toward the corners.
+    let n = (uv - c0) * 2.0;
+    let n2 = n * n;
+    let q = sqrt(sqrt(dot(n2, n2)));
+    let mask = min(smoothstep(params.edgeStart, 1.19, q) * params.edgeBlur, 1.0);
     if (mask > 0.0) {
       col = mix(col, sampleHdrBlur(uv), mask);
     }

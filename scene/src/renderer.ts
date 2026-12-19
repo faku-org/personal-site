@@ -323,6 +323,11 @@ const SPIN_RATE = 0.012
 const FLARE_LOOPS = 4 // the last loops are moved to each eruption site
 const MAX_PER_LOOP = Math.ceil(BASE_ARC_PER_LOOP * MAX_PARTICLE_SCALE)
 const MAX_SUN_PARTICLES = LOOPS * MAX_PER_LOOP + Math.ceil(BASE_CME * MAX_PARTICLE_SCALE)
+// FTL edge coordinate (1 = middle of a frame edge, ~1.19 = corner) where the warp
+// bubble wall starts to bend and blur the image: the outer ~20 % of the frame.
+const FTL_EDGE_START = 0.8
+// Tap spacing (texels) of the edge blur: sigma ~3 px x stride.
+const FTL_BLUR_STRIDE = 1.7
 const FTL_STARS = Math.ceil(BASE_FTL * MAX_PARTICLE_SCALE) // allocation size
 const CME_DUR = 11
 
@@ -1044,7 +1049,7 @@ export function createRenderer(
         exposure: 1,
         flash: 0,
         edgeBlur: 0,
-        edgeR0: 0.5,
+        edgeStart: FTL_EDGE_START,
         time: 0,
         pad: 0,
         glare: [0.5, 0.5, 0, 0],
@@ -1121,8 +1126,10 @@ export function createRenderer(
   }
   const bind = () => {
     haze.set({ scene: tg.scene })
-    ftlBlurH.set({ src: tg.hazed, params: { texel: tg.blurA.texelSize, dir: [1, 0] } })
-    ftlBlurV.set({ src: tg.blurA, params: { texel: tg.blurB.texelSize, dir: [0, 1] } })
+    // Half-res targets (Baja) halve the tap spacing: same kernel size in screen px.
+    const bs = cfg.ftlBlurHalf ? FTL_BLUR_STRIDE / 2 : FTL_BLUR_STRIDE
+    ftlBlurH.set({ src: tg.hazed, params: { texel: tg.blurA.texelSize, dir: [bs, 0] } })
+    ftlBlurV.set({ src: tg.blurA, params: { texel: tg.blurB.texelSize, dir: [0, bs] } })
     for (let i = 0; i < levels; i++) {
       const src = i === 0 ? tg.hazed : tg.down[i - 1]!
       downs[i]!.set({ src, params: { texel: src.texelSize } })
@@ -1570,9 +1577,8 @@ export function createRenderer(
 
     const ftlW = (st.a === 'ftl' ? 1 - m : 0) + (st.b === 'ftl' ? m : 0)
     const v = st.velocity * ftlW
-    // Warp-bubble wall follows the FOV (fixed ~25 deg bubble half-angle).
-    const ftlTanHalf = tanOf(st.fovDeg)
-    const ringR = Math.min(0.9, Math.max(0.25, Math.tan((25 * Math.PI) / 180) / ftlTanHalf))
+    // Warp-bubble wall: just outside the frame edge, in edge coordinates (1 =
+    // middle of an edge, ~1.19 = corner), so it does not depend on the FOV.
     const ringOn = cfg.motion && cfg.ftlRing && cfg.hazeStrength > 0 && v > 0.001
     const chromaUv = 0.75 / size[1]
 
@@ -1585,8 +1591,8 @@ export function createRenderer(
         aspect,
         burst: st.flash,
         pad: 0,
-        warpC: [0.5, 0.5, 0, ringOn ? 3 : 0],
-        warpP: [ringOn ? v : 0, ringR, 0.022, chromaUv],
+        warpC: [0, 0, 0, ringOn ? 3 : 0],
+        warpP: [ringOn ? v : 0, FTL_EDGE_START, 0, chromaUv],
       },
     })
     f.pass({ target: tg.hazed, clear: CLEAR, ...span('haze') }, (p) => p.draw(haze))
@@ -1629,7 +1635,7 @@ export function createRenderer(
           cfg.exposure,
         flash: st.flash * 0.04,
         edgeBlur: cfg.motion ? v : 0,
-        edgeR0: ringR,
+        edgeStart: FTL_EDGE_START,
         time: st.time,
         pad: 0,
         glare: [gpos[0], gpos[1], veil, burst],
