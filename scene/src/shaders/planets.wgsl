@@ -60,6 +60,8 @@ struct Params {
 @group(0) @binding(11) var europaTex: texture_2d<f32>;
 @group(0) @binding(12) var ganymedeTex: texture_2d<f32>;
 @group(0) @binding(13) var callistoTex: texture_2d<f32>;
+@group(0) @binding(14) var skyTex: texture_2d<f32>;
+@group(0) @binding(15) var skySamp: sampler;
 
 const PI: f32 = 3.14159265;
 
@@ -672,7 +674,7 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f, pixAng: f32, mu: f32, dist: f32) -> 
   // Background (stars, Sun disc and glare) is seen through the limb air: rays
   // that miss the body but cross the shell are bent toward the centre per ray.
   let rdS = select(rd, limbRefract(ro, rd, refrK(body), ap.hR, params.refr, t), hasAtmo);
-  let skyBase = spaceColor + starfield(rdS, 1.0, pixAng) * 1.3;
+  let skyBase = spaceColor + starfield(rdS, 1.0, pixAng, skyTex, skySamp) * 1.3;
   var skyCol = skyBase;
 
   // Sun disc (small, bright, limb-darkened) + glare when looking sunward.

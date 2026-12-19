@@ -1,5 +1,15 @@
 # Assets
 
+## Sky (`assets/sky/`)
+
+| File                                   | Source                                                                                                                                                                                                             | Credit                                                                                      | Processing                                                                                                                                                        |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `starmap_8k.webp` (8192x4096, 5.54 MB) | NASA SVS #4851 "Deep Star Maps 2020", celestial-coordinate equirectangular `starmap_2020_8k.exr` — https://svs.gsfc.nasa.gov/vis/a000000/a004800/a004851/starmap_2020_8k.exr (page https://svs.gsfc.nasa.gov/4851) | "NASA/Goddard Space Flight Center Scientific Visualization Studio, Gaia DR2: ESA/Gaia/DPAC" | Linear EXR → sRGB, 8-bit WebP q84. Centered at RA 0, RA increases left, north up; rotated in `common.wgsl` so the Milky Way crosses the default views diagonally. |
+| `starmap_4k.webp` (4096x2048, 1.97 MB) | Same set, `starmap_2020_4k.exr`                                                                                                                                                                                    | Same                                                                                        | Linear EXR → sRGB, 8-bit WebP q85 (Media tier; Baja stays procedural).                                                                                            |
+
+Original EXR downloads live in `E:\Proyectos\_scratch\sky-src\` (untrusted, not committed). Prep:
+`python -I tools/prep_sky.py <download-dir> assets/sky` (ffmpeg decodes the EXR to float, PIL + numpy tonemap/encode).
+
 All imagery under `assets/earth/` is derived from NASA public-domain data (NASA imagery is not
 copyrighted; credit "NASA Earth Observatory").
 

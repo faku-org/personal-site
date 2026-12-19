@@ -18,8 +18,12 @@ import ioUrl from '../../assets/planets/io_albedo.jpg?url'
 import europaUrl from '../../assets/planets/europa_albedo.jpg?url'
 import ganymedeUrl from '../../assets/planets/ganymedes_albedo.jpg?url'
 import callistoUrl from '../../assets/planets/calisto_albedo.jpg?url'
+import sky4kUrl from '../../assets/sky/starmap_4k.webp?url'
+import sky8kUrl from '../../assets/sky/starmap_8k.webp?url'
 
 export const EARTH_URLS = { day: dayUrl, night: nightUrl, ocean: oceanUrl, clouds: cloudsUrl }
+
+export const SKY_URLS = { '4k': sky4kUrl, '8k': sky8kUrl } as const
 
 export const PLANET_URLS: Record<PlanetTexKey, string> = {
   lunaTex: lunaUrl,

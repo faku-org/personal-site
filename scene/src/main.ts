@@ -13,6 +13,7 @@ import {
   type Renderer,
   type SceneId,
   type PlanetTexKey,
+  type SkyImage,
 } from './renderer'
 import { shaders } from './shaders-browser'
 import {
@@ -22,7 +23,7 @@ import {
   type Resolved,
 } from './settings/apply'
 import { initAuto, rollingMean, stepAuto, type AutoState } from './settings/auto'
-import type { Tier } from './settings/schema'
+import { TIER_TABLE, type SkyMapTier, type Tier } from './settings/schema'
 import { createSettingsStore } from './settings/store'
 import { createSettingsPanel, type SettingsPanel } from './ui/settings-panel'
 import dayUrl from '../assets/earth/day.jpg?url'
@@ -41,6 +42,8 @@ import callistoUrl from '../assets/planets/calisto_albedo.jpg?url'
 import cloudsUrl from '../assets/planets/tierra_clouds.jpg?url'
 import nightUrl from '../assets/earth/night.jpg?url'
 import oceanUrl from '../assets/earth/ocean.png?url'
+import sky4kUrl from '../assets/sky/starmap_4k.webp?url'
+import sky8kUrl from '../assets/sky/starmap_8k.webp?url'
 
 const ORDER: SceneId[] = SCENES
 const JUMP_TOTAL = 2.5
@@ -105,6 +108,57 @@ let exposureEv = 0 // debug
 const resolve = () => resolveSettings(store.get(), store.getSystem(), autoTier, 2 ** exposureEv)
 let R: Resolved = resolve()
 const isReduced = () => R.motion === 'reduced'
+
+// Sky map (NASA Deep Star Maps 2020): Baja = procedural only, Media = 4K,
+// Alta/Ultra = 8K. Loaded lazily after the first frame; until a map is bound
+// the procedural starfield shows. Baja binds the 1x1 placeholder.
+type SkyKey = '4k' | '8k'
+const SKY_URLS = { '4k': sky4kUrl, '8k': sky8kUrl } as const
+const skyImages = new Map<SkyKey, SkyImage>()
+const skyLoads = new Map<SkyKey, Promise<void>>()
+let skyBound: SkyMapTier = 'none'
+let skyUnlocked = false
+const currentSkyTier = (): SkyMapTier => TIER_TABLE[R.tier].skyMap
+function syncSky() {
+  if (!renderer || !skyUnlocked || !R.sceneEnabled) return
+  const want = currentSkyTier()
+  if (want === skyBound) return
+  if (want === 'none') {
+    renderer.setSkyImage(null)
+    skyBound = 'none'
+    if (isReduced()) renderStillOnce()
+    return
+  }
+  const cached = skyImages.get(want)
+  if (cached) {
+    renderer.setSkyImage(cached)
+    skyBound = want
+    if (isReduced()) renderStillOnce()
+    return
+  }
+  if (skyLoads.has(want)) return
+  const p = decode(SKY_URLS[want])
+    .then((im) => {
+      skyLoads.delete(want)
+      const img: SkyImage = { width: im.w, height: im.h, rgba: im.data }
+      skyImages.set(want, img)
+      if (currentSkyTier() === want && renderer) {
+        renderer.setSkyImage(img)
+        skyBound = want
+        if (isReduced()) renderStillOnce()
+      }
+    })
+    .catch((e) => {
+      skyLoads.delete(want)
+      console.error(`sky map ${want}`, e)
+    })
+  skyLoads.set(want, p)
+}
+function afterFrame() {
+  if (skyUnlocked) return
+  skyUnlocked = true
+  syncSky()
+}
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(Math.max((x - a) / (b - a), 0), 1)
   return t * t * (3 - 2 * t)
@@ -251,6 +305,7 @@ function renderStillOnce() {
   if (!renderer || !R.sceneEnabled) return
   const r = renderer
   vgpu.frame(gpu, (f) => r.render(f, surface, stillState()))
+  afterFrame()
 }
 
 function showPoster() {
@@ -319,6 +374,7 @@ function startLoop() {
       renderer!.resize(surface.size)
     }
     renderer!.render(f, surface, st)
+    afterFrame()
   })
 }
 
@@ -530,6 +586,7 @@ function applyStateInner() {
   } else if (isReduced() && !loop) {
     renderStillOnce()
   }
+  syncSky()
 }
 
 function applyRenderConfig() {

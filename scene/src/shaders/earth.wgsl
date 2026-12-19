@@ -41,6 +41,8 @@ struct Params {
 @group(0) @binding(2) var ocean: texture_2d<f32>;
 @group(0) @binding(3) var samp: sampler;
 @group(0) @binding(4) var clouds: texture_2d<f32>;
+@group(0) @binding(5) var skyTex: texture_2d<f32>;
+@group(0) @binding(6) var skySamp: sampler;
 
 const PI: f32 = 3.14159265;
 const R_TOP: f32 = 1.05;
@@ -308,7 +310,7 @@ fn sphereCover(ro: vec3f, rd: vec3f, rad: f32, pixAng: f32) -> vec2f {
     // so the setting Sun is flattened (bottom lifted more than top) and stars
     // near the limb are displaced; scintillation is tangential to the limb.
     let rdS = limbRefract(ro, rd, REFR_K, H_R, params.quality.z, params.time);
-    var colS = spaceColor + starfield(rdS, 1.0, pixAng) * params.starGain;
+    var colS = spaceColor + starfield(rdS, 1.0, pixAng, skyTex, skySamp) * params.starGain;
     colS = colS + sunDisc(rdS, L, 0.012, pixAng, 1.0) * 0.5;
     // Atmosphere through the limb air (full shell chord for the miss path).
     if (hitA.x < 1e8) {

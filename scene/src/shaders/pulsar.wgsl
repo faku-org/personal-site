@@ -34,6 +34,8 @@ struct Params {
   lens: vec4f, // xy = principal-point offset (NDC)
 }
 @group(0) @binding(0) var<uniform> params: Params;
+@group(0) @binding(1) var skyTex: texture_2d<f32>;
+@group(0) @binding(2) var skySamp: sampler;
 
 const STEPS: i32 = 40;
 
@@ -191,7 +193,7 @@ fn accretionDisk(
   let localXY = vec2f(dot(rd, right), dot(rd, up));
   let az = normalize(localXY + vec2f(1e-6, 0.0));
   let src = right * (sin(thS) * az.x) + up * (sin(thS) * az.y) + fwd * cos(thS);
-  var col = spaceColor + starfield(src, stretch, pixAng) * 0.8;
+  var col = spaceColor + starfield(src, stretch, pixAng, skyTex, skySamp) * 0.8;
 
   // Star surface.
   let cov = clamp((robs - rho) / px + 0.5, 0.0, 1.0);
