@@ -6,6 +6,7 @@ import { useHead } from './seo/useHead'
 import SceneStage from './space/SceneStage'
 import SpaceShell from './space/SpaceShell'
 import TimelinePage from './timeline/TimelinePage'
+import WikiPage from './wiki/WikiPage'
 import BackToTop from './ui/BackToTop'
 import Starfield from './ui/Starfield'
 import TopBar from './ui/TopBar'
@@ -51,6 +52,8 @@ function App() {
             </>
           }
         />
+        <Route path="/wiki" element={<WikiPage />} />
+        <Route path="/wiki/:body" element={<WikiPage />} />
         <Route element={<PageLayout />}>
           <Route path="/timeline" element={<TimelinePage />} />
           <Route path="/blog" element={<BlogIndex />} />

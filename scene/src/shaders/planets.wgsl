@@ -62,6 +62,10 @@ struct Params {
 @group(0) @binding(13) var callistoTex: texture_2d<f32>;
 @group(0) @binding(14) var skyTex: texture_2d<f32>;
 @group(0) @binding(15) var skySamp: sampler;
+// Earth in the lunar sky (only sampled for body 0).
+@group(0) @binding(16) var dayTex: texture_2d<f32>;
+@group(0) @binding(17) var oceanTex: texture_2d<f32>;
+@group(0) @binding(18) var cloudsTex: texture_2d<f32>;
 
 const PI: f32 = 3.14159265;
 
@@ -539,10 +543,10 @@ fn moonOrb(k: i32) -> f32 {
   return 2.85;
 }
 fn moonSpd(k: i32) -> f32 {
-  if (k == 0) { return 0.055; }
-  if (k == 1) { return 0.040; }
-  if (k == 2) { return 0.027; }
-  return 0.019;
+  if (k == 0) { return 0.090; }
+  if (k == 1) { return 0.065; }
+  if (k == 2) { return 0.044; }
+  return 0.031;
 }
 fn moonPh(k: i32) -> f32 {
   if (k == 0) { return 0.7; }
@@ -619,6 +623,61 @@ fn moonShadowOnMoon(pWorld: vec3f, selfK: i32, t: f32, L: vec3f, pixFoot: f32) -
   return sh;
 }
 
+// --- Earth seen from the Moon ----------------------------------------------------
+// Anchored to the camera basis (upper right of the lunar framing, just above the
+// limb) so Earth stays visible while the camera orbits slowly around the Moon.
+// Distance and radius give a disc ~4.5 deg across: clearly readable, art-scaled
+// above the real Moon-from-Earth ratio.
+const EARTH_CAM: vec3f = vec3f(0.1241, 0.2863, 0.950); // (right, up, fwd)
+const EARTH_DIST: f32 = 25.0;
+const EARTH_RAD: f32 = 1.1;
+
+fn earthFromMoon(ro: vec3f, rd: vec3f, L: vec3f, t: f32, pixAng: f32) -> vec4f {
+  let eb = normalize(
+    normalize(params.camRight.xyz) * EARTH_CAM.x +
+      normalize(params.camUp.xyz) * EARTH_CAM.y +
+      normalize(params.camFwd.xyz) * EARTH_CAM.z,
+  );
+  let C = eb * EARTH_DIST;
+  let hh = sphereHit(ro, rd, C, EARTH_RAD);
+  let mc = sphereCover(ro, rd, C, EARTH_RAD, pixAng);
+  if (mc.x <= 0.0) {
+    return vec4f(0.0);
+  }
+  let tt = select(mc.y, hh.x, hh.x > 0.0 && hh.x < 1e8);
+  let p = ro + rd * tt;
+  let n = normalize(p - C);
+  // Earth-fixed frame: pole tilted toward the north, equirect uv, slow spin + fixed phase
+  // chosen so Africa/Europe face the Moon at the default framing.
+  let pole = normalize(vec3f(-0.20, 0.96, 0.20));
+  let eq0 = normalize(cross(pole, vec3f(0.0, 0.0, 1.0)));
+  let eq1 = cross(pole, eq0);
+  let a = atan2(dot(n, eq1), dot(n, eq0)) + 2.35 + t * 0.006;
+  let lat = asin(clamp(dot(n, pole), -1.0, 1.0));
+  let uv = vec2f(a / (2.0 * PI) + 0.5, 0.5 - lat / PI);
+  let dist2 = length(p - ro);
+  let mu = max(dot(n, normalize(ro - p)), 0.0);
+  let g = footprint(n, dist2, mu, EARTH_RAD, pixAng);
+  // Cloud layer drifts slowly eastward.
+  let gc = vec2f(g.x * 1.5, g.y * 1.5);
+  let clouds = clamp(textureSampleGrad(cloudsTex, samp, uv + vec2f(t * 0.0012 + 0.03, 0.0), vec2f(gc.x, 0.0), vec2f(0.0, gc.y)).r, 0.0, 1.0);
+  let ocean = clamp(textureSampleGrad(oceanTex, samp, uv, vec2f(g.x, 0.0), vec2f(0.0, g.y)).r, 0.0, 1.0);
+  let land = textureSampleGrad(dayTex, samp, uv, vec2f(g.x, 0.0), vec2f(0.0, g.y)).rgb;
+  let alb = mix(land, vec3f(0.92, 0.95, 0.98), clouds * 0.92);
+  let ndl = dot(n, L);
+  let lit = smoothstep(-0.08, 0.35, ndl);
+  let diff = max(ndl, 0.0);
+  // Atmospheric limb: blue Rayleigh glow strongest on the sunlit limb.
+  let rim = pow(1.0 - mu, 2.6);
+  let atmo = vec3f(0.30, 0.55, 1.0) * rim * (0.45 + 0.75 * lit);
+  let spec = pow(max(dot(reflect(-L, n), normalize(ro - p)), 0.0), 42.0) * (1.0 - ocean) * (1.0 - clouds * 0.8);
+  let col = alb * (diff * 1.85 + 0.05) * mix(vec3f(1.0), vec3f(1.0, 0.92, 0.82), 0.5)
+    + atmo * 0.85
+    + vec3f(1.0, 0.96, 0.88) * spec * 0.55;
+  let cover = mc.x;
+  return vec4f(col * cover, cover);
+}
+
 // --- Saturn rings ----------------------------------------------------------------
 fn ringU(r: f32) -> f32 {
   return (r - RING_IN) / (RING_OUT - RING_IN);
@@ -676,6 +735,12 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f, pixAng: f32, mu: f32, dist: f32) -> 
   let rdS = select(rd, limbRefract(ro, rd, refrK(body), ap.hR, params.refr, t), hasAtmo);
   let skyBase = spaceColor + starfield(rdS, 1.0, pixAng, skyTex, skySamp) * 1.3;
   var skyCol = skyBase;
+
+  // Earth in the lunar sky (behind the Moon, lit by the same Sun; crisp sphere edge).
+  if (body == 0) {
+    let e = earthFromMoon(ro, rd, L, t, pixAng);
+    skyCol = mix(skyCol, e.rgb * params.radiance * 0.55, e.a);
+  }
 
   // Sun disc (small, bright, limb-darkened) + glare when looking sunward.
   skyCol = skyCol + sunDisc(rdS, L, 0.012, pixAng, 1.0) * 0.16 * params.radiance;
@@ -914,6 +979,8 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f, pixAng: f32, mu: f32, dist: f32) -> 
     let gm = footprint(nl, bestT, mum, moonRad(k), pixAng);
     let alb = moonAlbedo(k, uvOf(nl), gm) * GAIN_MOON;
     var li = airlessLight(nl, nl, Vm, lLocal);
+    // Limb darkening: the moons read as lit spheres, not flat discs (plus the crisp terminator).
+    li = li * (0.52 + 0.48 * pow(max(dot(nl, Vm), 0.0), 0.38));
     // Eclipses (Jupiter's shadow on the moon) + moon-on-moon shadows.
     let pWorld = wc + nw * moonRad(k);
     let pixFootM = pixAng * bestT / max(mum, 0.25);

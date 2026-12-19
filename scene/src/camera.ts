@@ -40,7 +40,8 @@ export const PLANET_BODY: Partial<Record<string, number>> = {
   saturno: 3,
   neptuno: 4,
 }
-export const PLANET_DIST: Record<number, number> = { 0: 3.9, 1: 4.1, 2: 5.3, 3: 7.2, 4: 4.3 }
+// Body 0 is Luna, framed a little wider so Earth fits in the lunar sky.
+export const PLANET_DIST: Record<number, number> = { 0: 4.8, 1: 4.1, 2: 5.3, 3: 7.2, 4: 4.3 }
 
 const EARTH_POS: V3 = [0, 0.32, 3.75]
 const EARTH_DIST = Math.hypot(EARTH_POS[0], EARTH_POS[1], EARTH_POS[2])
@@ -217,12 +218,15 @@ export function zoomBounds(
 // camera distance). Azimuth 0 = final framing side, +90deg = the body's right, 180deg = behind,
 // 270deg = left. The final camera sits at (0, 0, 1.0) in these coordinates.
 
+// A short, calm approach: the camera closes in from one side (about 32 deg of azimuth at most),
+// drops slightly and settles into the final framing. No swing around the body: spinning around a
+// planet on arrival reads as dizziness.
 const ORBIT_PATH: V3[] = [
-  [-0.55, 0.48, 2.8], // far away, off to one side
-  [1.25, 0.14, 1.85], // flies past the body on its right
-  [2.85, 0.72, 1.75], // swings around behind / over it
-  [4.45, 0.16, 1.42], // comes in toward the body from the left
-  [Math.PI * 2, 0, 1], // final framing
+  [-0.55, 0.34, 2.45], // far away, off to the side and a bit above
+  [-0.42, 0.25, 2.0],
+  [-0.26, 0.15, 1.58],
+  [-0.11, 0.06, 1.22],
+  [0, 0, 1], // final framing
 ]
 
 const SUN_PATH: V3[] = [

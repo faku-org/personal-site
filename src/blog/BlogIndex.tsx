@@ -192,7 +192,7 @@ export default function BlogIndex() {
       {filtered.length === 0 ? (
         <p className="blog-empty">{t(ui.blogEmpty)}</p>
       ) : (
-        <ol className="blog-list">
+        <ol className="blog-list glass">
           {filtered.map((post) => (
             <li key={post.slug}>
               <Link to={`/blog/${post.slug}`} className="blog-row glass">

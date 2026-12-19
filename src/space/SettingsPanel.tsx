@@ -486,7 +486,7 @@ function RadioList({
           {help}
         </p>
       )}
-      <div className="radios__list">
+      <div className="radios__list glass">
         {options.map((o) => (
           <label key={o.value} className="radio glass">
             <input

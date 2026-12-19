@@ -284,13 +284,20 @@ tabs.
 `.status`: a 7 px ring (solid for `live`) and its word, in the status colour. `.tag`: a word in a 6 px hairline box;
 `button.tag` is a toggle (`aria-pressed`), selected = `ink` border.
 
-## 8. Reading pages (Blog, Línea del tiempo)
+## 8. Reading pages (Blog, Línea del tiempo, Wiki)
 
 The same language over a calm, cheap sky: a still 2D starfield (`Starfield.tsx`, drawn once per size, no WebGPU, no
 loop) with a top scrim. Blog: filters above the list (search, date, series, tags), rows with a hairline divider,
 posts at 66-72 ch. Timeline: left menu with two groups (Recorrido, La línea de tiempo) and Contacto; one section at a
 time, in the URL hash; an era with six or more projects gets an organisation filter; a project opens in the right
 dock (`ProjectDock`, native dialog) with its context and evolution as two sections.
+
+Wiki (`/wiki/<stop>`, also the light version for low-end machines and browsers without WebGPU): no canvas and no
+scene chunk, just text, still planet images (`public/wiki/*.webp`, baked posters) and the article's own planet large
+on the horizon behind the reading column (`wiki__horizon`, right/bottom, soft ground fade). Desktop has a sticky left
+index of the nine stops (joined rows, active dot); phone turns it into a horizontal tab strip. Each article has a
+photo, a facts table, orgs/projects with prose, milestones, moons, a prev/next pager and plain-text links
+(`llms.txt`, `llms-full.txt`). Every list joins its borders and rounds only the outer corners.
 
 ## 9. Done checklist (this site)
 

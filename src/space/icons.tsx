@@ -51,3 +51,23 @@ export const TimelineIcon = wrap(History)
 export const BookIcon = wrap(BookBookmark)
 export const MailIcon = wrap(Mail)
 export const SearchIcon = wrap(Search)
+
+/** Open book with text lines: the text-first wiki. */
+export const WikiIcon = ({ size = 20 }: P) => (
+  <span className="inline-flex shrink-0" aria-hidden="true">
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" />
+      <path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5z" />
+      <path d="M8 7h8M8 10.5h6" />
+    </svg>
+  </span>
+)

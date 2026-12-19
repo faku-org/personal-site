@@ -21,6 +21,7 @@ import { Marked } from 'marked'
 import type { Plugin } from 'vite'
 import { background, orgs, projects, siteConfig, socialLinks } from '../src/config'
 import { pick, type Locale } from '../src/i18n/types'
+import { stopProjects, stops } from '../src/space/stops'
 import {
   BLOG_DESCRIPTION,
   BLOG_TITLE,
@@ -164,6 +165,7 @@ const TEXT = {
     contact: 'Contact',
     milestones: 'Milestones',
     home: 'Home',
+    route: 'Route through the system (text wiki)',
     blog: 'Blog',
     fullContent: 'full content',
     source: 'Source',
@@ -183,6 +185,7 @@ const TEXT = {
     contact: 'Contacto',
     milestones: 'Hitos',
     home: 'Inicio',
+    route: 'Ruta por el sistema (wiki en texto)',
     blog: 'Blog',
     fullContent: 'contenido completo',
     source: 'Fuente',
@@ -541,6 +544,13 @@ function sitemap(posts: Post[]): string {
   const entries = [
     { loc: pageUrl('/'), lastmod: undefined, changefreq: 'monthly', priority: '1.0' },
     { loc: pageUrl('/blog'), lastmod: newest, changefreq: 'weekly', priority: '0.6' },
+    { loc: pageUrl('/wiki'), lastmod: undefined, changefreq: 'monthly', priority: '0.8' },
+    ...stops.map((st) => ({
+      loc: pageUrl(`/wiki/${st.id}`),
+      lastmod: undefined,
+      changefreq: 'monthly',
+      priority: '0.6',
+    })),
     {
       loc: pageUrl('/audio/credits.html'),
       lastmod: undefined,
@@ -578,6 +588,13 @@ function llmsFull(posts: Post[]): string {
       `> ${pick(DEFAULT_DESCRIPTION, locale)}`,
       '',
       `${t.source}: ${SITE_URL}/ — ${t.generated} ${SITE_URL}/llms.txt`,
+      '',
+      `## ${t.route}`,
+      '',
+      ...stops.map((st) => {
+        const names = stopProjects(st).map((p) => p.title)
+        return `- ${pick(st.body, locale)} — ${pick(st.title, locale)}: ${SITE_URL}/wiki/${st.id}${names.length ? ` (${names.join(', ')})` : ''}`
+      }),
       '',
       `## ${pick(background.heading, locale)}`,
       '',

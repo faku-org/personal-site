@@ -50,6 +50,7 @@ import {
   type ViewProjection,
 } from '../camera'
 import { EARTH_URLS, PLANET_URLS, SKY_URLS, posterUrl } from './assets'
+import { layoutMap, mapIndexOf, mapUniform, MAP_BODIES } from '../map'
 import type {
   BodyId,
   CameraMode,
@@ -91,7 +92,7 @@ const ADAPT_AT = 1.9
 const DEFAULT_TRIP_MS = 6500
 const DEFAULT_ARRIVAL_MS = 3400
 const ADAPT_TAU = 0.8
-const APPROACH_MS = 3500
+const APPROACH_MS = 2800
 const SUN_APPROACH_MS = 3000
 const INSET_MS = 240
 const IDLE_RETURN_MS = 6000
@@ -161,6 +162,7 @@ const STILL_TIME: Record<SceneId, number> = {
   saturno: 32.0,
   neptuno: 30.0,
   ftl: 2.0,
+  map: 9.0,
 }
 
 // STUB: apparent radius of the framed body as a fraction of the canvas height, from the renderer's
@@ -175,6 +177,7 @@ const RADIUS_EST: Record<SceneId, number | null> = {
   saturno: 0.23,
   neptuno: 0.39,
   ftl: null,
+  map: null,
 }
 
 const smooth = (a: number, b: number, x: number) => {
@@ -342,14 +345,24 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
 
   const capabilities = (): SceneCapabilities => ({
     live: ready && R.sceneEnabled,
-    map: false,
+    map: true,
     freeCamera: true,
-    picking: 'focused',
+    picking: cameraMode === 'map' ? 'ray' : 'focused',
     exactScreenCircles: typeof screenSource()?.getBodyScreen === 'function',
   })
 
-  // The scene the camera frames: the Sun stands in for the map until the renderer has one.
-  const framed = (): SceneId => (cameraMode === 'map' ? 'sol' : scene)
+  // The scene the camera frames: the system map while in map mode, the stop's body otherwise.
+  const framed = (): SceneId => (cameraMode === 'map' ? 'map' : scene)
+
+  // Current map layout (CSS px relative to the canvas box) and its packed shader buffer.
+  function mapLayoutNow() {
+    const box = canvasBox()
+    return layoutMap(box?.w || cssW, box?.h || cssH)
+  }
+  function currentMap() {
+    const sel = trip ? trip.toBody : body
+    return { data: mapUniform(mapLayoutNow()), selected: mapIndexOf(sel) }
+  }
 
   // --- Orbit camera + approach paths + view inset ---------------------------------------------
 
@@ -449,7 +462,15 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
   }
 
   function orbitInputAllowed(): boolean {
-    return !!ready && R.sceneEnabled && !trip && !approach && !paused && !disposed
+    return (
+      !!ready &&
+      R.sceneEnabled &&
+      !trip &&
+      !approach &&
+      !paused &&
+      !disposed &&
+      cameraMode !== 'map'
+    )
   }
 
   function pointerDistance() {
@@ -680,6 +701,7 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     const map: Partial<Record<SceneId, OrbitPose>> = {}
     for (const id of ids) map[id] = poseForScene(id, st, now)
     st.orbit = map
+    if (cameraMode === 'map') st.map = currentMap()
     const dominant: SceneId = st.b && st.mix > 0 ? st.b : st.a
     st.view = viewAt(now, dominant)
     return st
@@ -765,7 +787,12 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     body = t.toBody
     phase = 'idle'
     const doApproach =
-      t.kind === 'ftl' && !skipped && !t.skipped && !isReduced() && approachKind(t.to) !== null
+      t.kind === 'ftl' &&
+      !skipped &&
+      !t.skipped &&
+      !isReduced() &&
+      cameraMode !== 'map' &&
+      approachKind(t.to) !== null
     resetOrbit(t.to)
     emit({ type: 'travel-end', at: body, skipped: skipped || t.skipped })
     for (const d of t.done) d()
@@ -1003,6 +1030,7 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       pulsar: store.get().pulsar,
       orbit: map,
       view: viewAt(now, s),
+      map: currentMap(),
     }
   }
 
@@ -1268,10 +1296,9 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
   }
 
   function bodyScreen(): ScreenCircle | null {
-    if (!canvas || trip || !ready || !R.sceneEnabled) return null
+    if (!canvas || trip || !ready || !R.sceneEnabled || cameraMode === 'map') return null
     const source = screenSource()
-    if (typeof source?.getBodyScreen !== 'function')
-      return bodyScreenCircle(cameraMode === 'map' ? 'sol' : body)
+    if (typeof source?.getBodyScreen !== 'function') return bodyScreenCircle(body)
     const c = source.getBodyScreen()
     if (!c) return null
     // The canvas stays full-viewport; its box is the viewport origin.
@@ -1280,17 +1307,22 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
   }
 
   function bodyScreenCircle(b: BodyId): ScreenCircle | null {
-    if (typeof screenSource()?.getBodyScreen === 'function') {
-      const framedBody: BodyId = cameraMode === 'map' ? 'sol' : body
-      return b === framedBody ? bodyScreen() : null
-    }
     const box = canvasBox()
     if (!box || box.w === 0 || box.h === 0) return null
     // Posters are framed differently from the live camera: no estimate there.
     if (trip || !ready || !R.sceneEnabled) return null
+    if (cameraMode === 'map') {
+      const L = layoutMap(box.w, box.h)
+      const body = L.bodies.find((x) => x.id === b)
+      if (!body) return null
+      return { x: box.left + body.x, y: box.top + body.y, r: body.r }
+    }
+    if (typeof screenSource()?.getBodyScreen === 'function') {
+      return b === body ? bodyScreen() : null
+    }
     const s = framed()
-    const want = cameraMode === 'map' ? 'sol' : SCENE_OF[b]
-    if (want !== s || (cameraMode === 'map' && b !== 'sol')) return null
+    const want = SCENE_OF[b]
+    if (want !== s) return null
     const frac = RADIUS_EST[s]
     if (frac === null) return null
     const aspect = box.w / box.h
@@ -1402,10 +1434,28 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     pick(x, y) {
       if (performance.now() < suppressPickUntil) return null
       let hit: BodyId | null = null
-      const candidate: BodyId = cameraMode === 'map' ? 'sol' : body
-      const c = bodyScreenCircle(candidate)
-      if (c && Math.hypot(x - c.x, y - c.y) <= c.r * 1.1) hit = candidate
-      emit({ type: 'pick', body: hit, circle: hit ? c : null })
+      let hitCircle: ScreenCircle | null = null
+      if (cameraMode === 'map') {
+        let best = 1e9
+        for (const id of MAP_BODIES) {
+          const c = bodyScreenCircle(id)
+          if (!c) continue
+          const d = Math.hypot(x - c.x, y - c.y)
+          const reach = Math.max(c.r * 1.18, 20)
+          if (d <= reach && d - c.r < best) {
+            best = d - c.r
+            hit = id
+            hitCircle = c
+          }
+        }
+      } else {
+        const c = bodyScreenCircle(body)
+        if (c && Math.hypot(x - c.x, y - c.y) <= c.r * 1.1) {
+          hit = body
+          hitCircle = c
+        }
+      }
+      emit({ type: 'pick', body: hit, circle: hitCircle })
       return hit
     },
     bodyScreenCircle,

@@ -145,3 +145,28 @@ after 60 s. A 1.5 s settle window follows every change, and an upgrade that gets
 - Posters: `PLANET_T` = 30 s (phase angle ~63 deg); Saturno 116 s (camera above the ring plane, lit face).
   Env: LUNA_T, MARTE_T, JUPITER_T, SATURNO_T, NEPTUNO_T, EARTH_T; CAM_T freezes camera + spin to isolate the flow.
   Jupiter has a spin phase `PLANET_SPIN0` so the GRS faces the camera at 30 s; Saturn camera distance 7.2.
+
+## v0.5.0: system map, plasma loops, Earth from Luna, calm approach
+
+- **System map** (`map.wgsl` + `scene/src/map.ts`): screen-space map rendered in the `map` scene. `layoutMap(w,h)`
+  places the Sun on the right and the stops in route order toward the left on a gentle wave (portrait: diagonal);
+  each body is packed into an 18 x vec4f storage buffer (position/radius/index, orbit orbitK/0/0) in isotropic NDC.
+  Orbit arcs are ellipses through each body centered on the Sun (Luna an ellipse around Earth), so the layout
+  drives shader discs, orbit lines, selection rings, hit-testing (`pick` in `map` mode, reach max(r*1.18, 20 px))
+  and the DOM labels (`MapLabels.tsx` reading `bodyScreenCircle`). Bodies shade with the live planet/Earth/moon/Ring
+  textures; Salto is a twinkling probe diamond and Pulsar a pulsing additive core with beams. Map mode blocks
+  orbit input and the arrival approach; leaving the map for a stop switches to `focus`.
+- **Calm arrival** (`camera.ts` `ORBIT_PATH`): short side approach (max ~32 deg azimuth, distance 2.45 -> 1) instead
+  of a full swing around the body. `PLANET_DIST[0]` = 4.8 so Earth fits in Luna's framing.
+- **Plasma loops** (`sunloops.wgsl`): one camera-facing ribbon per loop x 3 twisted strands (84 segments), closed
+  form slerp curve + `h * sin(pi s)^0.9`, smooth cross-ribbon profile, continuous noise/flow bands, hot footpoint
+  ribbons, sphere occlusion and flare bend/expansion. The particle buffer now only carries the CME
+  (`loopParticles = 0`, `count = cmeCount`).
+- **Earth from the Moon** (`planets.wgsl` `earthFromMoon`, body 0): texture-lit sphere (day/ocean/clouds) anchored
+  to the camera basis (`EARTH_CAM` = upper right of the lunar framing) so it stays fully visible while the camera
+  orbits; distance 25, radius 1.1. `planetsFx` and `mapFx` now rebind `dayTex`/`oceanTex`/`cloudsTex` (and map
+  planet textures/sky) whenever those placeholder textures are replaced.
+- **Moons** (Jupiter): faster Galilean orbits (`MOON_SPD` x~1.6) and limb darkening on moon shading for a clearer
+  terminator and more frequent transits from the default view.
+- **Wiki / light route** (`src/wiki/*`): static `/wiki/<stop>` pages sharing the stops, projects and orgs data;
+  planet photos in `public/wiki/`.

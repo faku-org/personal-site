@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import type { BodyId } from '@site/scene/api'
 import { useLocale } from '../i18n/useLocale'
 import TopBar from '../ui/TopBar'
 import { attachSpaceAudio, uiTick } from './audio'
 import { SettingsIcon } from './icons'
 import Halo from './Halo'
+import MapLabels from './MapLabels'
 import PlanetPanel from './PlanetPanel'
 import RouteLegend from './RouteLegend'
 import { loadScene, useScene, useSceneEvents, useSceneView } from './scene'
@@ -241,6 +243,11 @@ export default function SpaceShell() {
         onMap={showMap}
       />
 
+      <MapLabels
+        active={view.camera === 'map' && view.live && !view.trip && !fallbackText}
+        current={view.body}
+      />
+
       {showPanel && <Halo body={view.body} />}
 
       <PlanetPanel
@@ -255,7 +262,10 @@ export default function SpaceShell() {
 
       {fallbackText && (
         <p className="space-note" role="status">
-          {t(fallbackText)}
+          {t(fallbackText)}{' '}
+          <Link className="space-note__link" to="/wiki">
+            {t(s.lightVersion)}
+          </Link>
         </p>
       )}
 

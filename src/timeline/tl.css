@@ -133,19 +133,14 @@
 .tl__projects {
   list-style: none;
   padding: 0;
-  margin-left: -14px;
+  margin-left: 0;
+  border-radius: var(--radius-control);
+  --glass: 0.32;
 }
 
 .tl__orgs > li + li,
 .tl__projects > li + li {
   border-top: var(--stroke-hair) solid var(--color-line);
-}
-
-.tl__orgs > li:hover + li,
-.tl__orgs > li:focus-within + li,
-.tl__projects > li:hover + li,
-.tl__projects > li:focus-within + li {
-  border-top-color: transparent;
 }
 
 .tl-org,
@@ -157,9 +152,26 @@
   align-items: center;
   gap: 20px;
   padding: 12px 14px;
-  border-radius: var(--radius-control);
+  border-radius: 0;
   text-align: left;
   color: var(--color-ink);
+}
+
+.tl__orgs > li:first-child .tl-org,
+.tl__projects > li:first-child .tl-row {
+  border-radius: calc(var(--radius-control) - var(--stroke-hair))
+    calc(var(--radius-control) - var(--stroke-hair)) 0 0;
+}
+
+.tl__orgs > li:last-child .tl-org,
+.tl__projects > li:last-child .tl-row {
+  border-radius: 0 0 calc(var(--radius-control) - var(--stroke-hair))
+    calc(var(--radius-control) - var(--stroke-hair));
+}
+
+.tl__orgs > li:only-child .tl-org,
+.tl__projects > li:only-child .tl-row {
+  border-radius: calc(var(--radius-control) - var(--stroke-hair));
 }
 
 .tl-org:hover,

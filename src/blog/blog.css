@@ -137,16 +137,13 @@
 .blog-list {
   list-style: none;
   padding: 0;
-  margin: -12px 0 0 -18px;
+  margin: 8px 0 0;
+  border-radius: var(--radius-control);
+  --glass: 0.32;
 }
 
 .blog-list > li + li {
   border-top: var(--stroke-hair) solid var(--color-line);
-}
-
-.blog-list > li:hover + li,
-.blog-list > li:focus-within + li {
-  border-top-color: transparent;
 }
 
 .blog-row {
@@ -154,9 +151,23 @@
   --glass: 0;
   display: grid;
   gap: 8px;
-  padding: 20px 18px;
-  border-radius: var(--radius-control);
+  padding: 18px 20px;
+  border-radius: 0;
   color: var(--color-ink);
+}
+
+.blog-list > li:first-child .blog-row {
+  border-radius: calc(var(--radius-control) - var(--stroke-hair))
+    calc(var(--radius-control) - var(--stroke-hair)) 0 0;
+}
+
+.blog-list > li:last-child .blog-row {
+  border-radius: 0 0 calc(var(--radius-control) - var(--stroke-hair))
+    calc(var(--radius-control) - var(--stroke-hair));
+}
+
+.blog-list > li:only-child .blog-row {
+  border-radius: calc(var(--radius-control) - var(--stroke-hair));
 }
 
 .blog-row:hover,

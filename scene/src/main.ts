@@ -59,6 +59,7 @@ const STILL_TIME: Record<SceneId, number> = {
   saturno: 32.0,
   neptuno: 30.0,
   ftl: 2.0,
+  map: 9.0,
 }
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T
@@ -86,6 +87,7 @@ const POSTER_ALT: Record<SceneId, string> = {
   saturno: 'Imagen fija de Saturno con sus anillos',
   neptuno: 'Imagen fija de Neptuno azul profundo',
   ftl: 'Imagen fija de estrellas alargadas durante un salto más rápido que la luz',
+  map: 'Mapa del sistema solar con las paradas de la ruta',
 }
 
 // --- Settings -----------------------------------------------------------------

@@ -2,11 +2,11 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { siteConfig } from '../config'
 import { useLocale } from '../i18n/useLocale'
-import { BookIcon, MapIcon, TimelineIcon } from '../space/icons'
+import { BookIcon, MapIcon, TimelineIcon, WikiIcon } from '../space/icons'
 import { s } from '../space/strings'
 import './ui.css'
 
-export type Place = 'space' | 'timeline' | 'blog'
+export type Place = 'space' | 'timeline' | 'blog' | 'wiki'
 
 /**
  * The bar every route shares: the name on the left, the places and the language on the right. Text and
@@ -50,6 +50,14 @@ export default function TopBar({
         >
           <BookIcon size={18} />
           <span className="topbar__label">{t(s.blog)}</span>
+        </Link>
+        <Link
+          to="/wiki"
+          className="btn btn--quiet glass"
+          aria-current={place === 'wiki' ? 'page' : undefined}
+        >
+          <WikiIcon size={18} />
+          <span className="topbar__label">{t(s.wiki)}</span>
         </Link>
         <button
           type="button"

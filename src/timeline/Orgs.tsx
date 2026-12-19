@@ -12,7 +12,7 @@ export default function Orgs() {
         <h2 className="tl__heading">{t(ui.orgsHeading)(orgs.length)}</h2>
         <p className="tl__blurb">{t(ui.orgsBlurb)}</p>
       </header>
-      <ul className="tl__orgs">
+      <ul className="tl__orgs glass">
         {orgs.map((org) => (
           <li key={org.id}>
             <a className="tl-org glass" href={org.url} target="_blank" rel="noopener noreferrer">

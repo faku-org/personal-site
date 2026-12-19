@@ -21,6 +21,8 @@ export const s = {
 
   timeline: { es: 'Línea de tiempo', en: 'Timeline' },
   blog: { es: 'Blog', en: 'Blog' },
+  wiki: { es: 'Wiki', en: 'Wiki' },
+  lightVersion: { es: 'Abrir la versión ligera (texto)', en: 'Open the light version (text)' },
   settings: { es: 'Ajustes', en: 'Settings' },
   languageToggle: { es: 'Switch to English', en: 'Cambiar a español' },
 

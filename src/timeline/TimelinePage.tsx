@@ -198,7 +198,7 @@ function EraSection({ era, onOpen }: { era: Era; onOpen: (p: Project) => void })
           ))}
         </div>
       )}
-      <ol className="tl__projects">
+      <ol className="tl__projects glass">
         {items.map((p) => (
           <li key={p.id}>
             <button

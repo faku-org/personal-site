@@ -49,6 +49,7 @@ export type SceneId =
   | 'saturno'
   | 'neptuno'
   | 'ftl'
+  | 'map'
 export const SCENES: SceneId[] = [
   'sol',
   'pulsar',
@@ -65,6 +66,7 @@ export interface Shaders {
   sun: ShaderSource
   sunSim: ShaderSource
   sunParticles: ShaderSource
+  sunLoops: ShaderSource
   pulsar: ShaderSource
   pulsarLines: ShaderSource
   earth: ShaderSource
@@ -72,6 +74,7 @@ export interface Shaders {
   ftlSim: ShaderSource
   ftlStars: ShaderSource
   ftlBg: ShaderSource
+  map: ShaderSource
   ftlBlur: ShaderSource
   haze: ShaderSource
   bloomDown: ShaderSource
@@ -101,6 +104,8 @@ export interface RenderState {
   orbit?: Partial<Record<SceneId, OrbitPose>>
   /** Off-axis principal point + framing zoom-out for the view inset. */
   view?: ViewProjection
+  /** System map: packed layout buffer (scene/src/map.ts) and selected stop index. */
+  map?: { data: Float32Array<ArrayBuffer>; selected: number }
 }
 
 export interface PulsarState {
@@ -179,6 +184,16 @@ export type PlanetTexKey =
 export type PlanetImages = Partial<
   Record<PlanetTexKey, { width: number; height: number; rgba: Uint8Array }>
 >
+// Texture slots map.wgsl binds (subset of PLANET_TEX keys).
+const MAP_TEX_KEYS = new Set<PlanetTexKey>([
+  'lunaTex',
+  'marsTex',
+  'jupiterTex',
+  'saturnTex',
+  'ringTex',
+  'neptuneTex',
+])
+
 export const PLANET_FILES: Record<PlanetTexKey, string> = {
   lunaTex: 'luna_albedo.jpg',
   lunaHeight: 'luna_height.png',
@@ -311,6 +326,17 @@ export const LOOK: Record<SceneId, Look> = {
     veil: 0,
     burst: 0,
     spike: 0.2,
+    tint: [1, 1, 1],
+    veilR: 0.04,
+  },
+  map: {
+    tonemap: 0,
+    exposure: 1.0,
+    bloom: 0.08,
+    saturation: 1.12,
+    veil: 0,
+    burst: 0,
+    spike: 0,
     tint: [1, 1, 1],
     veilR: 0.04,
   },
@@ -594,7 +620,7 @@ export function planetCam(t: number, body: number) {
 // --- Galilean moons (must match planets.wgsl) --------------------------------
 const MOON_RAD = [0.115, 0.1, 0.16, 0.155]
 const MOON_ORB = [1.75, 2.05, 2.45, 2.85]
-const MOON_SPD = [0.055, 0.04, 0.027, 0.019]
+const MOON_SPD = [0.09, 0.065, 0.044, 0.031]
 const MOON_PH = [0.7, 2.4, 4.1, 5.3]
 const MOON_PLANE_TILT = (15 * Math.PI) / 180
 const MOON_PHASE0 = 2.64
@@ -925,6 +951,32 @@ export function createRenderer(
       particles: particleBuf,
     },
   })
+  const sunLoops = draw(gpu, {
+    shader: sh.sunLoops,
+    vertices: 84 * 6,
+    instances: LOOPS * 3,
+    blend: premul,
+    label: 'sun-loops',
+    set: {
+      params: {
+        time: 0,
+        spin: 0,
+        aspect: 1,
+        tanHalf: 0.36,
+        radiance: 9,
+        white: 6500,
+        pad0: 0,
+        pad1: 0,
+        erupt: [-1000, 0, 0, 1],
+        camPos: [0, 0, SUN.dist, 0],
+        camRight: [1, 0, 0, 0],
+        camUp: [0, 1, 0, 0],
+        camFwd: [0, 0, -1, 0],
+        lens: [0, 0, 0, 0],
+      },
+      loops: loopBuf,
+    },
+  })
   const sunParticles = draw(gpu, {
     shader: sh.sunParticles,
     vertices: 6,
@@ -972,7 +1024,26 @@ export function createRenderer(
   })
   const planetsFx = effect(gpu, sh.planets, {
     label: 'planets',
-    set: { samp: earthSamp, ...planetTex, skyTex, skySamp },
+    set: { samp: earthSamp, ...planetTex, skyTex, skySamp, dayTex, oceanTex, cloudsTex },
+  })
+  const mapBuf = storage(gpu, 9 * 2 * 16, 'read')
+  const mapFx = effect(gpu, sh.map, {
+    label: 'map',
+    set: {
+      samp: earthSamp,
+      skyTex,
+      skySamp,
+      bodies: mapBuf,
+      dayTex,
+      oceanTex,
+      cloudsTex,
+      marsTex: planetTex.marsTex,
+      jupiterTex: planetTex.jupiterTex,
+      saturnTex: planetTex.saturnTex,
+      neptuneTex: planetTex.neptuneTex,
+      lunaTex: planetTex.lunaTex,
+      ringTex: planetTex.ringTex,
+    },
   })
   const ftlSim = compute(gpu, sh.ftlSim, {
     label: 'ftl-sim',
@@ -1277,8 +1348,8 @@ export function createRenderer(
     return null
   }
 
-  const sunLoopParticles = () => LOOPS * cfg.arcPerLoop
-  const sunParticleCount = () => sunLoopParticles() + cfg.cmeCount
+  // Loop prominences are continuous ribbons (sunLoops); the particle buffer only carries the CME.
+  const sunParticleCount = () => cfg.cmeCount
 
   const updateScene = (id: SceneId, st: RenderState) => {
     const aspect = size[0] / size[1]
@@ -1337,19 +1408,36 @@ export function createRenderer(
         },
       })
       // Fewer particles keep the same energy: each one is brighter and a bit larger.
-      const arcGain = BASE_ARC_PER_LOOP / cfg.arcPerLoop
       const cmeGain = BASE_CME / cfg.cmeCount
+      sunLoops.set({
+        params: {
+          time: st.time,
+          spin,
+          aspect,
+          tanHalf,
+          radiance: 9,
+          white: 6500,
+          pad0: 0,
+          pad1: 0,
+          erupt: [cme.start, cme.eject ? 1 : 0, cme.seed, 1],
+          camPos: [...cam.pos, 0],
+          camRight: [...cam.right, 0],
+          camUp: [...cam.up, 0],
+          camFwd: [...cam.fwd, 0],
+          lens: [lx, ly, 0, 0],
+        },
+      })
       sunSim.set({
         params: {
           time: st.time,
           spin,
           cmeStart: cme.eject ? cme.start + 1.1 : -1000,
           cmeDur: CME_DUR,
-          loopParticles: sunLoopParticles(),
-          count: sunParticleCount(),
-          perLoop: cfg.arcPerLoop,
+          loopParticles: 0,
+          count: cfg.cmeCount,
+          perLoop: 1,
           cmeDir: [cme.dir[0], cme.dir[1], cme.dir[2], cme.flash],
-          gains: [arcGain, cmeGain, arcGain ** 0.25, cmeGain ** 0.25],
+          gains: [1, cmeGain, 1, cmeGain ** 0.25],
           erupt: [cme.start, cme.eject ? 1 : 0, cme.seed, 1],
         },
       })
@@ -1446,6 +1534,16 @@ export function createRenderer(
           lens: [lx, ly, 0, 0],
         },
       })
+    } else if (id === 'map') {
+      mapFx.set({
+        params: {
+          time: st.time,
+          aspect,
+          selected: st.map?.selected ?? 0,
+          pad: 0,
+        },
+      })
+      if (st.map) mapBuf.write(st.map.data)
     } else if (id === 'tierra') {
       const c = earthCamFor(st)
       const { lx, ly } = lensOf(st)
@@ -1497,7 +1595,10 @@ export function createRenderer(
     f.pass({ target: out, clear: CLEAR, ...span(name) }, (p) => {
       if (id === 'sol') {
         p.draw(sunFx)
-        if (cfg.particles) p.draw(sunParticles, { instances: sunParticleCount() })
+        if (cfg.particles) {
+          p.draw(sunLoops)
+          p.draw(sunParticles, { instances: sunParticleCount() })
+        }
       } else if (id === 'pulsar') {
         p.draw(pulsarFx)
         p.draw(pulsarLines)
@@ -1505,6 +1606,8 @@ export function createRenderer(
         p.draw(planetsFx)
       } else if (id === 'tierra') {
         p.draw(earthFx)
+      } else if (id === 'map') {
+        p.draw(mapFx)
       } else {
         p.draw(ftlBg)
         p.draw(ftlStars, { instances: cfg.ftlStars })
@@ -1523,6 +1626,7 @@ export function createRenderer(
   function computeBodyScreen(st: RenderState, cssW: number, cssH: number): BodyScreen | null {
     if (
       st.a === 'ftl' ||
+      st.a === 'map' ||
       st.b === 'ftl' ||
       st.velocity > 0 ||
       (st.b !== undefined && st.mix > 0 && st.mix < 1)
@@ -1680,6 +1784,9 @@ export function createRenderer(
     })
     upload(o, img.ocean.r, img.ocean.width, img.ocean.height, 1)
     earthFx.set({ day: d, ocean: o })
+    // Planets (Earth in the lunar sky) and the map sample the same textures.
+    planetsFx.set({ dayTex: d, oceanTex: o })
+    mapFx.set({ dayTex: d, oceanTex: o })
     dayTex.destroy()
     oceanTex.destroy()
     dayTex = d
@@ -1697,6 +1804,8 @@ export function createRenderer(
     })
     upload(c, im.r, im.width, im.height, 1)
     earthFx.set({ clouds: c })
+    planetsFx.set({ cloudsTex: c })
+    mapFx.set({ cloudsTex: c })
     cloudsTex.destroy()
     cloudsTex = c
   }
@@ -1716,6 +1825,8 @@ export function createRenderer(
       })
       upload(tx, im.rgba, im.width, im.height, 4)
       planetsFx.set({ [k]: tx } as any)
+      // The map only binds the body colour maps, not the height/moon ones.
+      if (MAP_TEX_KEYS.has(k)) mapFx.set({ [k]: tx } as any)
       planetTex[k].destroy()
       planetTex[k] = tx
     }
@@ -1745,6 +1856,7 @@ export function createRenderer(
     pulsarFx.set({ skyTex: tx })
     earthFx.set({ skyTex: tx })
     planetsFx.set({ skyTex: tx })
+    mapFx.set({ skyTex: tx })
     ftlBg.set({ skyTex: tx })
     old.destroy()
   }

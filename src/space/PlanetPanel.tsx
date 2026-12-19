@@ -157,7 +157,7 @@ function StopContent({
           <MailIcon size={18} />
           <span>{siteConfig.email}</span>
         </a>
-        <ul className="panel__links">
+        <ul className="panel__links glass">
           {socialLinks.map((l) => (
             <li key={l.label}>
               <a className="panel__link" href={l.url} target="_blank" rel="noopener noreferrer">
@@ -180,7 +180,7 @@ function StopContent({
         </p>
       ))}
       <p className="panel__count">{t(s.projectsCount)(list.length)}</p>
-      <ul className="panel__cards">
+      <ul className="panel__cards glass">
         {list.map((p) => (
           <li key={p.id}>
             <button type="button" className="card glass" onClick={() => onOpen(p.id)}>
@@ -230,7 +230,7 @@ function ProjectView({
         {project.title}
       </h2>
       <p className="panel__lead">{t(project.description)}</p>
-      <dl className="panel__facts">
+      <dl className="panel__facts glass">
         <div>
           <dt>{t(s.role)}</dt>
           <dd>{t(project.role)}</dd>

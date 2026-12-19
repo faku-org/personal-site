@@ -550,20 +550,17 @@
   width: 100%;
   list-style: none;
   padding: 0;
-  margin: -6px 0 0 -14px;
-  width: calc(100% + 14px);
+  margin: 0;
+  border-radius: var(--radius-control);
+  /* One joined outline around the whole list; hovered rows share its edge and dividers. */
+  --glass: 0.32;
 }
 
 .panel__cards > li + li {
   border-top: var(--stroke-hair) solid var(--color-line);
 }
 
-.panel__cards > li:hover + li,
-.panel__cards > li:focus-within + li {
-  border-top-color: transparent;
-}
-
-/* Card: no fill; the glass stroke appears on hover and focus. */
+/* Card: no fill; the glass stroke appears on hover and focus, joined to the list outline. */
 .card {
   --r: var(--radius-control);
   --glass: 0;
@@ -571,9 +568,23 @@
   display: grid;
   gap: 4px;
   padding: 12px 14px;
-  border-radius: var(--radius-control);
+  border-radius: 0;
   text-align: left;
   color: var(--color-ink);
+}
+
+.panel__cards > li:first-child .card {
+  border-radius: calc(var(--radius-control) - var(--stroke-hair))
+    calc(var(--radius-control) - var(--stroke-hair)) 0 0;
+}
+
+.panel__cards > li:last-child .card {
+  border-radius: 0 0 calc(var(--radius-control) - var(--stroke-hair))
+    calc(var(--radius-control) - var(--stroke-hair));
+}
+
+.panel__cards > li:only-child .card {
+  border-radius: calc(var(--radius-control) - var(--stroke-hair));
 }
 
 .card:hover,
@@ -621,15 +632,20 @@
 
 .panel__facts {
   display: grid;
-  gap: 10px;
+  gap: 0;
   width: 100%;
+  border-radius: var(--radius-control);
+  --glass: 0.32;
 }
 
 .panel__facts > div {
   display: grid;
   grid-template-columns: 64px 1fr;
   gap: 12px;
-  padding-top: 10px;
+  padding: 10px 12px;
+}
+
+.panel__facts > div + div {
   border-top: var(--stroke-hair) solid var(--color-line);
 }
 
@@ -648,6 +664,8 @@
   padding: 0;
   display: grid;
   width: 100%;
+  border-radius: var(--radius-control);
+  --glass: 0.32;
 }
 
 .panel__links li + li {
@@ -659,6 +677,7 @@
   align-items: center;
   justify-content: space-between;
   min-height: var(--hit);
+  padding: 0 12px;
   color: var(--color-ink-2);
   transition: color var(--dur-press) var(--ease-out);
 }
@@ -695,9 +714,9 @@
   gap: 16px;
   text-align: center;
   z-index: 3;
-  /* Cards, not a band: each block of text gets its own small blur (see the card recipe below). */
-  --card-blur: blur(12px) saturate(1.25);
-  --card-feather: 28px;
+  /* Soft blur behind the text, feathered in both axes by one radial mask: no rectangle edge. */
+  --card-blur: blur(9px) saturate(1.1);
+  --card-feather: 64px;
   /* Tight and faint: only separates the glyph edge, the blur does the legibility work. */
   text-shadow: 0 1px 3px rgb(3 5 11 / 0.3);
 }
@@ -706,8 +725,8 @@
   backdrop-filter: var(--card-blur);
 }
 
-/* The card recipe: a pseudo-element behind the content, blurring (and nothing else) what is behind it.
-   No fill, no tint. Its outer --card-feather fades out through a mask, so there is no box edge. */
+/* The card recipe: a pseudo-element behind the content that blurs (and nothing else) what is
+   behind it. No fill, no tint, and one elliptical mask with a long fade so no box ever reads. */
 .travel__label,
 .travel__story {
   position: relative;
@@ -718,42 +737,20 @@
 .route::before {
   content: '';
   position: absolute;
-  inset: calc(var(--pad-y) * -1 - var(--card-feather)) calc(var(--pad-x) * -1 - var(--card-feather));
+  inset: calc(var(--pad-y) * -1 - var(--card-feather) * 0.75)
+    calc(var(--pad-x) * -1 - var(--card-feather));
   z-index: -1;
   pointer-events: none;
   backdrop-filter: var(--card-blur);
-  mask-image:
-    linear-gradient(
-      to right,
-      transparent,
-      rgb(0 0 0 / 0.06) calc(var(--card-feather) * 0.14),
-      rgb(0 0 0 / 0.25) calc(var(--card-feather) * 0.34),
-      rgb(0 0 0 / 0.55) calc(var(--card-feather) * 0.58),
-      rgb(0 0 0 / 0.86) calc(var(--card-feather) * 0.8),
-      #000 var(--card-feather),
-      #000 calc(100% - var(--card-feather) * 1),
-      rgb(0 0 0 / 0.86) calc(100% - var(--card-feather) * 0.8),
-      rgb(0 0 0 / 0.55) calc(100% - var(--card-feather) * 0.58),
-      rgb(0 0 0 / 0.25) calc(100% - var(--card-feather) * 0.34),
-      rgb(0 0 0 / 0.06) calc(100% - var(--card-feather) * 0.14),
-      transparent
-    ),
-    linear-gradient(
-      to bottom,
-      transparent,
-      rgb(0 0 0 / 0.06) calc(var(--card-feather) * 0.14),
-      rgb(0 0 0 / 0.25) calc(var(--card-feather) * 0.34),
-      rgb(0 0 0 / 0.55) calc(var(--card-feather) * 0.58),
-      rgb(0 0 0 / 0.86) calc(var(--card-feather) * 0.8),
-      #000 var(--card-feather),
-      #000 calc(100% - var(--card-feather) * 1),
-      rgb(0 0 0 / 0.86) calc(100% - var(--card-feather) * 0.8),
-      rgb(0 0 0 / 0.55) calc(100% - var(--card-feather) * 0.58),
-      rgb(0 0 0 / 0.25) calc(100% - var(--card-feather) * 0.34),
-      rgb(0 0 0 / 0.06) calc(100% - var(--card-feather) * 0.14),
-      transparent
-    );
-  mask-composite: intersect;
+  mask-image: radial-gradient(
+    ellipse 56% 62% at 50% 50%,
+    #000 0%,
+    #000 58%,
+    rgb(0 0 0 / 0.86) 70%,
+    rgb(0 0 0 / 0.52) 82%,
+    rgb(0 0 0 / 0.18) 92%,
+    transparent 100%
+  );
 }
 
 @supports not (backdrop-filter: blur(1px)) {
@@ -860,6 +857,44 @@
   text-wrap: pretty;
 }
 
+/* ─── System map labels (positions set every frame from the controller layout) ─── */
+
+.map-labels {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-layout) var(--ease-out);
+}
+
+.map-labels[data-on='true'] {
+  opacity: 1;
+}
+
+.map-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: var(--text-caption);
+  line-height: 18px;
+  font-weight: 560;
+  font-stretch: 108%;
+  white-space: nowrap;
+  color: var(--color-ink-2);
+  text-shadow: 0 1px 4px rgb(3 5 11 / 0.85);
+  will-change: transform;
+}
+
+.map-label[data-on='false'] {
+  display: none;
+}
+
+.map-label[data-current] {
+  color: var(--color-ink);
+  font-weight: 680;
+}
+
 /* ─── Fallback note ─── */
 
 .space-note {
@@ -867,11 +902,19 @@
   left: 50%;
   bottom: 32px;
   translate: -50% 0;
-  max-width: min(420px, calc(100vw - 32px));
+  max-width: min(460px, calc(100vw - 32px));
   text-align: center;
   font-size: var(--text-caption);
   color: var(--color-ink-2);
   z-index: 2;
+}
+
+.space-note__link {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--color-line-strong);
+  text-underline-offset: 3px;
+  white-space: nowrap;
 }
 
 /* ─── Settings: a glass outline over a dimmed world ─── */
@@ -1207,26 +1250,50 @@
 }
 
 /* Choice: outlined options; the chosen one gets the bright glass stroke and full ink. */
+/* Joined options: one outline around the group, shared dividers, outer corners rounded. */
 .radios__list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0;
   margin-top: 4px;
+  border-radius: var(--radius-control);
+  --glass: 0.32;
 }
 
 .radio {
   --r: var(--radius-control);
-  --glass: 0.28;
+  --glass: 0;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   min-height: var(--hit);
-  padding: 0 14px;
-  border-radius: var(--radius-control);
+  padding: 0 10px;
+  border-radius: 0;
   font-size: var(--text-ui);
   font-weight: 520;
+  white-space: nowrap;
   color: var(--color-ink-2);
   cursor: pointer;
   transition: color var(--dur-press) var(--ease-out);
+}
+
+.radio + .radio {
+  border-left: var(--stroke-hair) solid var(--color-line);
+}
+
+.radios__list > .radio:first-child {
+  border-radius: calc(var(--radius-control) - var(--stroke-hair)) 0 0
+    calc(var(--radius-control) - var(--stroke-hair));
+}
+
+.radios__list > .radio:last-child {
+  border-radius: 0 calc(var(--radius-control) - var(--stroke-hair))
+    calc(var(--radius-control) - var(--stroke-hair)) 0;
+}
+
+.radios__list > .radio:only-child {
+  border-radius: calc(var(--radius-control) - var(--stroke-hair));
 }
 
 .radio input {
@@ -1433,6 +1500,11 @@
 
   .travel {
     bottom: 132px;
+  }
+
+  .radio {
+    padding: 0 6px;
+    font-size: 13px;
   }
 
   .travel__title {
