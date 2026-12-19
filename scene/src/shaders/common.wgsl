@@ -103,7 +103,7 @@ fn mapStarness(dirW: vec3f, tex: texture_2d<f32>, smp: sampler) -> f32 {
 
 fn starLayer(
   dir: vec3f, g: vec3f, cellRad: f32, prob: f32, seed: f32, sigma: f32, peak: f32, px: f32,
-  minMag: f32, hasMap: f32, tex: texture_2d<f32>, smp: sampler,
+  minMag: f32, hasMap: f32, tex: texture_2d<f32>, smp: sampler, dop: f32,
 ) -> vec3f {
   let n = max(round(TAU / cellRad), 8.0);
   let dphi = TAU / n;
@@ -152,7 +152,7 @@ fn starLayer(
       let w = 1.0 - r2 / rmax2;
       let core = exp(-r2 / (2.0 * se2));
       let halo = HALO_AMP * w * w * inverseSqrt(pow(1.0 + r2 / rh2, 3.0));
-      var col = blackbodyWB(starTemp(h.x), 6500.0);
+      var col = blackbodyWB(clamp(starTemp(h.x) * dop, 1000.0, 40000.0), 6500.0);
       col = mix(col, vec3f(1.0), 0.3 * smoothstep(0.6, 3.0, mag));
       acc = acc + col * (mag * vis * amp * (core + halo));
     }
@@ -234,11 +234,11 @@ export fn starfield(
   if (hasMap > 0.5) {
     // The map carries the faint stars; only the brightest procedural ones stay
     // (crisp, round, with a PSF halo, and they bloom).
-    c = c + starLayer(dir, g, 0.075, 0.55, 1.0, 0.0010 * sigmaMul, 4.0, fp, 0.12, hasMap, mapTex, mapSamp);
+    c = c + starLayer(dir, g, 0.075, 0.55, 1.0, 0.0010 * sigmaMul, 4.0, fp, 0.12, hasMap, mapTex, mapSamp, 1.0);
   } else {
-    c = c + starLayer(dir, g, 0.075, 0.55, 1.0, 0.0010 * sigmaMul, 4.0, fp, 0.0, 0.0, mapTex, mapSamp);
-    c = c + starLayer(dir, g, 0.032, 0.55, 2.0, 0.00085 * sigmaMul, 0.8, fp, 0.0, 0.0, mapTex, mapSamp);
-    c = c + starLayer(dir, g, 0.015, 0.45, 3.0, 0.0007 * sigmaMul, 0.25, fp, 0.0, 0.0, mapTex, mapSamp);
+    c = c + starLayer(dir, g, 0.075, 0.55, 1.0, 0.0010 * sigmaMul, 4.0, fp, 0.0, 0.0, mapTex, mapSamp, 1.0);
+    c = c + starLayer(dir, g, 0.032, 0.55, 2.0, 0.00085 * sigmaMul, 0.8, fp, 0.0, 0.0, mapTex, mapSamp, 1.0);
+    c = c + starLayer(dir, g, 0.015, 0.45, 3.0, 0.0007 * sigmaMul, 0.25, fp, 0.0, 0.0, mapTex, mapSamp, 1.0);
   }
   return c;
 }
@@ -332,45 +332,22 @@ export fn bodyFrame(omega: vec3f, incl: f32) -> BodyFrame {
 // ahead, red-shifted behind) and `beam` carries the relativistic intensity
 // beaming (D^3, clamped by the caller). The sky map is a photograph, so it only
 // gets the blackbody tint ratio at 6500 K and the same beam.
-fn starLayerDop(
-  lon: f32, lat: f32, cell: f32, prob: f32, seed: f32, sigma: f32, peak: f32, px: f32, dop: f32,
-) -> vec3f {
-  let g = vec2f(lon, lat) / cell;
-  let base = floor(g);
-  var acc = vec3f(0.0);
-  for (var j = -1; j <= 1; j = j + 1) {
-    for (var i = -1; i <= 1; i = i + 1) {
-      let id = base + vec2f(f32(i), f32(j));
-      let h = hash3(vec3f(id, seed));
-      if (h.z > prob) {
-        continue;
-      }
-      let h2 = hash2(id + vec2f(seed * 7.0, 13.0));
-      let center = (id + 0.12 + h2 * 0.76) * cell;
-      let d = vec2f((lon - center.x) * cos(center.y), lat - center.y);
-      let w = gaussBox(d.x, sigma, px) * gaussBox(d.y, sigma, px);
-      let mag = 0.02 + peak * pow(h.y, 9.0);
-      acc = acc + blackbodyWB(clamp(starTemp(h.x) * dop, 1000.0, 40000.0), 6500.0) * mag * w;
-    }
-  }
-  return acc;
-}
-
 export fn starfieldDoppler(
   dir: vec3f, sigmaMul: f32, px: f32, mapTex: texture_2d<f32>, mapSamp: sampler,
   dop: f32, beam: f32,
 ) -> vec3f {
-  let lon = atan2(dir.x, -dir.z);
-  let lat = asin(clamp(dir.y, -1.0, 1.0));
+  let g = vec3f(dot(GRID_X, dir), dot(GRID_Y, dir), dot(GRID_Z, dir));
   let fp = max(px, 0.0);
   let sky = skyMap(dir, fp, mapTex, mapSamp);
   let hasMap = sky.a;
   let mapTint = blackbodyWB(clamp(6500.0 * dop, 1000.0, 40000.0), 6500.0);
   var c = sky.rgb * skyStrength * mapTint;
-  c = c + starLayerDop(lon, lat, 0.075, 0.55, 1.0, 0.0010 * sigmaMul, 4.0, fp, dop);
-  c = c + (1.0 - hasMap) * (
-    starLayerDop(lon, lat, 0.032, 0.55, 2.0, 0.00085 * sigmaMul, 0.8, fp, dop) +
-    starLayerDop(lon, lat, 0.015, 0.45, 3.0, 0.0007 * sigmaMul, 0.25, fp, dop)
-  );
+  if (hasMap > 0.5) {
+    c = c + starLayer(dir, g, 0.075, 0.55, 1.0, 0.0010 * sigmaMul, 4.0, fp, 0.12, hasMap, mapTex, mapSamp, dop);
+  } else {
+    c = c + starLayer(dir, g, 0.075, 0.55, 1.0, 0.0010 * sigmaMul, 4.0, fp, 0.0, 0.0, mapTex, mapSamp, dop);
+    c = c + starLayer(dir, g, 0.032, 0.55, 2.0, 0.00085 * sigmaMul, 0.8, fp, 0.0, 0.0, mapTex, mapSamp, dop);
+    c = c + starLayer(dir, g, 0.015, 0.45, 3.0, 0.0007 * sigmaMul, 0.25, fp, 0.0, 0.0, mapTex, mapSamp, dop);
+  }
   return c * beam;
 }
