@@ -41,9 +41,12 @@ concept (planet centred, the Sun visible far off when the camera rotates).
 - [x] The planet panel stretched to the bottom of the screen and left a large black empty area under short content.
       Now the panel and its scrim end where the content ends (desktop + phone, verified on shots).
 - [~] The cosmic background is low resolution. NASA SVS Deep Star Maps 2020 under the procedural stars, 8K/4K by
-  tier (0d10258). Still reads dim on Earth; star shape and map strength need a visual pass.
-- [ ] Sounds.
-- [ ] FTL: blur + distortion at the screen edges during travel.
+  tier (0d10258), visual pass (round stars, tone, no seams, -0.3 ms). Open: Milky Way strength, size of the
+  brightest stars.
+- [~] Sounds. Ship interior (hum, FTL spool/cruise/release, UI ticks) + real planet radio (NASA, UIowa CC BY
+  4.0), off by default; mix -22 LUFS, peaks -11 dBTP (measured). Waiting for Faku to listen.
+- [~] FTL: blur + distortion at the screen edges during travel. Aberration, Doppler, bubble wall bending the outer
+  20% and edge blur (9ba7633), +0.04 ms. Waiting for Faku's look.
 - [x] Found while checking: the view inset moves the canvas with a CSS translate, which leaves an uncovered strip at
       the right edge; on phones a big body (the Sun) is cropped at the sides. Move the inset into the camera
       (principal-point offset) and fit the body inside the free area. Done (f0ad9f7; phone Sun and right edge verified).
