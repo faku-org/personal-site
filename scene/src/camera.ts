@@ -61,6 +61,17 @@ const SCENE_FIT_R: Record<string, number> = {
 
 export const FIT_MARGIN = 0.9
 
+// Per-scene closest orbit distance in body radii. Max stays 2.5 x the default distance.
+const SCENE_CLOSE_MIN: Partial<Record<string, number>> = {
+  sol: 1.9,
+  tierra: 1.35,
+  luna: 1.35,
+  marte: 1.35,
+  jupiter: 1.35,
+  saturno: 1.5,
+  neptuno: 1.35,
+}
+
 export const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b)
 export const tanOf = (deg: number) => Math.tan((deg * Math.PI) / 360)
 
@@ -181,6 +192,10 @@ export function zoomBounds(
   const fov = sceneBaseFov(id)
   if (fov <= 0) return { min: 0, max: 0 }
   const D0 = sceneDefaultOrbit(id, 0).dist
+  const max = 2.5 * D0
+  const closeMin = SCENE_CLOSE_MIN[id]
+  if (closeMin !== undefined) return { min: closeMin, max }
+  // Pulsar keeps its inset-aware framing floor.
   const view = computeView(id, cssW, cssH, inset)
   const fitR = SCENE_FIT_R[id] ?? 1
   const H = Math.max(cssH, 1)
@@ -193,7 +208,7 @@ export function zoomBounds(
   const allowed = FIT_MARGIN * Math.min(freeW, freeH) * 0.5
   const f = H / 2 / (tanOf(fov) * view.fit)
   const min = Math.max(1.5, Math.sqrt(1 + ((fitR * f) / Math.max(allowed, 1e-3)) ** 2))
-  return { min: Math.min(min, D0), max: 2.5 * D0 }
+  return { min: Math.min(min, D0), max }
 }
 
 // --- Arrival approach splines ----------------------------------------------------------------

@@ -165,6 +165,8 @@ export interface SceneController {
 
   setCameraMode(mode: CameraMode): void
   readonly cameraMode: CameraMode
+  /** Zoom the orbit camera by `factor` (< 1 closer, > 1 farther), clamped to the body's close limit. */
+  zoomBy(factor: number): void
   /**
    * Keep the focused body centred in the part of the canvas the UI leaves free, via a principal-point
    * (off-axis) camera offset. The canvas stays full-viewport; framing scales to fit the free area.

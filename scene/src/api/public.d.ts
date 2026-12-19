@@ -5,6 +5,8 @@
 // `setViewInset` is a principal-point (off-axis) camera offset, not a canvas transform: the canvas stays
 // full-viewport, the body is centred in the free area and framed to fit it (240 ms eased, cut under
 // reduced motion). `skipTravel` also skips an active arrival approach; `approach` events report it.
+// `zoomBy(factor)` zooms the orbit camera (same damped path as wheel/pinch/keyboard, clamped to the
+// scene's close limit); it is a no-op without a live scene.
 
 import type { SceneController, SceneControllerOptions } from './contract'
 

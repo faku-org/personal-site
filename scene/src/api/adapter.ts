@@ -390,6 +390,12 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     }
   }
 
+  function resetDistance(id: SceneId = framed()) {
+    const dist = sceneDefaultOrbit(id, simTime).dist
+    orbit.dist = dist
+    orbit.distTarget = dist
+  }
+
   function resetOrbit(id: SceneId = framed()) {
     orbit.offAz = 0
     orbit.offEl = 0
@@ -397,9 +403,7 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     orbit.velEl = 0
     orbit.returning = false
     orbit.dragging = false
-    const base = sceneDefaultOrbit(id, simTime)
-    orbit.dist = base.dist
-    orbit.distTarget = base.dist
+    resetDistance(id)
     orbit.lastInput = -1e9
     cancelIdleCut()
   }
@@ -435,16 +439,11 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     idleCutTimer = window.setTimeout(() => {
       idleCutTimer = undefined
       if (!isReduced() || trip || approach || pointers.size > 0) return
-      const id = framed()
-      const base = sceneDefaultOrbit(id, simTime)
+      // Idle return only resets the orbit angles; the zoom persists.
       orbit.offAz = 0
       orbit.offEl = 0
       orbit.velAz = 0
       orbit.velEl = 0
-      if (id !== 'ftl') {
-        orbit.dist = base.dist
-        orbit.distTarget = base.dist
-      }
       renderStillOnce()
     }, IDLE_RETURN_MS)
   }
@@ -596,6 +595,24 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     applyZoom(Math.exp(dy * 0.0012), performance.now())
   }
 
+  const editableTarget = (el: EventTarget | null) =>
+    el instanceof HTMLElement &&
+    (el.tagName === 'INPUT' ||
+      el.tagName === 'TEXTAREA' ||
+      el.tagName === 'SELECT' ||
+      el.isContentEditable)
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    let factor: number
+    if (e.key === '+' || e.key === '=') factor = 0.85
+    else if (e.key === '-' || e.key === '_') factor = 1 / 0.85
+    else return
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (editableTarget(e.target) || editableTarget(document.activeElement)) return
+    if (!orbitInputAllowed() || framed() === 'ftl') return
+    applyZoom(factor, performance.now())
+  }
+
   function orbitPoseFor(id: SceneId): OrbitPose {
     const base = sceneDefaultOrbit(id, simTime)
     if (id !== framed()) return base
@@ -703,22 +720,16 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       orbit.dist = 0
       orbit.distTarget = 0
     }
-    // Idle: ease back into the slow idle drift (cut under reduced motion).
+    // Idle: ease the orbit angles back into the slow idle drift (cut under reduced motion).
+    // The zoom distance persists on the current body.
     const idle = pointers.size === 0 && now - orbit.lastInput > IDLE_RETURN_MS
-    const needsReturn =
-      orbit.offAz !== 0 ||
-      orbit.offEl !== 0 ||
-      (id !== 'ftl' && Math.abs(orbit.dist - base.dist) > 1e-3)
+    const needsReturn = orbit.offAz !== 0 || orbit.offEl !== 0
     if (idle && needsReturn) {
       if (isReduced()) {
         orbit.offAz = 0
         orbit.offEl = 0
         orbit.velAz = 0
         orbit.velEl = 0
-        if (id !== 'ftl') {
-          orbit.dist = base.dist
-          orbit.distTarget = base.dist
-        }
       } else {
         if (!orbit.returning) {
           orbit.returning = true
@@ -729,17 +740,9 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
         const k = 1 - Math.exp(-dt / 0.65)
         orbit.offAz += (0 - orbit.offAz) * k
         orbit.offEl += (0 - orbit.offEl) * k
-        if (id !== 'ftl') {
-          orbit.dist += (base.dist - orbit.dist) * k
-          orbit.distTarget = orbit.dist
-        }
         if (Math.abs(orbit.offAz) < 1e-4) orbit.offAz = 0
         if (Math.abs(orbit.offEl) < 1e-4) orbit.offEl = 0
-        if (id !== 'ftl' && Math.abs(orbit.dist - base.dist) < 1e-3) {
-          orbit.dist = base.dist
-          orbit.distTarget = base.dist
-        }
-        if (orbit.offAz === 0 && orbit.offEl === 0 && (id === 'ftl' || orbit.dist === base.dist)) {
+        if (orbit.offAz === 0 && orbit.offEl === 0) {
           orbit.returning = false
         }
       }
@@ -814,6 +817,8 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
         done()
         return
       }
+      // Leaving for another body drops the accumulated zoom (cut; approaches reset via resetOrbit too).
+      resetDistance(fromScene)
       if (mode === 'cut' || mode === 'fade') {
         const ms = o?.instant
           ? 0
@@ -1313,6 +1318,7 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       window.addEventListener('pointermove', onPointerMove)
       window.addEventListener('pointerup', onPointerUp)
       window.addEventListener('pointercancel', onPointerUp)
+      window.addEventListener('keydown', onKeyDown)
       document.addEventListener('visibilitychange', onVisibility)
       applyState()
       await initPromise
@@ -1364,6 +1370,10 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
     },
     get cameraMode() {
       return cameraMode
+    },
+    zoomBy(factor) {
+      if (!orbitInputAllowed()) return
+      applyZoom(factor, performance.now())
     },
     setViewInset(i) {
       const next = {
@@ -1443,6 +1453,7 @@ export function createSceneController(opts: SceneControllerOptions = {}): SceneC
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerup', onPointerUp)
       window.removeEventListener('pointercancel', onPointerUp)
+      window.removeEventListener('keydown', onKeyDown)
       document.removeEventListener('visibilitychange', onVisibility)
       unsubscribeStore()
       listeners.clear()
