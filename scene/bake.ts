@@ -55,6 +55,7 @@ const names = {
   ftlSim: 'ftlsim',
   ftlStars: 'ftlstars',
   ftlBg: 'ftlbg',
+  ftlBlur: 'ftlblur',
   haze: 'haze',
   bloomDown: 'bloomdown',
   bloomUp: 'bloomup',

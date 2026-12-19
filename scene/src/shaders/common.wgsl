@@ -326,3 +326,51 @@ export fn bodyFrame(omega: vec3f, incl: f32) -> BodyFrame {
   f.p2 = cross(m0, p1);
   return f;
 }
+
+// FTL Doppler-shifted starfield: same layers as starfield(), but the observed
+// Doppler factor `dop` shifts each star's blackbody temperature (blue-shifted
+// ahead, red-shifted behind) and `beam` carries the relativistic intensity
+// beaming (D^3, clamped by the caller). The sky map is a photograph, so it only
+// gets the blackbody tint ratio at 6500 K and the same beam.
+fn starLayerDop(
+  lon: f32, lat: f32, cell: f32, prob: f32, seed: f32, sigma: f32, peak: f32, px: f32, dop: f32,
+) -> vec3f {
+  let g = vec2f(lon, lat) / cell;
+  let base = floor(g);
+  var acc = vec3f(0.0);
+  for (var j = -1; j <= 1; j = j + 1) {
+    for (var i = -1; i <= 1; i = i + 1) {
+      let id = base + vec2f(f32(i), f32(j));
+      let h = hash3(vec3f(id, seed));
+      if (h.z > prob) {
+        continue;
+      }
+      let h2 = hash2(id + vec2f(seed * 7.0, 13.0));
+      let center = (id + 0.12 + h2 * 0.76) * cell;
+      let d = vec2f((lon - center.x) * cos(center.y), lat - center.y);
+      let w = gaussBox(d.x, sigma, px) * gaussBox(d.y, sigma, px);
+      let mag = 0.02 + peak * pow(h.y, 9.0);
+      acc = acc + blackbodyWB(clamp(starTemp(h.x) * dop, 1000.0, 40000.0), 6500.0) * mag * w;
+    }
+  }
+  return acc;
+}
+
+export fn starfieldDoppler(
+  dir: vec3f, sigmaMul: f32, px: f32, mapTex: texture_2d<f32>, mapSamp: sampler,
+  dop: f32, beam: f32,
+) -> vec3f {
+  let lon = atan2(dir.x, -dir.z);
+  let lat = asin(clamp(dir.y, -1.0, 1.0));
+  let fp = max(px, 0.0);
+  let sky = skyMap(dir, fp, mapTex, mapSamp);
+  let hasMap = sky.a;
+  let mapTint = blackbodyWB(clamp(6500.0 * dop, 1000.0, 40000.0), 6500.0);
+  var c = sky.rgb * skyStrength * mapTint;
+  c = c + starLayerDop(lon, lat, 0.075, 0.55, 1.0, 0.0010 * sigmaMul, 4.0, fp, dop);
+  c = c + (1.0 - hasMap) * (
+    starLayerDop(lon, lat, 0.032, 0.55, 2.0, 0.00085 * sigmaMul, 0.8, fp, dop) +
+    starLayerDop(lon, lat, 0.015, 0.45, 3.0, 0.0007 * sigmaMul, 0.25, fp, dop)
+  );
+  return c * beam;
+}

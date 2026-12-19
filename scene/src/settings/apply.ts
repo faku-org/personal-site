@@ -49,6 +49,7 @@ export function renderConfigFor(
   tier: Tier,
   fx?: Partial<EffectiveEffects>,
   exposure = 1,
+  motion = true,
 ): RenderConfig {
   const t = TIER_TABLE[tier]
   const glow = clamp(fx?.glow ?? t.glow, GLOW_MIN, GLOW_MAX) / 100
@@ -70,6 +71,9 @@ export function renderConfigFor(
     atmoLightSteps: t.atmoLight,
     exposure,
     fxaa: tier !== 'baja',
+    ftlRing: tier !== 'baja',
+    ftlBlurHalf: tier === 'baja',
+    motion,
   }
 }
 
@@ -101,7 +105,7 @@ export function resolveSettings(
     sceneBlockedReason: blocked ? 'no-webgpu' : null,
     effects,
     sound: { enabled: settings.sound.enabled, volume: settings.sound.volume },
-    render: renderConfigFor(tier, effects, exposure),
+    render: renderConfigFor(tier, effects, exposure, motion === 'full'),
   }
 }
 

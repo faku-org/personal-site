@@ -79,6 +79,9 @@ export interface RenderConfig {
   atmoLightSteps: number // atmosphere sun-ray steps per view step
   exposure: number // global exposure multiplier (1 = art-directed)
   fxaa: boolean // post-AA pass after tonemap/composite (on at Media and above)
+  ftlRing: boolean // FTL warp-bubble lens ring (off on Baja)
+  ftlBlurHalf: boolean // FTL edge blur rendered at half resolution (Baja)
+  motion: boolean // full motion allowed; false -> no FTL edge blur / ring
 }
 
 // Particle budgets at "scale 1". Buffers are allocated once for MAX_PARTICLE_SCALE.

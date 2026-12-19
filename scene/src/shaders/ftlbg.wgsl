@@ -1,8 +1,18 @@
 // FTL backdrop: distant starfield that melts away with velocity, plus a
 // tunnel of radial streaks scrolling toward the viewer.
+//
+// The starfield is sampled through the relativistic aberration of a moving
+// observer: the pixel ray is the observed direction (angle theta' from the
+// direction of travel), mapped back to the rest-frame direction with
+//   cos theta = (cos theta' - beta) / (1 - beta cos theta')
+// so the field compresses toward the centre and the edges go empty. Its
+// Doppler factor D = 1 / (gamma (1 - beta cos theta')) shifts the stars'
+// blackbody temperature and beams them (clamped D^3). `params.lens.z` is the
+// Distorsion strength (0 = none: no aberration, no Doppler), beta scales with
+// `params.velocity`.
 
 import { fbmPerlin3d } from "@vgpu/wgsl-std/noise/perlin";
-import { starfield, spaceColor } from "./common.wgsl";
+import { starfieldDoppler, spaceColor } from "./common.wgsl";
 
 struct Params {
   aspect: f32,
@@ -14,19 +24,51 @@ struct Params {
   camFwd: vec4f,
   lens: vec4f,
 }
+
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var skyTex: texture_2d<f32>;
 @group(0) @binding(2) var skySamp: sampler;
 
 @fragment fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
   let ndc = vec2f(((uv.x * 2.0 - 1.0) - params.lens.x) * params.aspect, (1.0 - uv.y * 2.0) - params.lens.y);
-  let rd = normalize(params.camFwd.xyz + (params.camRight.xyz * ndc.x + params.camUp.xyz * ndc.y) * params.tanHalf);
+  let rd0 = normalize(params.camFwd.xyz + (params.camRight.xyz * ndc.x + params.camUp.xyz * ndc.y) * params.tanHalf);
   let pixAng = abs(dpdy(uv.y)) * 2.0 * params.tanHalf;
   let v = params.velocity;
-  var col = spaceColor + starfield(rd, 1.0, pixAng, skyTex, skySamp) * 0.7 * (1.0 - smoothstep(0.05, 0.55, v));
+  let strength = clamp(params.lens.z, 0.0, 1.0);
+  let fwd = normalize(params.camFwd.xyz);
+  let beta = 0.82 * clamp(v, 0.0, 1.0) * strength;
 
-  let r = length(rd.xy) / max(-rd.z, 0.05);
-  let ang = atan2(rd.y, rd.x + 1e-5);
+  // Rest-frame direction + rest-frame pixel footprint + Doppler/beam.
+  var rd = rd0;
+  var sigmaMul = 1.0;
+  var px = pixAng;
+  var dop = 1.0;
+  if (beta > 1e-4) {
+    let gamma = 1.0 / sqrt(1.0 - beta * beta);
+    let cObs = clamp(dot(rd0, fwd), -1.0, 1.0);
+    dop = 1.0 / (gamma * (1.0 - beta * cObs));
+    let cRest = clamp((cObs - beta) / (1.0 - beta * cObs), -1.0, 1.0);
+    let perp = rd0 - fwd * cObs;
+    let pl = length(perp);
+    let sObs = sqrt(max(1.0 - cObs * cObs, 0.0));
+    let sRest = sqrt(max(1.0 - cRest * cRest, 0.0));
+    let dirP = select(vec3f(0.0), perp / max(pl, 1e-6), pl > 1e-5);
+    rd = normalize(fwd * cRest + dirP * sRest);
+    // Angular compression in the rest frame: one screen pixel covers
+    // D^2 * sin(theta') / sin(theta) of the rest sky.
+    let foot = clamp(dop * dop * sObs / max(sRest, 1e-3), 0.5, 6.0);
+    px = pixAng * foot;
+    sigmaMul = clamp(sqrt(foot), 1.0, 2.5);
+  }
+  let beam = clamp(pow(dop, 3.0), 0.18, 3.0);
+  let starFade = 1.0 - 0.82 * smoothstep(0.05, 0.55, v);
+  var col = spaceColor +
+    starfieldDoppler(rd, sigmaMul, px, skyTex, skySamp, dop, beam) * 0.7 * starFade;
+
+  // The warp tunnel itself is generated in the moving frame from the
+  // un-aberrated ray: it is the medium around the ship, not background light.
+  let r = length(rd0.xy) / max(-rd0.z, 0.05);
+  let ang = atan2(rd0.y, rd0.x + 1e-5);
   let u = 0.5 / (r + 0.04) + params.scroll;
   let n = fbmPerlin3d(vec3f(cos(ang) * 3.2, sin(ang) * 3.2, u * 0.8), 3, 2.0, 0.55);
   let streak = pow(clamp(0.5 + 0.9 * n, 0.0, 1.0), 3.0);
