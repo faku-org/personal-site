@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BodyId } from '@site/scene/api'
 import { useLocale } from '../i18n/useLocale'
 import TopBar from '../ui/TopBar'
+import { attachSpaceAudio, uiTick } from './audio'
 import { SettingsIcon } from './icons'
 import Halo from './Halo'
 import PlanetPanel from './PlanetPanel'
@@ -65,6 +66,11 @@ export default function SpaceShell() {
   useEffect(() => {
     void loadScene()
   }, [])
+  // Sound: inside-the-ship layer + the current body's radio bed (settings-driven, first-gesture unlock).
+  useEffect(() => {
+    if (!scene) return
+    return attachSpaceAudio(scene)
+  }, [scene])
   useEffect(() => {
     if (!scene || booted.current) return
     booted.current = true
@@ -178,6 +184,12 @@ export default function SpaceShell() {
 
   const stop = stopById[view.body]
   const showPanel = panelOpen && !view.trip
+  // UI tick when a stop panel opens or closes (not on first mount).
+  const lastPanel = useRef<boolean | null>(null)
+  useEffect(() => {
+    if (lastPanel.current !== null && lastPanel.current !== showPanel) uiTick('panel')
+    lastPanel.current = showPanel
+  }, [showPanel])
   const fallbackText =
     view.fallback === 'no-webgpu'
       ? s.noWebgpu

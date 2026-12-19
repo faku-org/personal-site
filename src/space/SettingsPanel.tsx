@@ -19,7 +19,7 @@ import {
 } from '@site/scene/api'
 import type { L } from '../i18n/types'
 import { useLocale } from '../i18n/useLocale'
-import { AlertIcon, CheckIcon, CloseIcon, RetryIcon } from './icons'
+import { AlertIcon, CheckIcon, CloseIcon, ExternalIcon, RetryIcon } from './icons'
 import { autosave, useResolved, useSaveStatus, useScene, useSettings } from './scene'
 import { s, tierLabels } from './strings'
 
@@ -306,7 +306,18 @@ function SoundSection({ settings, update }: { settings: Settings; update: Update
         disabled={!settings.sound.enabled}
         onChange={(v) => update({ sound: { volume: v } })}
       />
-      <p className="settings__soon">{t(s.soundSoon)}</p>
+      <p className="settings__credits">
+        <span>{t(s.soundCredits)}</span>{' '}
+        <a
+          className="settings__credit-link"
+          href={`${import.meta.env.BASE_URL}audio/credits.html`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          {t(s.soundCreditsLink)}
+          <ExternalIcon size={14} />
+        </a>
+      </p>
     </>
   )
 }

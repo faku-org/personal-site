@@ -30,7 +30,7 @@ export interface Settings {
     particles: boolean | null // plasma / star particles; null = follow the tier
   }
   motion: { mode: MotionMode; skipTravel: boolean }
-  sound: { enabled: boolean; volume: number } // volume 0..100 (no audio engine yet)
+  sound: { enabled: boolean; volume: number } // volume 0..100
   scene3d: boolean // false -> baked poster, render loop stopped
 }
 
