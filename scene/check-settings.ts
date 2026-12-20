@@ -3,20 +3,16 @@
 // Writes shots/settings/*.png and prints GPU ms per tier per scene.
 import { chromium, type Page } from 'playwright'
 import { mkdirSync } from 'node:fs'
+import { captureLogs } from './tools/capture-logs'
+import { BROWSER_ARGS, READY_TIMEOUT_MS, VIEWPORT } from './tools/verify-kit'
 
 const url = process.env.URL ?? 'http://localhost:4173/?debug'
 const dir = 'shots/settings'
 mkdirSync(dir, { recursive: true })
-const args = [
-  '--enable-unsafe-webgpu',
-  '--enable-features=Vulkan',
-  '--ignore-gpu-blocklist',
-  '--enable-webgpu-developer-features',
-]
 const browser = await chromium.launch({
   channel: process.env.CHANNEL ?? 'msedge',
   headless: false,
-  args,
+  args: BROWSER_ARGS,
 })
 
 const TIERS = [
@@ -79,25 +75,16 @@ async function pickTier(page: Page, label: string) {
 }
 
 async function newPage(dsf: number) {
-  const ctx = await browser.newContext({
-    viewport: { width: 1280, height: 720 },
-    deviceScaleFactor: dsf,
-  })
+  const ctx = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: dsf })
   const page = await ctx.newPage()
-  const logs: string[] = []
-  page.on(
-    'console',
-    (m) =>
-      (m.type() === 'error' || m.type() === 'warning') && logs.push(`${m.type()}: ${m.text()}`),
-  )
-  page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`))
+  const logs = captureLogs(page)
   await page.goto(url)
   await page.evaluate(() => localStorage.clear())
   await page.reload()
   await page.waitForFunction(
     () => (window as any).__spike?.ready === true && (window as any).__spike.stats().earthReady,
     undefined,
-    { timeout: 60000 },
+    { timeout: READY_TIMEOUT_MS },
   )
   return { ctx, page, logs }
 }
@@ -298,29 +285,48 @@ async function newPage(dsf: number) {
 }
 
 // --- 2. measurements ----------------------------------------------------------------
-async function measure(dsf: number) {
-  const { ctx, page, logs } = await newPage(dsf)
-  const table: Record<string, Record<string, string>> = {}
-  for (const [tid, tlabel] of TIERS) {
-    await pickTier(page, tlabel)
-    table[tid] = {}
-    for (const [sid, slabel] of SCENES) {
-      await page.getByRole('button', { name: slabel, exact: true }).click()
-      await page.waitForTimeout(900)
-      if (sid === 'sol') await page.evaluate(() => (window as any).__spike.setTime(8.4))
-      if (sid === 'ftl') await page.evaluate(() => (window as any).__spike.setVelocity(0.85))
-      // wait for the GPU timing window to refill after the change
-      await page.waitForTimeout(3500)
-      const s = await spike<any>(page, 'stats')
-      table[tid]![sid] = `${s.gpuMs.toFixed(2)}`
-      if (dsf === 1 && sid === 'sol' && (tid === 'baja' || tid === 'ultra'))
-        await page.screenshot({ path: `${dir}/sol-${tid}-1280x720.png` })
-      if (dsf === 1 && sid === 'tierra' && (tid === 'baja' || tid === 'ultra'))
-        await page.screenshot({ path: `${dir}/tierra-${tid}-1280x720.png` })
-      if (dsf === 2 && sid === 'sol') table[tid]!.canvas = s.size.join('x')
-      if (sid === 'ftl') await page.evaluate(() => (window as any).__spike.setVelocity(0))
-    }
-  }
+type MeasureTable = Record<string, Record<string, string>>
+
+async function captureShot(page: Page, dsf: number, tid: string, sid: string) {
+  if (dsf !== 1 || (tid !== 'baja' && tid !== 'ultra')) return
+  if (sid === 'sol') await page.screenshot({ path: `${dir}/sol-${tid}-1280x720.png` })
+  if (sid === 'tierra') await page.screenshot({ path: `${dir}/tierra-${tid}-1280x720.png` })
+}
+
+async function measureScene(
+  page: Page,
+  dsf: number,
+  tid: string,
+  sid: string,
+  slabel: string,
+  table: MeasureTable,
+) {
+  await page.getByRole('button', { name: slabel, exact: true }).click()
+  await page.waitForTimeout(900)
+  if (sid === 'sol') await page.evaluate(() => (window as any).__spike.setTime(8.4))
+  if (sid === 'ftl') await page.evaluate(() => (window as any).__spike.setVelocity(0.85))
+  // wait for the GPU timing window to refill after the change
+  await page.waitForTimeout(3500)
+  const s = await spike<any>(page, 'stats')
+  table[tid]![sid] = `${s.gpuMs.toFixed(2)}`
+  await captureShot(page, dsf, tid, sid)
+  if (dsf === 2 && sid === 'sol') table[tid]!.canvas = s.size.join('x')
+  if (sid === 'ftl') await page.evaluate(() => (window as any).__spike.setVelocity(0))
+}
+
+async function measureTier(
+  page: Page,
+  dsf: number,
+  tid: string,
+  tlabel: string,
+  table: MeasureTable,
+) {
+  await pickTier(page, tlabel)
+  table[tid] = {}
+  for (const [sid, slabel] of SCENES) await measureScene(page, dsf, tid, sid, slabel, table)
+}
+
+function printTable(dsf: number, table: MeasureTable) {
   console.log(`\nGPU ms (timestamp-query), 1280x720 viewport, deviceScaleFactor ${dsf}`)
   console.log(
     'tier    ' + [...SCENES.map((s) => s[0].padEnd(8)), dsf === 2 ? 'canvas' : ''].join(' '),
@@ -330,6 +336,13 @@ async function measure(dsf: number) {
       tid.padEnd(8) +
         [...SCENES.map(([sid]) => table[tid]![sid]!.padEnd(8)), table[tid]!.canvas ?? ''].join(' '),
     )
+}
+
+async function measure(dsf: number) {
+  const { ctx, page, logs } = await newPage(dsf)
+  const table: MeasureTable = {}
+  for (const [tid, tlabel] of TIERS) await measureTier(page, dsf, tid, tlabel, table)
+  printTable(dsf, table)
   console.log('browser logs:', logs.length ? [...new Set(logs)].slice(0, 6) : 'none')
   await ctx.close()
 }

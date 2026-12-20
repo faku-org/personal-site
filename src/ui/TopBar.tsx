@@ -4,6 +4,7 @@ import { siteConfig } from '../config'
 import { useLocale } from '../i18n/useLocale'
 import { BookIcon, MapIcon, TimelineIcon, WikiIcon } from '../space/icons'
 import { s } from '../space/strings'
+import { ICON_DEFAULT } from './iconSizes'
 import './ui.css'
 
 export type Place = 'space' | 'timeline' | 'blog' | 'wiki'
@@ -31,7 +32,7 @@ export default function TopBar({
       <nav className="topbar__nav" aria-label={t(s.siteNav)}>
         {place !== 'space' && (
           <Link to="/" className="btn btn--quiet glass">
-            <MapIcon size={18} />
+            <MapIcon size={ICON_DEFAULT} />
             <span className="topbar__label">{t(s.map)}</span>
           </Link>
         )}
@@ -40,7 +41,7 @@ export default function TopBar({
           className="btn btn--quiet glass"
           aria-current={place === 'timeline' ? 'page' : undefined}
         >
-          <TimelineIcon size={18} />
+          <TimelineIcon size={ICON_DEFAULT} />
           <span className="topbar__label">{t(s.timeline)}</span>
         </Link>
         <Link
@@ -48,7 +49,7 @@ export default function TopBar({
           className="btn btn--quiet glass"
           aria-current={place === 'blog' ? 'page' : undefined}
         >
-          <BookIcon size={18} />
+          <BookIcon size={ICON_DEFAULT} />
           <span className="topbar__label">{t(s.blog)}</span>
         </Link>
         <Link
@@ -56,7 +57,7 @@ export default function TopBar({
           className="btn btn--quiet glass"
           aria-current={place === 'wiki' ? 'page' : undefined}
         >
-          <WikiIcon size={18} />
+          <WikiIcon size={ICON_DEFAULT} />
           <span className="topbar__label">{t(s.wiki)}</span>
         </Link>
         <button

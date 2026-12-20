@@ -3,9 +3,11 @@
 // Writes shots/v2/<scene>-<w>x<h>-<tag>.png and jump frames.
 import { chromium } from 'playwright'
 import { mkdirSync } from 'node:fs'
+import { captureLogs } from './tools/capture-logs'
 
 const uncapped = process.argv.includes('uncapped')
 const url = process.env.URL ?? 'http://localhost:4173/'
+const READY_TIMEOUT_MS = 60_000
 const sizes: [number, number][] = [
   [1920, 1080],
   [1280, 720],
@@ -38,19 +40,13 @@ const scenes = [
 for (const [w, h] of sizes) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 })
   const page = await ctx.newPage()
-  const logs: string[] = []
-  page.on(
-    'console',
-    (m) =>
-      (m.type() === 'error' || m.type() === 'warning') && logs.push(`${m.type()}: ${m.text()}`),
-  )
-  page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`))
+  const logs = captureLogs(page)
   await page.goto(url)
   const ok = await page
     .waitForFunction(
       () => (window as any).__spike?.ready === true && (window as any).__spike.stats().earthReady,
       undefined,
-      { timeout: 60000 },
+      { timeout: READY_TIMEOUT_MS },
     )
     .then(() => true)
     .catch(() => false)

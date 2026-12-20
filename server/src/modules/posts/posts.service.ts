@@ -3,12 +3,12 @@
  * Handles publishing drafts to /posts as .md files.
  * Depends on DraftsService and a postsDir path (injected).
  *
- * Dependencies: ../drafts/drafts.service, ../../shared/slugify, ../../shared/frontmatter
+ * Dependencies: ../drafts, ../../shared/slugify, ../../shared/frontmatter
  */
 
 import { readdirSync } from 'fs'
 import { resolve } from 'path'
-import type { DraftsService } from '../drafts/drafts.service'
+import type { DraftsService } from '../drafts'
 import { slugify } from '../../shared/slugify'
 import { serializeFrontmatter } from '../../shared/frontmatter'
 

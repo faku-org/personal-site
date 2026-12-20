@@ -1,46 +1,17 @@
 // Temporary v3 Sun verification: timeline shots, eruption sequence, haze on/off, GPU ms.
-import { chromium } from 'playwright'
 import { mkdirSync } from 'node:fs'
+import { launchBrowser, makePreset, openScenePage } from './tools/verify-kit'
 
-const url = process.env.URL ?? 'http://localhost:4173/'
 const dir = 'shots/v3'
 mkdirSync(dir, { recursive: true })
-const args = [
-  '--enable-unsafe-webgpu',
-  '--enable-features=Vulkan',
-  '--ignore-gpu-blocklist',
-  '--enable-webgpu-developer-features',
-]
-const browser = await chromium.launch({ channel: 'msedge', headless: false, args })
-
-const preset = (haze: boolean | null) => ({
-  v: 1,
-  quality: 'alta',
-  effects: { glow: null, haze, particles: null },
-  motion: { mode: 'system', skipTravel: false },
-  sound: { enabled: false, volume: 60 },
-  scene3d: true,
-})
+const browser = await launchBrowser()
 
 async function openSun(haze: boolean | null) {
-  const ctx = await browser.newContext({
+  const { ctx, page, logs } = await openScenePage(browser, {
+    preset: makePreset({ haze }),
     viewport: { width: 1920, height: 1080 },
-    deviceScaleFactor: 1,
+    dsf: 1,
   })
-  await ctx.addInitScript(
-    (p) => localStorage.setItem('sun-ftl:settings:v1', JSON.stringify(p)),
-    preset(haze),
-  )
-  const page = await ctx.newPage()
-  const logs: string[] = []
-  page.on('console', (m) => m.type() === 'error' && logs.push(m.text()))
-  page.on('pageerror', (e) => logs.push(e.message))
-  await page.goto(url)
-  await page.waitForFunction(
-    () => (window as any).__spike?.ready === true && (window as any).__spike.stats().earthReady,
-    undefined,
-    { timeout: 60000 },
-  )
   await page.getByRole('button', { name: 'Sol', exact: true }).click()
   await page.waitForTimeout(1800)
   return { ctx, page, logs }

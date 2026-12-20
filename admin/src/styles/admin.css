@@ -1,17 +1,8 @@
 /**
  * /admin/src/styles/admin.css
- * Admin-specific global styles, additional tokens, and base resets.
+ * Admin global base: resets, canvas, selection, focus ring, scrollbars.
+ * Values come from tokens.css.
  */
-
-:root {
-  --editor-bg: #001c30;
-  --editor-text: #e8f4f8;
-  --editor-border: rgba(255, 255, 255, 0.07);
-  --sidebar-width: 260px;
-  --panel-width: 400px;
-  --toolbar-height: 48px;
-  --preview-bg: #001c30;
-}
 
 *,
 *::before,
@@ -23,15 +14,10 @@
 
 body {
   font-family: var(--font-stack);
-  background-color: #001c30;
-  color: #e8f4f8;
-  line-height: 1.6;
-  min-height: 100vh;
-
-  /* Dot grid background */
-  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
-  background-size: 24px 24px;
-  background-attachment: fixed;
+  background-color: var(--canvas);
+  color: var(--ink);
+  line-height: var(--leading-normal);
+  min-height: 100dvh;
 }
 
 a {
@@ -40,8 +26,23 @@ a {
 }
 
 ::selection {
-  background-color: #0ea5e9;
-  color: #001c30;
+  background-color: var(--accent);
+  color: var(--canvas);
+}
+
+/* One visible ring for every control reached by keyboard. */
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Scrollbar styling */
@@ -55,10 +56,10 @@ a {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--line-strong);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--line-hover);
 }

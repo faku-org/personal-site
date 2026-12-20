@@ -12,6 +12,7 @@ import {
 } from './cues'
 import { equalPowerCurves, planCrossfade, RADIO_CROSSFADE_MS, scaleCurve } from './crossfade'
 import { audioGate, FADE_MS, type SoundSettings } from './gate'
+import { RADIO_SEEDS } from './seeds'
 import {
   createMasterChain,
   createRadioVoice,
@@ -27,17 +28,7 @@ import {
   type RunningVoice,
 } from './synth'
 
-const SEEDS: Record<BodyId, number> = {
-  sol: 17,
-  tierra: 18,
-  luna: 19,
-  marte: 20,
-  jupiter: 21,
-  saturno: 22,
-  neptuno: 23,
-  salto: 24,
-  pulsar: 25,
-}
+const SEEDS: Record<BodyId, number> = RADIO_SEEDS
 
 interface ActiveRadio {
   body: BodyId
@@ -92,26 +83,31 @@ export class AudioEngine {
   applySettings(sound: SoundSettings): void {
     const wasEnabled = this.sound.enabled
     this.sound = { enabled: sound.enabled, volume: sound.volume }
-    const gate = this.gate()
     if (!this.unlocked || this.disposed) return
-    if (gate.active) {
-      this.clearSuspendTimer()
-      if (!this.ctx) this.ensureContext()
-      if (!this.ctx || !this.chain) return
-      if (this.ctx.state === 'suspended' && !this.hidden) void this.ctx.resume()
-      this.rampMaster(gate.targetGain)
-      if (!wasEnabled || !this.activeRadio) this.sync()
-    } else if (this.ctx) {
-      this.rampMaster(0)
-      this.clearSuspendTimer()
-      this.suspendTimer = setTimeout(() => {
-        this.suspendTimer = null
-        if (!this.gate().active && this.ctx) {
-          this.stopRadioNow()
-          if (!this.hidden) void this.ctx.suspend().catch(() => {})
-        }
-      }, FADE_MS + 60)
-    }
+    if (this.gate().active) this.activateOutput(wasEnabled)
+    else if (this.ctx) this.fadeOutOutput()
+  }
+
+  private activateOutput(wasEnabled: boolean): void {
+    this.clearSuspendTimer()
+    if (!this.ctx) this.ensureContext()
+    if (!this.ctx || !this.chain) return
+    if (this.ctx.state === 'suspended' && !this.hidden) void this.ctx.resume()
+    this.rampMaster(this.gate().targetGain)
+    if (!wasEnabled || !this.activeRadio) this.sync()
+  }
+
+  private fadeOutOutput(): void {
+    this.rampMaster(0)
+    this.clearSuspendTimer()
+    this.suspendTimer = setTimeout(() => this.finishSuspend(), FADE_MS + 60)
+  }
+
+  private finishSuspend(): void {
+    this.suspendTimer = null
+    if (this.gate().active || !this.ctx) return
+    this.stopRadioNow()
+    if (!this.hidden) void this.ctx.suspend().catch(() => {})
   }
 
   handleEvent(event: SceneEvent): void {
@@ -258,15 +254,14 @@ export class AudioEngine {
     }, 0)
   }
 
+  private canPlayRadio(): boolean {
+    return !this.disposed && !this.hidden && this.gate().active
+  }
+
   private async applyRadio(target: BodyId | null): Promise<void> {
     const ctx = this.ctx
     const radioBus = this.radioBus
-    if (!ctx || !radioBus || this.disposed || this.hidden || !this.gate().active) return
-    if (target === this.pendingRadio) {
-      // ok: this is the latest target
-    } else {
-      return
-    }
+    if (!ctx || !radioBus || !this.canPlayRadio() || target !== this.pendingRadio) return
     const current = this.activeRadio?.body ?? null
     const plan = planCrossfade({ from: current, to: target, durationMs: RADIO_CROSSFADE_MS })
     if (plan.kind === 'none') return
@@ -274,30 +269,59 @@ export class AudioEngine {
     const now = ctx.currentTime
     const fadeSec = plan.durationMs / 1000
     const curves = equalPowerCurves(64)
-
-    const old = this.activeRadio
-    if (old && plan.fadeOut) {
-      const g = old.voice.gain.gain
-      const startGain = Math.max(0.0001, g.value)
-      g.cancelScheduledValues(now)
-      g.setValueAtTime(startGain, now)
-      g.setValueCurveAtTime(scaleCurve(curves.out, startGain), now, fadeSec)
-      old.voice.stop(now + fadeSec + 0.08)
-      this.activeRadio = null
-    }
+    if (plan.fadeOut) this.fadeOutRadio(now, fadeSec, curves)
     if (!plan.fadeIn || !target) return
+    const buffer = await this.loadRadioBuffer(target)
+    if (!buffer || !this.radioStillWanted(gen, target)) return
+    this.startRadio(radioBus, target, buffer, curves, fadeSec)
+  }
 
-    let buffer: AudioBuffer
+  private fadeOutRadio(
+    now: number,
+    fadeSec: number,
+    curves: ReturnType<typeof equalPowerCurves>,
+  ): void {
+    const old = this.activeRadio
+    if (!old) return
+    const g = old.voice.gain.gain
+    const startGain = Math.max(0.0001, g.value)
+    g.cancelScheduledValues(now)
+    g.setValueAtTime(startGain, now)
+    g.setValueCurveAtTime(scaleCurve(curves.out, startGain), now, fadeSec)
+    old.voice.stop(now + fadeSec + 0.08)
+    this.activeRadio = null
+  }
+
+  private async loadRadioBuffer(target: BodyId): Promise<AudioBuffer | null> {
     try {
-      buffer = await this.loadBuffer(target)
+      return await this.loadBuffer(target)
     } catch {
-      return
+      return null
     }
-    if (this.disposed || gen !== this.radioGen || !this.ctx || target !== this.pendingRadio) return
-    if (this.hidden || !this.gate().active) return
-    if (this.activeRadio?.body === target) return
-    const voice = createRadioVoice(this.ctx, radioBus, buffer, SEEDS[target])
-    const t = this.ctx.currentTime
+  }
+
+  private radioStillWanted(gen: number, target: BodyId): boolean {
+    return (
+      !this.disposed &&
+      gen === this.radioGen &&
+      target === this.pendingRadio &&
+      !this.hidden &&
+      this.gate().active &&
+      this.activeRadio?.body !== target
+    )
+  }
+
+  private startRadio(
+    radioBus: GainNode,
+    target: BodyId,
+    buffer: AudioBuffer,
+    curves: ReturnType<typeof equalPowerCurves>,
+    fadeSec: number,
+  ): void {
+    const ctx = this.ctx
+    if (!ctx) return
+    const voice = createRadioVoice(ctx, radioBus, buffer, SEEDS[target])
+    const t = ctx.currentTime
     const g = voice.gain.gain
     g.cancelScheduledValues(t)
     g.setValueAtTime(0, t)

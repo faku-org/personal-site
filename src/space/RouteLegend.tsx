@@ -3,6 +3,7 @@ import { useLocale } from '../i18n/useLocale'
 import { InfoIcon, MapIcon } from './icons'
 import { START_STOP, stops } from './stops'
 import { s } from './strings'
+import { ICON_SM } from './icon'
 
 interface RouteLegendProps {
   current: BodyId
@@ -49,7 +50,7 @@ export default function RouteLegend({
           title={t(s.introOpen)}
           aria-haspopup="dialog"
         >
-          <InfoIcon size={16} />
+          <InfoIcon size={ICON_SM} />
         </button>
         <button
           type="button"
@@ -58,7 +59,7 @@ export default function RouteLegend({
           onClick={onMap}
           disabled={traveling}
         >
-          <MapIcon size={16} />
+          <MapIcon size={ICON_SM} />
           <span>{t(s.map)}</span>
         </button>
       </div>

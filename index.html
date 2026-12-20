@@ -7,7 +7,7 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt" />
+    <link rel="alternate" type="text/plain" href="/llms.txt" />
     <!-- Title, description, canonical, Open Graph, Twitter and JSON-LD are
          generated per route by vite-plugins/seo.ts. -->
     <!--seo:head-->
@@ -17,7 +17,7 @@
          the prerendered body is for crawlers and stays hidden until the app module has rendered. -->
     <style>
       html {
-        background: #03050b;
+        background: #03050b; /* quality-ignore: tokens/ad-hoc-color first-paint fallback mirrors --color-sky before theme CSS loads */
       }
       html:not(.app-ready) #root > :not(#boot) {
         display: none;
@@ -27,8 +27,8 @@
         inset: 0;
         display: none;
         place-items: center;
-        background: #03050b;
-        color: #f4f1ea;
+        background: #03050b; /* quality-ignore: tokens/ad-hoc-color first-paint fallback mirrors --color-sky before theme CSS loads */
+        color: #f4f1ea; /* quality-ignore: tokens/ad-hoc-color first-paint fallback mirrors --color-ink before theme CSS loads */
         font-family: Archivo, system-ui, -apple-system, 'Segoe UI', sans-serif;
         font-size: 15px;
         font-weight: 600;

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ui } from '../i18n/strings'
 import { useLocale } from '../i18n/useLocale'
 import { ArrowUpIcon } from '../space/icons'
+import { ICON_DEFAULT } from './iconSizes'
 
 /** Appears after the first screen of a long page; takes the reader back up. */
 export default function BackToTop() {
@@ -26,7 +27,7 @@ export default function BackToTop() {
       }}
       aria-label={t(ui.backToTop)}
     >
-      <ArrowUpIcon size={18} />
+      <ArrowUpIcon size={ICON_DEFAULT} />
     </button>
   )
 }

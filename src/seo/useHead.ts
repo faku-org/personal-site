@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { useLocale } from '../i18n/useLocale'
 import { pick, type L } from '../i18n/types'
-import { OG_IMAGE, SITE_NAME, absoluteUrl, pageUrl } from './site'
+import { OG_IMAGE, SITE_NAME } from './site'
+import { absoluteUrl, pageUrl } from './url'
 
 export interface HeadMeta {
   title: string | L

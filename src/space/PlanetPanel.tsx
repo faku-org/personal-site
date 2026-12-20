@@ -15,6 +15,7 @@ import {
 } from './icons'
 import { neighbour, START_STOP, stopById, stopOrgs, stopProjects, type Stop } from './stops'
 import { s } from './strings'
+import { ICON_MD, ICON_SM } from './icon'
 
 interface PlanetPanelProps {
   ref?: Ref<HTMLElement>
@@ -98,79 +99,69 @@ export default function PlanetPanel({ ref, stop, open, onClose, onTravel }: Plan
   )
 }
 
-function StopContent({
-  stop,
-  onOpen,
-  onTravel,
-}: {
-  stop: Stop
-  onOpen: (id: string) => void
-  onTravel: (to: BodyId) => void
-}) {
+function HomeStop({ onTravel }: { onTravel: (to: BodyId) => void }) {
   const { t } = useLocale()
+  return (
+    <>
+      <p className="panel__lead">{t(s.homeLead)}</p>
+      <p className="panel__text">{t(siteConfig.tagline).split('|').join(' · ')}</p>
+      <button type="button" className="btn btn--primary glass" onClick={() => onTravel(START_STOP)}>
+        <span>{t(s.goToStart)}</span>
+        <ArrowRightIcon size={ICON_MD} />
+      </button>
+    </>
+  )
+}
 
-  if (stop.kind === 'home') {
-    return (
-      <>
-        <p className="panel__lead">{t(s.homeLead)}</p>
-        <p className="panel__text">{t(siteConfig.tagline).split('|').join(' · ')}</p>
-        <button
-          type="button"
-          className="btn btn--primary glass"
-          onClick={() => onTravel(START_STOP)}
-        >
-          <span>{t(s.goToStart)}</span>
-          <ArrowRightIcon size={18} />
-        </button>
-      </>
-    )
-  }
+function BlogStop() {
+  const { t } = useLocale()
+  return (
+    <>
+      <p className="panel__lead">{t(s.blogLead)}</p>
+      <Link to="/blog" className="btn btn--primary glass">
+        <span>{t(s.openBlog)}</span>
+        <ArrowRightIcon size={ICON_MD} />
+      </Link>
+    </>
+  )
+}
 
-  if (stop.kind === 'blog') {
-    return (
-      <>
-        <p className="panel__lead">{t(s.blogLead)}</p>
-        <Link to="/blog" className="btn btn--primary glass">
-          <span>{t(s.openBlog)}</span>
-          <ArrowRightIcon size={18} />
-        </Link>
-      </>
-    )
-  }
+function RoadmapStop() {
+  const { t } = useLocale()
+  return (
+    <>
+      <p className="panel__soon">{t(s.roadmapSoon)}</p>
+      <Link to="/timeline" className="btn glass">
+        <span>{t(s.openTimeline)}</span>
+        <ArrowRightIcon size={ICON_MD} />
+      </Link>
+    </>
+  )
+}
 
-  if (stop.kind === 'roadmap') {
-    return (
-      <>
-        <p className="panel__soon">{t(s.roadmapSoon)}</p>
-        <Link to="/timeline" className="btn glass">
-          <span>{t(s.openTimeline)}</span>
-          <ArrowRightIcon size={18} />
-        </Link>
-      </>
-    )
-  }
+function ContactStop() {
+  return (
+    <>
+      <a className="btn btn--primary glass" href={`mailto:${siteConfig.email}`}>
+        <MailIcon size={ICON_MD} />
+        <span>{siteConfig.email}</span>
+      </a>
+      <ul className="panel__links glass">
+        {socialLinks.map((l) => (
+          <li key={l.label}>
+            <a className="panel__link" href={l.url} target="_blank" rel="noopener noreferrer">
+              <span>{l.label}</span>
+              <ExternalIcon size={ICON_SM} />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
 
-  if (stop.kind === 'contact') {
-    return (
-      <>
-        <a className="btn btn--primary glass" href={`mailto:${siteConfig.email}`}>
-          <MailIcon size={18} />
-          <span>{siteConfig.email}</span>
-        </a>
-        <ul className="panel__links glass">
-          {socialLinks.map((l) => (
-            <li key={l.label}>
-              <a className="panel__link" href={l.url} target="_blank" rel="noopener noreferrer">
-                <span>{l.label}</span>
-                <ExternalIcon size={16} />
-              </a>
-            </li>
-          ))}
-        </ul>
-      </>
-    )
-  }
-
+function ProjectsStop({ stop, onOpen }: { stop: Stop; onOpen: (id: string) => void }) {
+  const { t } = useLocale()
   const list = stopProjects(stop)
   return (
     <>
@@ -209,6 +200,20 @@ function StopContent({
   )
 }
 
+function StopContent({ stop, onOpen, onTravel }: StopContentProps) {
+  if (stop.kind === 'home') return <HomeStop onTravel={onTravel} />
+  if (stop.kind === 'blog') return <BlogStop />
+  if (stop.kind === 'roadmap') return <RoadmapStop />
+  if (stop.kind === 'contact') return <ContactStop />
+  return <ProjectsStop stop={stop} onOpen={onOpen} />
+}
+
+interface StopContentProps {
+  stop: Stop
+  onOpen: (id: string) => void
+  onTravel: (to: BodyId) => void
+}
+
 function ProjectView({
   project,
   onBack,
@@ -223,7 +228,7 @@ function ProjectView({
   return (
     <>
       <button type="button" className="btn btn--quiet btn--small glass" onClick={onBack}>
-        <ArrowLeftIcon size={16} />
+        <ArrowLeftIcon size={ICON_SM} />
         <span>{t(s.panelBack)}</span>
       </button>
       <h2 id="panel-title" className="panel__title" ref={headingRef} tabIndex={-1}>
@@ -243,7 +248,7 @@ function ProjectView({
       {story[0] && <p className="panel__text">{story[0]}</p>}
       <a className="btn glass" href={project.url} target="_blank" rel="noopener noreferrer">
         <span>{t(s.visit)(project.title)}</span>
-        <ExternalIcon size={16} />
+        <ExternalIcon size={ICON_SM} />
       </a>
     </>
   )

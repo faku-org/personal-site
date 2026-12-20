@@ -4,19 +4,10 @@
 //
 // The order here is the route's body order; indexes match the array passed to the shader.
 
-import type { BodyId } from './api/contract'
+import { BODY_IDS, type BodyId } from './api/contract'
 
-export const MAP_BODIES: readonly BodyId[] = [
-  'sol',
-  'tierra',
-  'luna',
-  'marte',
-  'jupiter',
-  'saturno',
-  'neptuno',
-  'salto',
-  'pulsar',
-]
+// The route's body order is the contract's body list.
+export const MAP_BODIES: readonly BodyId[] = BODY_IDS
 
 /** Floats per body in the shader buffer: (x, y, r, index) and (orbit, rx, ry, 0; the Sun: pan). */
 export const MAP_STRIDE = 8

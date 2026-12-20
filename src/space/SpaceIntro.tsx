@@ -5,6 +5,7 @@ import { useLocale } from '../i18n/useLocale'
 import Starfield from '../ui/Starfield'
 import { ArrowRightIcon } from './icons'
 import { s } from './strings'
+import { ICON_MD } from './icon'
 
 export type IntroMode = 'welcome' | 'boot'
 
@@ -85,7 +86,7 @@ function WelcomeCard({
           onClick={onEnter}
         >
           <span>{t(s.introEnter)}</span>
-          <ArrowRightIcon size={18} />
+          <ArrowRightIcon size={ICON_MD} />
         </button>
         <Link to="/wiki" className="btn btn--quiet glass">
           {t(s.introWiki)}
@@ -122,18 +123,21 @@ function BootCard() {
  * - `boot`: a returning visitor whose scene is still starting: the name and one status line, lifted
  *   as soon as the first map frame is really on screen.
  */
-export default function SpaceIntro({ mode, sceneShown, still, onEnter }: SpaceIntroProps) {
-  const enterRef = useRef<HTMLButtonElement>(null)
-  // The content stays while the layer fades out.
+/** The content stays while the layer fades out; track the last non-null mode. */
+function useShownMode(mode: IntroMode | null): IntroMode {
   const [shown, setShown] = useState<IntroMode>(mode ?? 'boot')
   if (mode && mode !== shown) setShown(mode)
-  const open = mode !== null
-  const onEnterEvent = useEffectEvent(onEnter)
+  return shown
+}
 
+function useWelcomeFocus(mode: IntroMode | null, enterRef: RefObject<HTMLButtonElement | null>) {
   useEffect(() => {
     if (mode === 'welcome') enterRef.current?.focus({ preventScroll: true })
-  }, [mode])
+  }, [mode, enterRef])
+}
 
+function useWelcomeEscape(mode: IntroMode | null, onEnter: () => void) {
+  const onEnterEvent = useEffectEvent(onEnter)
   useEffect(() => {
     if (mode !== 'welcome') return
     const onKey = (e: KeyboardEvent) => {
@@ -144,21 +148,31 @@ export default function SpaceIntro({ mode, sceneShown, still, onEnter }: SpaceIn
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [mode])
+}
+
+export default function SpaceIntro({ mode, sceneShown, still, onEnter }: SpaceIntroProps) {
+  const enterRef = useRef<HTMLButtonElement>(null)
+  const shown = useShownMode(mode)
+  const open = mode !== null
+  const welcome = shown === 'welcome'
+  const sceneReady = sceneShown || still
+  useWelcomeFocus(mode, enterRef)
+  useWelcomeEscape(mode, onEnter)
 
   return (
     <div
       className="intro"
       data-open={open ? 'true' : 'false'}
       data-mode={shown}
-      data-scene={sceneShown || still ? 'shown' : 'starting'}
-      role={shown === 'welcome' ? 'dialog' : 'status'}
-      aria-modal={shown === 'welcome' && open ? true : undefined}
-      aria-labelledby={shown === 'welcome' ? 'intro-title' : undefined}
+      data-scene={sceneReady ? 'shown' : 'starting'}
+      role={welcome ? 'dialog' : 'status'}
+      aria-modal={welcome && open ? true : undefined}
+      aria-labelledby={welcome ? 'intro-title' : undefined}
       aria-hidden={open ? undefined : true}
       inert={!open}
     >
       <IntroSky />
-      {shown === 'welcome' ? (
+      {welcome ? (
         <WelcomeCard sceneShown={sceneShown} still={still} enterRef={enterRef} onEnter={onEnter} />
       ) : (
         <BootCard />

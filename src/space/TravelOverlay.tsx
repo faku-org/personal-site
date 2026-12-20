@@ -1,8 +1,9 @@
 import { useLocale } from '../i18n/useLocale'
 import { SkipIcon } from './icons'
-import type { Trip } from './scene'
+import type { Trip } from './scene-view'
 import { stopById, travelStories } from './stops'
 import { s } from './strings'
+import { ICON_SM } from './icon'
 
 const STORY_MIN_MS = 1500
 
@@ -35,7 +36,7 @@ export default function TravelOverlay({ trip, onSkip }: { trip: Trip | null; onS
       )}
       {long && (
         <button type="button" className="btn btn--small glass" onClick={onSkip}>
-          <SkipIcon size={16} />
+          <SkipIcon size={ICON_SM} />
           <span>{t(s.skipTrip)}</span>
         </button>
       )}

@@ -8,6 +8,7 @@ import { useLocale } from '../i18n/useLocale'
 import { GitHubIcon, InstagramIcon, LinkedInIcon, XIcon } from '../icons'
 import { ArrowRightIcon, MailIcon } from '../space/icons'
 import { s as spaceStrings } from '../space/strings'
+import { ICON_DEFAULT, ICON_SMALL } from '../ui/iconSizes'
 import Orgs from './Orgs'
 import ProjectDock from './ProjectDock'
 import Story from './Story'
@@ -45,6 +46,18 @@ const GROUPS: readonly { label: L; items: readonly SectionDef[] }[] = [
 const ORDER: readonly SectionId[] = GROUPS.flatMap((g) => g.items.map((i) => i.id))
 const isSection = (v: string): v is SectionId => (ORDER as readonly string[]).includes(v)
 
+const ARROW_KEYS = new Set(['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'])
+
+function nextSection(current: SectionId, key: string): SectionId | null {
+  if (!ARROW_KEYS.has(key)) return null
+  const n = ORDER.length
+  if (key === 'Home') return ORDER[0]!
+  if (key === 'End') return ORDER[n - 1]!
+  const step = key === 'ArrowDown' || key === 'ArrowRight' ? 1 : -1
+  const i = ORDER.indexOf(current)
+  return ORDER[(i + step + n) % n]!
+}
+
 const brandIcons: Record<string, () => React.JSX.Element> = {
   GitHub: GitHubIcon,
   LinkedIn: LinkedInIcon,
@@ -52,13 +65,73 @@ const brandIcons: Record<string, () => React.JSX.Element> = {
   Instagram: InstagramIcon,
 }
 
+/* ─── Index ─── */
+
+function TimelineIndex({
+  section,
+  ids,
+  onGo,
+}: {
+  section: SectionId
+  ids: string
+  onGo: (id: SectionId, focus?: boolean) => void
+}) {
+  const { t } = useLocale()
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const target = nextSection(section, e.key)
+    if (!target) return
+    e.preventDefault()
+    onGo(target, true)
+  }
+
+  return (
+    <aside className="tl__index">
+      <h1 className="tl__title">{t(spaceStrings.timeline)}</h1>
+      <div
+        className="tl__menu"
+        role="tablist"
+        aria-label={t(ui.timelineSections)}
+        aria-orientation="vertical"
+        onKeyDown={onKey}
+      >
+        {GROUPS.map((g) => (
+          <div key={t(g.label)} className="tl__group" role="presentation">
+            {g.items.length > 1 && (
+              <p className="menu-group" role="presentation">
+                {t(g.label)}
+              </p>
+            )}
+            {g.items.map((item) => (
+              <button
+                key={item.id}
+                id={`${ids}-tab-${item.id}`}
+                type="button"
+                role="tab"
+                className="menu-item"
+                aria-selected={section === item.id}
+                aria-controls={`${ids}-panel`}
+                tabIndex={section === item.id ? 0 : -1}
+                onClick={() => onGo(item.id)}
+              >
+                <span className="tl__item-label">{t(item.label)}</span>
+                {item.meta && <span className="tl__item-meta tabular">{item.meta}</span>}
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
+    </aside>
+  )
+}
+
+/* ─── Page ─── */
+
 /**
  * The timeline as sections, never one long scroll: a left index (desktop) or tabs along the top
  * (phone), one section at a time, kept in the URL hash so a section can be shared. A project opens in a
  * dock on the right.
  */
 export default function TimelinePage() {
-  const { t } = useLocale()
   const { hash } = useLocation()
   const navigate = useNavigate()
   const ids = useId()
@@ -78,61 +151,9 @@ export default function TimelinePage() {
     window.scrollTo({ top: 0 })
   }, [section])
 
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const keys = ['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End']
-    if (!keys.includes(e.key)) return
-    e.preventDefault()
-    const i = ORDER.indexOf(section)
-    const n = ORDER.length
-    const j =
-      e.key === 'Home'
-        ? 0
-        : e.key === 'End'
-          ? n - 1
-          : e.key === 'ArrowDown' || e.key === 'ArrowRight'
-            ? (i + 1) % n
-            : (i - 1 + n) % n
-    go(ORDER[j]!, true)
-  }
-
   return (
     <div className="tl">
-      <aside className="tl__index">
-        <h1 className="tl__title">{t(spaceStrings.timeline)}</h1>
-        <div
-          className="tl__menu"
-          role="tablist"
-          aria-label={t(ui.timelineSections)}
-          aria-orientation="vertical"
-          onKeyDown={onKey}
-        >
-          {GROUPS.map((g) => (
-            <div key={t(g.label)} className="tl__group" role="presentation">
-              {g.items.length > 1 && (
-                <p className="menu-group" role="presentation">
-                  {t(g.label)}
-                </p>
-              )}
-              {g.items.map((item) => (
-                <button
-                  key={item.id}
-                  id={`${ids}-tab-${item.id}`}
-                  type="button"
-                  role="tab"
-                  className="menu-item"
-                  aria-selected={section === item.id}
-                  aria-controls={`${ids}-panel`}
-                  tabIndex={section === item.id ? 0 : -1}
-                  onClick={() => go(item.id)}
-                >
-                  <span className="tl__item-label">{t(item.label)}</span>
-                  {item.meta && <span className="tl__item-meta tabular">{item.meta}</span>}
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
-      </aside>
+      <TimelineIndex section={section} ids={ids} onGo={go} />
 
       <section
         id={`${ids}-panel`}
@@ -154,6 +175,8 @@ export default function TimelinePage() {
     </div>
   )
 }
+
+/* ─── Sections ─── */
 
 /** An era with more projects than this gets a filter by organisation above the list. */
 const FILTER_FROM = 6
@@ -239,7 +262,7 @@ function Contact() {
         </h2>
       </header>
       <a className="btn btn--primary glass tl__mail" href={`mailto:${siteConfig.email}`}>
-        <MailIcon size={18} />
+        <MailIcon size={ICON_DEFAULT} />
         <span>{siteConfig.email}</span>
       </a>
       <nav className="tl__socials" aria-label={t(ui.socialNav)}>
@@ -281,7 +304,7 @@ function SectionNext({ current, onGo }: { current: SectionId; onGo: (id: Section
     <div className="tl__next">
       <button type="button" className="btn btn--quiet glass" onClick={() => onGo(next)}>
         <span>{t(def.label)}</span>
-        <ArrowRightIcon size={16} />
+        <ArrowRightIcon size={ICON_SMALL} />
       </button>
     </div>
   )

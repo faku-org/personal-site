@@ -126,22 +126,41 @@ export interface AdapterHints {
 
 const has = (s: string | undefined, re: RegExp) => !!s && re.test(s.toLowerCase())
 
+const MOBILE_GPU = /adreno|mali|powervr|immortalis|videocore|xclipse/
+const ARC_GPU = /\barc\b|xe-hpg|alchemist|battlemage|xe2/
+const DISCRETE_GPU = /nvidia|geforce|rtx|gtx|amd|radeon|rdna|apple|metal/
+const SMALL_STORAGE_BUFFER = 256 * 1024 * 1024
+
+function tierForIntel(text: string): Tier {
+  return has(text, ARC_GPU) ? 'alta' : 'media'
+}
+
+function tierForDiscrete(h: AdapterHints, text: string): Tier {
+  if (!has(text, DISCRETE_GPU)) return 'media'
+  // Old integrated parts report small storage-buffer limits.
+  return (h.maxStorageBufferBindingSize ?? Infinity) < SMALL_STORAGE_BUFFER ? 'media' : 'alta'
+}
+
+function tierForMobile(h: AdapterHints, text: string): Tier | undefined {
+  const mobileGpu = has(text, MOBILE_GPU) || (h.maxTextureDimension2D ?? 8192) < 8192
+  if (mobileGpu) return h.coarsePointer ? 'baja' : 'media'
+  if (h.coarsePointer) return (h.deviceMemory ?? 4) >= 8 && has(text, /apple/) ? 'media' : 'baja'
+  return undefined
+}
+
+function adapterText(h: AdapterHints): string {
+  return `${h.vendor ?? ''} ${h.architecture ?? ''} ${h.device ?? ''} ${h.description ?? ''}`
+}
+
 // Conservative starting point. It is also the ceiling for automatic upgrades,
 // so "Automática" never goes above what the adapter looks capable of.
 export function pickInitialTier(h: AdapterHints): Tier {
   if (h.isFallback) return 'baja'
-  const text = `${h.vendor ?? ''} ${h.architecture ?? ''} ${h.device ?? ''} ${h.description ?? ''}`
-  const mobileGpu = has(text, /adreno|mali|powervr|immortalis|videocore|xclipse/)
-  const lowTex = (h.maxTextureDimension2D ?? 8192) < 8192
-  if (mobileGpu || lowTex) return h.coarsePointer ? 'baja' : 'media'
-  if (h.coarsePointer) return (h.deviceMemory ?? 4) >= 8 && has(text, /apple/) ? 'media' : 'baja'
-  const intel = has(text, /intel/)
-  if (intel) return has(text, /\barc\b|xe-hpg|alchemist|battlemage|xe2/) ? 'alta' : 'media'
-  if (has(text, /nvidia|geforce|rtx|gtx|amd|radeon|rdna|apple|metal/)) {
-    // Old integrated parts report small storage-buffer limits.
-    if ((h.maxStorageBufferBindingSize ?? Infinity) < 256 * 1024 * 1024) return 'media'
-    return 'alta'
-  }
+  const text = adapterText(h)
+  const mobile = tierForMobile(h, text)
+  if (mobile) return mobile
+  if (has(text, /intel/)) return tierForIntel(text)
+  if (has(text, DISCRETE_GPU)) return tierForDiscrete(h, text)
   if ((h.deviceMemory ?? 8) <= 2 || (h.cores ?? 8) <= 2) return 'baja'
   return 'media'
 }

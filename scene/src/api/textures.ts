@@ -2,7 +2,8 @@
 // any order by id. Without module workers / OffscreenCanvas in workers it decodes on the main
 // thread instead (same results, the old path).
 
-import { mipChain, packEarth, packGrey, type MipLevel } from '../texpack'
+import type { MipLevel } from '../texpack'
+import { decodeJob } from './texture-decode'
 
 export type DecodeJob =
   | { kind: 'rgba'; url: string }
@@ -69,60 +70,15 @@ function absJob(job: DecodeJob): DecodeJob {
   return { kind: job.kind, url: abs(job.url) }
 }
 
-async function rgbaMain(url: string) {
-  const res = await fetch(url)
-  if (!res.ok) throw new Error(`texture ${url}: HTTP ${res.status}`)
-  const blob = await res.blob()
-  const bmp = await createImageBitmap(blob, {
-    colorSpaceConversion: 'none',
-    premultiplyAlpha: 'none',
-  })
-  const c = new OffscreenCanvas(bmp.width, bmp.height)
-  const ctx = c.getContext('2d', { willReadFrequently: true })
-  if (!ctx) throw new Error('2d context unavailable')
-  ctx.drawImage(bmp, 0, 0)
-  const data = ctx.getImageData(0, 0, bmp.width, bmp.height).data
-  return { w: bmp.width, h: bmp.height, data: new Uint8Array(data.buffer) }
-}
-
-async function decodeMain(job: DecodeJob): Promise<DecodeResult> {
-  if (job.kind === 'rgba') {
-    const im = await rgbaMain(job.url)
-    return {
-      kind: 'rgba',
-      width: im.w,
-      height: im.h,
-      rgba: im.data,
-      mips: mipChain(im.data, im.w, im.h, 4),
-    }
-  }
-  if (job.kind === 'grey') {
-    const im = await rgbaMain(job.url)
-    const g = packGrey(im.data, im.w, im.h)
-    return { kind: 'grey', ...g, mips: mipChain(g.r, g.width, g.height, 1) }
-  }
-  const [day, night, ocean] = await Promise.all([
-    rgbaMain(job.day),
-    rgbaMain(job.night),
-    rgbaMain(job.ocean),
-  ])
-  const e = packEarth(day.data, night.data, day.w, day.h, ocean.data, ocean.w, ocean.h)
-  return {
-    kind: 'earth',
-    day: { ...e.day, mips: mipChain(e.day.rgba, e.day.width, e.day.height, 4) },
-    ocean: { ...e.ocean, mips: mipChain(e.ocean.r, e.ocean.width, e.ocean.height, 1) },
-  }
-}
-
 /** Decode (and pack + mip) a texture off the main thread when possible. */
 export function decodeTexture(job: DecodeJob): Promise<DecodeResult> {
   const w = getWorker()
-  if (!w) return decodeMain(job)
+  if (!w) return decodeJob(job)
   const id = nextId++
   return new Promise<DecodeResult>((resolve, reject) => {
     pending.set(id, { resolve, reject })
     w.postMessage({ id, job: absJob(job) })
-  }).catch(() => decodeMain(job))
+  }).catch(() => decodeJob(job))
 }
 
 export function disposeTextureWorker() {

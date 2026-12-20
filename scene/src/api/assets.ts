@@ -2,6 +2,7 @@
 
 import type { PlanetTexKey } from '../renderer'
 import type { BodyId } from './contract'
+import { SCENE_OF } from './body-scene'
 import dayUrl from '../../assets/earth/day.jpg?url'
 import nightUrl from '../../assets/earth/night.jpg?url'
 import oceanUrl from '../../assets/earth/ocean.png?url'
@@ -46,17 +47,5 @@ const POSTERS = import.meta.glob('../../posters/*.webp', {
   import: 'default',
 }) as Record<string, string>
 
-const POSTER_FILE: Record<BodyId, string> = {
-  sol: 'sol',
-  tierra: 'tierra',
-  luna: 'luna',
-  marte: 'marte',
-  jupiter: 'jupiter',
-  saturno: 'saturno',
-  neptuno: 'neptuno',
-  salto: 'ftl',
-  pulsar: 'pulsar',
-}
-
 export const posterUrl = (body: BodyId): string =>
-  POSTERS[`../../posters/${POSTER_FILE[body]}.webp`] ?? ''
+  POSTERS[`../../posters/${SCENE_OF[body]}.webp`] ?? ''

@@ -10,8 +10,10 @@
   <body>
     <canvas id="gpu"></canvas>
     <img id="poster" alt="" hidden />
-    <div id="hud" role="group" aria-label="Controles">
-      <div class="row" role="group" aria-label="Escena">
+    <div id="hud" role="group" aria-labelledby="hud-label">
+      <span id="hud-label" hidden>Controles</span>
+      <span id="scene-label" hidden>Escena</span>
+      <div class="row" role="group" aria-labelledby="scene-label">
         <button data-scene="sol" aria-pressed="true">Sol</button>
         <button data-scene="pulsar" aria-pressed="false">Púlsar</button>
         <button data-scene="tierra" aria-pressed="false">Tierra</button>

@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, relative } from 'node:path'
 import { chromium } from '../scene/node_modules/playwright/index.mjs'
+import { RADIO_SEEDS } from '../src/space/audio/seeds'
 
 const repo = join(import.meta.dir, '..')
 const outDir = 'E:/Proyectos/_scratch/audio-renders'
@@ -139,28 +140,8 @@ async function render(name: string, spec: Record<string, unknown>) {
   console.log('rendered', path)
 }
 
-const bodies = [
-  'sol',
-  'tierra',
-  'luna',
-  'marte',
-  'jupiter',
-  'saturno',
-  'neptuno',
-  'salto',
-  'pulsar',
-]
-const seeds: Record<string, number> = {
-  sol: 17,
-  tierra: 18,
-  luna: 19,
-  marte: 20,
-  jupiter: 21,
-  saturno: 22,
-  neptuno: 23,
-  salto: 24,
-  pulsar: 25,
-}
+const bodies = Object.keys(RADIO_SEEDS) as (keyof typeof RADIO_SEEDS)[]
+const seeds: Record<string, number> = RADIO_SEEDS
 
 await render('hum-10s.wav', { kind: 'hum', seconds: 10, preRoll: false })
 await render('spool.wav', { kind: 'spool', seconds: 4, durationMs: 4000, preRoll: true })

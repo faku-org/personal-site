@@ -1,0 +1,14 @@
+/* Role tokens of the standalone debug page (the site has its own theme). Raw colours live only here. */
+:root {
+  --color-bg: #0a1021;
+  --color-ink: #bde8f5;
+  --color-ink-2: rgb(189 232 245 / 0.7);
+  --color-on-ink: #0f2854;
+  --color-accent: #7cbfed;
+  --color-focus: #a8e400;
+  --color-line-soft: rgb(189 232 245 / 0.12);
+  --color-line: rgb(189 232 245 / 0.18);
+  --color-line-mid: rgb(189 232 245 / 0.25);
+  --color-line-strong: rgb(189 232 245 / 0.35);
+  color-scheme: dark;
+}
