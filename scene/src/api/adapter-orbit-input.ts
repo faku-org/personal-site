@@ -1,6 +1,6 @@
 // Pointer, wheel and keyboard input for the orbit camera and the system map camera.
 import { clamp, sceneDefaultOrbit, zoomBounds } from '../camera'
-import { MAP_PITCH_MAX, MAP_YAW_MAX } from '../map'
+import { MAP_PITCH_MAX, MAP_PITCH_MIN } from '../map'
 import { framed, type AdapterState } from './adapter-state'
 import { cancelIdleCut, isReduced, noteInput, scheduleIdleCut } from './adapter-orbit-idle'
 import { MAX_EL, insetAt, measureCss } from './adapter-orbit-view'
@@ -8,8 +8,8 @@ import { MAX_EL, insetAt, measureCss } from './adapter-orbit-view'
 const ZOOM_OUT_TO_MAP = 0.45
 const ZOOM_OUT_RESET_MS = 700
 // Map drag sensitivity (radians per CSS px).
-const MAP_YAW_SENS = 0.0042
-const MAP_PITCH_SENS = 0.0038
+const MAP_YAW_SENS = 0.005
+const MAP_PITCH_SENS = 0.004
 
 function releaseCapture(canvas: HTMLCanvasElement | undefined, id: number) {
   if (!canvas) return
@@ -39,7 +39,6 @@ function releasePointers(s: AdapterState) {
   s.pinchPrev = 0
   s.orbitInput.velAz = 0
   s.orbitInput.velEl = 0
-  s.mapPanVel = 0
   s.mapVelYaw = 0
   s.mapVelPitch = 0
   cancelIdleCut(s)
@@ -65,6 +64,18 @@ function pointerDistance(s: AdapterState) {
   const ps = [...s.pointers.values()]
   if (ps.length < 2) return 0
   return Math.hypot(ps[0]!.x - ps[1]!.x, ps[0]!.y - ps[1]!.y)
+}
+
+function pointerCentroid(s: AdapterState) {
+  const ps = [...s.pointers.values()]
+  if (ps.length === 0) return { x: 0, y: 0 }
+  let x = 0
+  let y = 0
+  for (const p of ps) {
+    x += p.x
+    y += p.y
+  }
+  return { x: x / ps.length, y: y / ps.length }
 }
 
 function applyDrag(s: AdapterState, dx: number, dy: number, dt: number, now: number) {
@@ -150,26 +161,34 @@ function startPointer(s: AdapterState, e: PointerEvent, canvas: HTMLCanvasElemen
 function onPointerDown(s: AdapterState, e: PointerEvent) {
   const canvas = s.canvas
   if (!canvas) return
-  if (e.pointerType === 'mouse' && e.button !== 0) return
   if (s.cameraMode === 'map') {
-    // Map: drag rotates yaw/pitch (portrait: yaw + vertical pan), two fingers pinch-zoom.
+    // Map: left drag rotates, right/middle or Shift+left grab-pans, two fingers pan + zoom.
     if (!mapInputAllowed(s)) return
+    s.mapApi.cancelFly()
     capturePointer(canvas, e.pointerId)
     s.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
     if (s.pointers.size === 1) {
-      s.mapDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 }
-      s.mapPanVel = 0
+      const pan = e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey)
+      s.mapDrag = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        t: performance.now(),
+        moved: 0,
+        mode: pan ? 'pan' : 'rotate',
+      }
       s.mapVelYaw = 0
       s.mapVelPitch = 0
       s.dragged = false
     } else {
-      // Second finger: pinch zoom, cancel the single-pointer drag.
+      // Second finger: pinch zoom + centroid pan, cancel the single-pointer drag.
       s.mapDrag = null
       s.pinchPrev = pointerDistance(s)
       s.dragged = true
     }
     return
   }
+  if (e.pointerType === 'mouse' && e.button !== 0) return
   if (!orbitInputAllowed(s)) return
   startPointer(s, e, canvas)
 }
@@ -177,39 +196,45 @@ function onPointerDown(s: AdapterState, e: PointerEvent) {
 function moveMapPointer(s: AdapterState, e: PointerEvent): boolean {
   if (!s.pointers.has(e.pointerId)) return false
   const now = performance.now()
-  s.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
   if (s.pointers.size >= 2) {
-    const nd = pointerDistance(s)
-    if (s.pinchPrev > 1 && nd > 1) s.mapApi.zoomBy(s.pinchPrev / nd)
-    s.pinchPrev = nd
+    const from = pointerCentroid(s)
+    const d0 = pointerDistance(s)
+    s.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const to = pointerCentroid(s)
+    const d1 = pointerDistance(s)
+    if (Math.hypot(to.x - from.x, to.y - from.y) > 1e-3) {
+      s.mapApi.pan(from.x, from.y, to.x, to.y)
+    }
+    if (d0 > 1 && d1 > 1 && Math.abs(d0 - d1) > 1e-3) s.mapApi.zoomBy(d0 / d1, to.x, to.y)
+    s.pinchPrev = d1
     return true
   }
   const d = s.mapDrag
+  s.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
   if (!d || e.pointerId !== d.id) return true
   const dx = e.clientX - d.x
   const dy = e.clientY - d.y
   const dt = Math.max((now - d.t) / 1000, 1e-3)
+  const px = d.x
+  const py = d.y
   d.x = e.clientX
   d.y = e.clientY
   d.t = now
   d.moved += Math.hypot(dx, dy)
   if (d.moved > 6) s.dragged = true
-  // Horizontal drag turns the map around its vertical axis (grab-world: drag right
-  // rotates the camera left).
+  if (dx === 0 && dy === 0) return true
+  if (d.mode === 'pan') {
+    s.mapApi.pan(px, py, e.clientX, e.clientY)
+    return true
+  }
+  // Horizontal drag turns the map around its vertical axis; vertical drag tilts it.
   const dYaw = -dx * MAP_YAW_SENS
-  s.mapYaw = clamp(s.mapYaw + dYaw, -MAP_YAW_MAX, MAP_YAW_MAX)
-  if (dt > 0.001) s.mapVelYaw = s.mapVelYaw * 0.5 + clamp(dYaw / dt, -8, 8) * 0.5
-  if (s.mapApi.pannable()) {
-    // Portrait tall world: vertical drag keeps panning the map down the stops.
-    s.mapPanY += dy
-    if (dt > 0.001) {
-      s.mapPanVel = s.mapPanVel * 0.5 + clamp(dy / dt, -4000, 4000) * 0.5
-    }
-  } else {
-    // Landscape: vertical drag tilts the map plane (pitch).
-    const dPitch = dy * MAP_PITCH_SENS
-    s.mapPitch = clamp(s.mapPitch + dPitch, -MAP_PITCH_MAX, MAP_PITCH_MAX)
-    if (dt > 0.001) s.mapVelPitch = s.mapVelPitch * 0.5 + clamp(dPitch / dt, -8, 8) * 0.5
+  const dPitch = dy * MAP_PITCH_SENS
+  s.mapCam.yaw += dYaw
+  s.mapCam.pitch = clamp(s.mapCam.pitch + dPitch, MAP_PITCH_MIN, MAP_PITCH_MAX)
+  if (dt > 0.001) {
+    s.mapVelYaw = s.mapVelYaw * 0.5 + clamp(dYaw / dt, -8, 8) * 0.5
+    s.mapVelPitch = s.mapVelPitch * 0.5 + clamp(dPitch / dt, -8, 8) * 0.5
   }
   s.mapApi.commitCamera()
   return true
@@ -257,8 +282,7 @@ function endMapPointer(s: AdapterState, e: PointerEvent): boolean {
     const stale = now - d.t > 90
     s.mapDrag = null
     if (s.dragged) s.suppressPickUntil = now + 250
-    if (stale || isReduced(s)) {
-      s.mapPanVel = 0
+    if (stale || isReduced(s) || d.mode === 'pan') {
       s.mapVelYaw = 0
       s.mapVelPitch = 0
     }
@@ -266,9 +290,8 @@ function endMapPointer(s: AdapterState, e: PointerEvent): boolean {
   if (s.pointers.size === 1 && !s.mapDrag) {
     // One finger lifted from a pinch: continue dragging with the remaining finger.
     const [id, p] = [...s.pointers.entries()][0]!
-    s.mapDrag = { id, x: p.x, y: p.y, t: now, moved: 7 }
+    s.mapDrag = { id, x: p.x, y: p.y, t: now, moved: 7, mode: 'rotate' }
     s.pinchPrev = 0
-    s.mapPanVel = 0
     s.mapVelYaw = 0
     s.mapVelPitch = 0
   } else if (s.pointers.size === 0) {
@@ -335,7 +358,7 @@ function onWheel(s: AdapterState, e: WheelEvent) {
     if (!mapInputAllowed(s)) return
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1
     const dy = clamp(e.deltaY * unit, -400, 400)
-    s.mapApi.zoomBy(Math.exp(dy * 0.0012))
+    s.mapApi.zoomBy(Math.exp(dy * 0.0012), e.clientX, e.clientY)
     return
   }
   if (!orbitInputAllowed(s)) return
@@ -381,5 +404,8 @@ export function createInputApi(s: AdapterState) {
     onPointerUp: (e: PointerEvent) => onPointerUp(s, e),
     onWheel: (e: WheelEvent) => onWheel(s, e),
     onKeyDown: (e: KeyboardEvent) => onKeyDown(s, e),
+    onContextMenu: (e: MouseEvent) => {
+      if (s.cameraMode === 'map') e.preventDefault()
+    },
   }
 }

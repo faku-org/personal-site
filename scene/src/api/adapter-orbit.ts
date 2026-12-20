@@ -41,6 +41,7 @@ export interface OrbitApi {
   onPointerUp: (e: PointerEvent) => void
   onWheel: (e: WheelEvent) => void
   onKeyDown: (e: KeyboardEvent) => void
+  onContextMenu: (e: MouseEvent) => void
 }
 
 function resetDistance(s: AdapterState, id: SceneId = framed(s)) {
@@ -249,5 +250,6 @@ export function createOrbitApi(s: AdapterState): OrbitApi {
     onPointerUp: input.onPointerUp,
     onWheel: input.onWheel,
     onKeyDown: input.onKeyDown,
+    onContextMenu: input.onContextMenu,
   }
 }

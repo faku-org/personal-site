@@ -80,12 +80,13 @@ export interface MapRenderBody {
   x: number
   y: number
   r: number
-  /** Camera depth (CSS px): larger is farther; draw back to front. */
+  /** Camera depth (world units): larger is farther; draw back to front. */
   depth: number
-  /** Sun direction in view space (x right, y up, z toward viewer). */
-  sun: [number, number, number]
-  /** World height of the body over the map plane (parallax). */
-  z: number
+  visible: boolean
+  /** Near-camera fade, 0..1 (bodies between the camera and the target fade out). */
+  fade: number
+  /** World position in map units. */
+  world: [number, number, number]
 }
 
 export interface MapRenderState {
@@ -93,15 +94,16 @@ export interface MapRenderState {
   selected: number
   highlight: number
   moon: number
-  /** CSS canvas size and CSS top-left of the world (for projection inside the renderer). */
+  /** CSS canvas size. */
   w: number
   h: number
   /** Projected bodies in MAP_BODIES order (CSS px). */
   bodies: MapRenderBody[]
-  /** Base world layout for the orbit lines: 9 * 8 floats (see scene/src/map.ts). */
+  /** World orbits: 2 vec4f per body (centre + d, orbit type + phase) (scene/src/map.ts). */
   orbits: Float32Array<ArrayBuffer>
-  /** Map camera: rotation rows of world->view, camera distance and focal length. */
+  /** Map camera: world position, rotation rows of world->view, distance and focal length. */
   cam: {
+    pos: [number, number, number]
     rowX: [number, number, number]
     rowY: [number, number, number]
     rowZ: [number, number, number]
@@ -109,7 +111,6 @@ export interface MapRenderState {
     focal: number
     cx: number
     cy: number
-    panY: number
     aspect: number
     time: number
   }

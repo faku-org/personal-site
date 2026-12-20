@@ -238,7 +238,6 @@ function updateMap(s: RendererState, st: RenderState, aspect: number) {
   const cam = m?.cam
   const w = m?.w ?? s.size[0]
   const h = m?.h ?? s.size[1]
-  const panY = cam?.panY ?? 0
   // Galaxy lens: a little wider than the body scenes' field (53 degrees vertical in landscape,
   // they use 34-40), so the band reads at a distance behind the system; on a portrait screen the
   // width keeps a field like that, so the stars do not swell on a phone.
@@ -252,7 +251,7 @@ function updateMap(s: RendererState, st: RenderState, aspect: number) {
       moon: m?.moon ?? 1,
       px: 2 / Math.max(h, 1),
       skyTan,
-      panSky: -panY * (2 / Math.max(h, 1)) * 0.33,
+      panSky: 0,
       camRight: [...(cam?.rowX ?? [1, 0, 0]), 0],
       camUp: [...(cam?.rowY ?? [0, 1, 0]), 0],
       camFwd: [...(cam?.rowZ ?? [0, 0, -1]), 0],
@@ -273,17 +272,14 @@ function updateMap(s: RendererState, st: RenderState, aspect: number) {
       selected: m?.selected ?? 0,
       highlight: m?.highlight ?? -1,
       moon: m?.moon ?? 1,
-      ccx: cam?.cx ?? w / 2,
-      ccy: cam?.cy ?? h / 2,
-      dist: cam?.dist ?? 1,
       focal: cam?.focal ?? 1,
-      panY,
       w,
       h,
-      pad0: 0,
-      rowX: [...(cam?.rowX ?? [1, 0, 0]), 0],
-      rowY: [...(cam?.rowY ?? [0, 1, 0]), 0],
-      rowZ: [...(cam?.rowZ ?? [0, 0, -1]), 0],
+      dist: cam?.dist ?? 1,
+      camPos: [...(cam?.pos ?? [0, 0, 0]), 0],
+      right: [...(cam?.rowX ?? [1, 0, 0]), 0],
+      up: [...(cam?.rowY ?? [0, 1, 0]), 0],
+      fwd: [...(cam?.rowZ ?? [0, 0, -1]), 0],
     },
   })
 }

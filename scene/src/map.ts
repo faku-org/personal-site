@@ -1,8 +1,7 @@
-// System map layout: the Sun on the right and the stops in route order toward the left,
-// each on its own orbit arc (Faku's concept). Pure geometry shared by the adapter
-// (hit-testing, DOM labels, halo) and the renderer (uniform buffer for map.wgsl).
+// System map: a real 3D world with bodies on circular ecliptic orbits (Y up) around the Sun,
+// shared by the adapter (hit-testing, DOM labels, halo) and the renderer (map.wgsl, orbits.wgsl).
 //
-// The order here is the route's body order; indexes match the array passed to the shader.
+// The order here is the route's body order; indexes match the arrays passed to the shaders.
 
 import { BODY_IDS, type BodyId } from './api/contract'
 
@@ -12,158 +11,494 @@ export const MAP_BODIES: readonly BodyId[] = BODY_IDS
 /** Floats per body in the shader buffer: (x, y, r, index) and (orbit, rx, ry, 0; the Sun: pan). */
 export const MAP_STRIDE = 8
 
+export const MAP_SCALE_EXP = 1 / 3
+const EARTH_KM = 6371
+const toU = (km: number) => (km / EARTH_KM) ** MAP_SCALE_EXP
+const DEG = Math.PI / 180
+
+const MAP_FOV_Y = 38 * DEG
+export const MAP_PITCH_MIN = 6 * DEG
+export const MAP_PITCH_MAX = 88 * DEG
+export const MAP_DIST_MIN = 3
+const MAP_DIST_MAX_FACTOR = 2.2
+const MAP_TARGET_MAX = 320
+
+export interface MapWorldBody {
+  id: BodyId
+  /** World radius in units. */
+  radius: number
+  /** 0 none, 1 solar orbit, 2 orbit around Earth (Luna). */
+  orbit: 0 | 1 | 2
+  /** Orbit centre in world units (the Sun at the origin; Luna's is Earth). */
+  center: [number, number, number]
+  orbitDist: number
+  /** Orbit phase in radians (0 when not orbiting). */
+  phase: number
+  /** World position in units. */
+  pos: [number, number, number]
+}
+
+interface WorldSpec {
+  id: BodyId
+  radius: number
+  orbit: 0 | 1 | 2
+  center?: 'tierra'
+  orbitKm?: number
+  phaseDeg?: number
+  fixed?: [number, number, number]
+}
+
+// Real radii/distances (km), compressed by (km / EARTH_KM)^(1/3). Salto and Pulsar are symbols.
+const WORLD_SPECS: readonly WorldSpec[] = [
+  { id: 'sol', radius: toU(696000), orbit: 0 },
+  { id: 'tierra', radius: toU(6371), orbit: 1, orbitKm: 149.6e6, phaseDeg: 215 },
+  { id: 'luna', radius: toU(1737), orbit: 2, center: 'tierra', orbitKm: 384400, phaseDeg: 250 },
+  { id: 'marte', radius: toU(3390), orbit: 1, orbitKm: 228.0e6, phaseDeg: 250 },
+  { id: 'jupiter', radius: toU(69911), orbit: 1, orbitKm: 778.5e6, phaseDeg: 200 },
+  { id: 'saturno', radius: toU(58232), orbit: 1, orbitKm: 1.4267e9, phaseDeg: 232 },
+  { id: 'neptuno', radius: toU(24622), orbit: 1, orbitKm: 4.4951e9, phaseDeg: 196 },
+  // Salto: a probe at the Kuiper belt's outer edge (~49 AU), past Neptune.
+  { id: 'salto', radius: 0.8, orbit: 1, orbitKm: 7.375e9, phaseDeg: 218 },
+  // Pulsar: not in the system; a fixed point just past the probe and above the plane.
+  { id: 'pulsar', radius: 1.2, orbit: 0, fixed: [-128, 30, -22] },
+]
+
+function buildWorld(): MapWorldBody[] {
+  const out: MapWorldBody[] = []
+  const byId = new Map<BodyId, MapWorldBody>()
+  for (const s of WORLD_SPECS) {
+    let center: [number, number, number] = [0, 0, 0]
+    let orbitDist = 0
+    let phase = 0
+    let pos: [number, number, number] = [0, 0, 0]
+    if (s.fixed) {
+      pos = [s.fixed[0], s.fixed[1], s.fixed[2]]
+    } else if (s.orbitKm !== undefined && s.phaseDeg !== undefined) {
+      orbitDist = toU(s.orbitKm)
+      phase = s.phaseDeg * DEG
+      if (s.center === 'tierra') {
+        const earth = byId.get('tierra')!
+        center = [earth.pos[0], earth.pos[1], earth.pos[2]]
+      }
+      pos = [
+        center[0] + orbitDist * Math.cos(phase),
+        center[1],
+        center[2] + orbitDist * Math.sin(phase),
+      ]
+    }
+    const body: MapWorldBody = {
+      id: s.id,
+      radius: s.radius,
+      orbit: s.orbit,
+      center,
+      orbitDist,
+      phase,
+      pos,
+    }
+    out.push(body)
+    byId.set(body.id, body)
+  }
+  return out
+}
+
+export const MAP_WORLD: readonly MapWorldBody[] = buildWorld()
+const WORLD_BY_ID = new Map<BodyId, MapWorldBody>(MAP_WORLD.map((b) => [b.id, b]))
+export function mapWorldOf(id: BodyId): MapWorldBody {
+  return WORLD_BY_ID.get(id)!
+}
+
 export interface MapBody {
   id: BodyId
   /** CSS pixels relative to the canvas box. */
   x: number
   y: number
   r: number
-  /** 0 none, 1 solar orbit arc, 2 orbit around Earth (Luna). */
+  /** 0 none, 1 solar orbit, 2 orbit around Earth (Luna). */
   orbit: 0 | 1 | 2
-  /** Orbit ellipse semi-axes in CSS px (0 without an orbit). The body always lies on it. */
+  /** Screen-space ellipse semi-axes (0: world orbits draw in orbits.wgsl). */
   rx: number
   ry: number
+  visible: boolean
 }
 
 export interface MapLayout {
-  /** Positions in world CSS px: the world's top-left is the canvas's top-left at pan 0. */
   bodies: MapBody[]
-  /** Squash of the apparent orbit ellipses (minor / major axis). */
+  /** Unused by the 3D world; kept for layout compatibility. */
   orbitK: number
   w: number
   h: number
-  /** Lowest vertical pan (CSS px, <= 0): a world taller than the canvas scrolls by dragging. */
+  /** Lowest vertical pan: always 0 (no portrait tall world). */
   panMin: number
 }
 
-type Spec = readonly [id: BodyId, fx: number, fy: number, orbit: 0 | 1 | 2]
-
-interface SunSpec {
-  /** Centre as a fraction of the canvas; may sit past the edge (only its limb shows). */
-  fx: number
-  fy: number
-  /** Radius: fraction of the height (landscape) or the width (portrait). */
+export interface MapProjectedBody {
+  id: BodyId
+  x: number
+  y: number
   r: number
-  /** Jupiter's radius, same unit: the planets' scale, independent of the Sun's. */
-  jupiter: number
+  depth: number
+  visible: boolean
+  /** Near-camera fade, 0..1: bodies much closer to the camera than the target fade out. */
+  fade: number
+  world: [number, number, number]
 }
 
-// Planet sizes follow the real system where it can be shown: Saturn is 0.83 Jupiter, as it is. Bodies
-// that would be a few pixels at that scale are compressed toward Jupiter as (R / R_jupiter)^0.4
-// (Neptune 0.66, Earth 0.38, Mars 0.30, Luna 0.23 of Jupiter), never under MIN_R, so they stay
-// readable and tappable. Salto and the pulsar are symbols, sized in Jupiters too. The Sun is the one
-// compressed giant: about 5.3 Jupiters instead of the real 9.96, so it leads the composition
-// without swallowing a third of the screen (Faku, batch 5: "el sol se ve gigante").
-const PLANET_SCALE: Partial<Record<BodyId, number>> = {
-  jupiter: 1,
-  saturno: 0.83,
-  neptuno: 0.659,
-  tierra: 0.383,
-  marte: 0.298,
-  luna: 0.228,
+/** Orbit camera around a target on the ecliptic (target.y is always 0). */
+export interface MapCamera {
+  yaw: number
+  pitch: number
+  dist: number
+  target: [number, number, number]
 }
-const SYMBOL_SCALE: Partial<Record<BodyId, number>> = { salto: 0.47, pulsar: 0.75 }
-const MIN_R = 5
 
-// Landscape: the Sun sits at the right edge (its right limb just past it), clearly the largest body;
-// the stops follow in a gentle wave toward the left, a little above centre so the
-// route index at the lower left keeps clear sky. The wave is the orbit phase: every stop sits on the
-// far half of its orbit, above the Sun's centre (map.wgsl lights it from there), so each shows a
-// gibbous day side with its terminator toward the left; how far above sets how much is lit. Luna is
-// placed from Earth (below), not here.
-const WIDE_SUN: SunSpec = { fx: 0.935, fy: 0.45, r: 0.18, jupiter: 0.0341 }
-const WIDE_K = 0.3
-// Spaced so Saturn's ring keeps clear sky to Neptune and Jupiter (batch 5); the smaller Sun leaves
-// room for Earth further right.
-const WIDE: readonly Spec[] = [
-  ['tierra', 0.715, 0.37, 1],
-  ['marte', 0.605, 0.325, 1],
-  ['jupiter', 0.49, 0.38, 1],
-  ['saturno', 0.355, 0.31, 1],
-  ['neptuno', 0.225, 0.37, 1],
-  ['salto', 0.135, 0.32, 1],
-  ['pulsar', 0.055, 0.36, 0],
-]
-// Landscape sizes are fractions of the height up to a 1.55 aspect; on squarer screens the width
-// limits them, so bodies keep their spacing (positions follow the width) instead of crowding.
-const WIDE_ASPECT = 1.55
+export interface MapView {
+  pos: [number, number, number]
+  right: [number, number, number]
+  up: [number, number, number]
+  fwd: [number, number, number]
+  dist: number
+  focal: number
+}
 
-// Portrait: a world taller than the screen (TALL_WORLD x the canvas height) that the visitor drags,
-// so the stops get room and size instead of being packed into one phone screen. The Sun's disc
-// arcs in from the top right and the stops zigzag down; the last one ends above the route strip at
-// the bottom of the scroll. The view looks steeply down on the system (about 53 degrees): the stops
-// are on the near halves of their orbits, so they show lit phases turned up toward the Sun and their
-// poles tip toward the viewer. fy is a fraction of the world height.
-const TALL_WORLD = 1.65
-const TALL_SUN: SunSpec = { fx: 0.9, fy: 0.085, r: 0.4, jupiter: 0.0954 }
-const TALL_K = 0.8
-const TALL: readonly Spec[] = [
-  ['tierra', 0.3, 0.23, 1],
-  ['marte', 0.74, 0.34, 1],
-  ['jupiter', 0.3, 0.44, 1],
-  ['saturno', 0.68, 0.595, 1],
-  ['neptuno', 0.28, 0.7, 1],
-  ['salto', 0.66, 0.775, 1],
-  ['pulsar', 0.26, 0.845, 0],
-]
+export interface ProjectedPoint {
+  x: number
+  y: number
+  zv: number
+}
 
-/** Layout for the current canvas size. Landscape: one gentle wave Sun -> Pulsar. Portrait: zigzag. */
-export function layoutMap(w: number, h: number): MapLayout {
+export interface ProjectedMap {
+  layout: MapLayout
+  bodies: MapProjectedBody[]
+  orbits: Float32Array<ArrayBuffer>
+  cam: {
+    pos: [number, number, number]
+    rowX: [number, number, number]
+    rowY: [number, number, number]
+    rowZ: [number, number, number]
+    dist: number
+    focal: number
+    cx: number
+    cy: number
+    aspect: number
+    time: number
+  }
+}
+
+function clamp(v: number, lo: number, hi: number) {
+  return Math.max(lo, Math.min(hi, v))
+}
+
+function clampTarget(x: number, z: number): [number, number, number] {
+  const r = Math.hypot(x, z)
+  if (r > MAP_TARGET_MAX) {
+    const k = MAP_TARGET_MAX / r
+    return [x * k, 0, z * k]
+  }
+  return [x, 0, z]
+}
+
+/** Clamp a map camera to the section 2 limits for an overview distance. */
+export function clampMapCamera(cam: MapCamera, overviewDist: number): MapCamera {
+  const maxDist = MAP_DIST_MAX_FACTOR * Math.max(overviewDist, MAP_DIST_MIN / MAP_DIST_MAX_FACTOR)
+  const target = clampTarget(cam.target[0], cam.target[2])
+  return {
+    yaw: cam.yaw,
+    pitch: clamp(cam.pitch, MAP_PITCH_MIN, MAP_PITCH_MAX),
+    dist: clamp(cam.dist, MAP_DIST_MIN, maxDist),
+    target,
+  }
+}
+
+/** Focal length in CSS px: vertical fov 38 deg, and at least 38 deg horizontal in portrait. */
+export function mapFocal(w: number, h: number): number {
   const W = Math.max(w, 1)
   const H = Math.max(h, 1)
-  const wide = W / H >= 0.95
-  const k = wide ? WIDE_K : TALL_K
-  const specs = wide ? WIDE : TALL
-  const sunSpec = wide ? WIDE_SUN : TALL_SUN
-  // World height: the canvas in landscape, taller in portrait (dragged).
-  const WH = wide ? H : H * TALL_WORLD
-  const sx = sunSpec.fx * W
-  const sy = sunSpec.fy * WH
-  const unit = wide ? Math.min(H, W / WIDE_ASPECT) : W
-  const rSun = sunSpec.r * unit
-  const rJupiter = sunSpec.jupiter * unit
-  const radius = (id: BodyId) => {
-    const planet = PLANET_SCALE[id]
-    return Math.max((planet ?? SYMBOL_SCALE[id] ?? 0.5) * rJupiter, MIN_R)
+  return (Math.min(W, H) * 0.5) / Math.tan(MAP_FOV_Y * 0.5)
+}
+
+export function mapView(cam: MapCamera, w: number, h: number): MapView {
+  const cy = Math.cos(cam.yaw)
+  const sy = Math.sin(cam.yaw)
+  const cp = Math.cos(cam.pitch)
+  const sp = Math.sin(cam.pitch)
+  const dir: [number, number, number] = [cp * sy, sp, cp * cy]
+  const pos: [number, number, number] = [
+    cam.target[0] + cam.dist * dir[0],
+    cam.target[1] + cam.dist * dir[1],
+    cam.target[2] + cam.dist * dir[2],
+  ]
+  const fwd: [number, number, number] = [-dir[0], -dir[1], -dir[2]]
+  // right = normalize(cross(fwd, [0, 1, 0]))
+  let rx = -fwd[2]
+  let ry = 0
+  let rz = fwd[0]
+  const rl = Math.hypot(rx, ry, rz)
+  if (rl > 1e-9) {
+    rx /= rl
+    ry /= rl
+    rz /= rl
+  } else {
+    rx = 1
+    ry = 0
+    rz = 0
   }
-  const placed = new Map<BodyId, MapBody>()
-  placed.set('sol', { id: 'sol', x: sx, y: sy, r: rSun, orbit: 0, rx: 0, ry: 0 })
-  for (const [id, fx, fy, orbit] of specs) {
-    const x = fx * W
-    const y = fy * WH
-    let rx = 0
-    let ry = 0
-    if (orbit === 1) {
-      // Axis-aligned ellipse around the Sun through the body: (dx/rx)^2 + (dy/(k rx))^2 = 1.
-      const dx = x - sx
-      const dy = (y - sy) / k
-      rx = Math.sqrt(dx * dx + dy * dy)
-      ry = k * rx
-    }
-    placed.set(id, { id, x, y, r: radius(id), orbit, rx, ry })
-  }
-  // Luna on a small ellipse around Earth in the same tilted plane (same squash), up and to the left
-  // of it (on the orbit by construction). Its label sits above it (MapLabels), clear of Earth's.
-  const earth = placed.get('tierra')!
-  const lrx = earth.r * 3.4
-  const lry = lrx * Math.max(k, 0.36)
-  const th = wide ? 2.6 : 2.4
-  placed.set('luna', {
-    id: 'luna',
-    x: earth.x + lrx * Math.cos(th),
-    y: earth.y - lry * Math.sin(th),
-    r: radius('luna'),
-    orbit: 2,
-    rx: lrx,
-    ry: lry,
-  })
+  const right: [number, number, number] = [rx, ry, rz]
+  // up = cross(right, fwd)
+  const up: [number, number, number] = [
+    right[1] * fwd[2] - right[2] * fwd[1],
+    right[2] * fwd[0] - right[0] * fwd[2],
+    right[0] * fwd[1] - right[1] * fwd[0],
+  ]
+  return { pos, right, up, fwd, dist: cam.dist, focal: mapFocal(w, h) }
+}
+
+function projectWithView(
+  view: MapView,
+  w: number,
+  h: number,
+  p: readonly [number, number, number],
+): ProjectedPoint {
+  const vx = p[0] - view.pos[0]
+  const vy = p[1] - view.pos[1]
+  const vz = p[2] - view.pos[2]
+  const xv = vx * view.right[0] + vy * view.right[1] + vz * view.right[2]
+  const yv = vx * view.up[0] + vy * view.up[1] + vz * view.up[2]
+  const zv = vx * view.fwd[0] + vy * view.fwd[1] + vz * view.fwd[2]
+  const z = Math.max(zv, 1e-6)
   return {
-    bodies: MAP_BODIES.map((id) => placed.get(id)!),
-    orbitK: k,
-    w: W,
-    h: H,
-    panMin: Math.min(0, H - WH),
+    x: w * 0.5 + (xv * view.focal) / z,
+    y: h * 0.5 - (yv * view.focal) / z,
+    zv,
   }
+}
+
+/** Project one world point through the map camera (CSS px, canvas-relative, y down). */
+export function projectMapPoint(
+  cam: MapCamera,
+  w: number,
+  h: number,
+  p: readonly [number, number, number],
+): ProjectedPoint {
+  return projectWithView(mapView(cam, w, h), w, h, p)
+}
+
+const MIN_PX: Partial<Record<BodyId, number>> = {
+  sol: 9,
+  jupiter: 4.5,
+  saturno: 4.5,
+  pulsar: 6,
+  salto: 6,
+}
+
+// Bodies between the camera and what it looks at fade out instead of filling the screen
+// (the pull-back starts next to the Sun with Earth or Mars a few units from the lens).
+const NEAR_FADE_FROM = 0.3
+const NEAR_FADE_TO = 0.6
+function nearFade(zv: number, dist: number): number {
+  const a = NEAR_FADE_FROM * dist
+  const b = NEAR_FADE_TO * dist
+  const t = clamp((zv - a) / (b - a), 0, 1)
+  return t * t * (3 - 2 * t)
+}
+
+function displayRadius(id: BodyId, rPx: number): number {
+  return Math.max(rPx, MIN_PX[id] ?? 3.5)
+}
+
+// Label extent used when fitting the overview (matches MapLabels' approximate layout).
+const LABEL_HALF_W = 32
+const LABEL_H = 32
+
+function fitsOverview(cam: MapCamera, w: number, h: number): boolean {
+  const view = mapView(cam, w, h)
+  const left = 0.06 * w
+  const right = 0.94 * w
+  const top = 0.14 * h
+  const bottom = 0.88 * h
+  for (const b of MAP_WORLD) {
+    const p = projectWithView(view, w, h, b.pos)
+    if (!(p.zv > b.radius * 1.2 + 0.05)) return false
+    const r = displayRadius(b.id, (b.radius * view.focal) / p.zv)
+    const gap = r + mapRingClearance(r) + 4
+    const labelTop = b.id === 'luna' ? p.y - gap - LABEL_H : p.y + gap
+    const labelBottom = b.id === 'luna' ? p.y - gap : p.y + gap + LABEL_H
+    const minX = Math.min(p.x - r, p.x - LABEL_HALF_W)
+    const maxX = Math.max(p.x + r, p.x + LABEL_HALF_W)
+    const minY = Math.min(p.y - r, labelTop)
+    const maxY = Math.max(p.y + r, labelBottom)
+    if (minX < left || maxX > right || minY < top || maxY > bottom) return false
+  }
+  return true
+}
+
+/** Default view for a canvas size: fit every body and its label by binary search on dist. */
+export function overviewCamera(w: number, h: number): MapCamera {
+  const W = Math.max(w, 1)
+  const H = Math.max(h, 1)
+  const portrait = W / H < 0.95
+  const yaw = portrait ? Math.PI / 2 : 0
+  const pitch = (portrait ? 48 : 30) * DEG
+  let minX = Infinity
+  let maxX = -Infinity
+  let minZ = Infinity
+  let maxZ = -Infinity
+  for (const b of MAP_WORLD) {
+    minX = Math.min(minX, b.pos[0])
+    maxX = Math.max(maxX, b.pos[0])
+    minZ = Math.min(minZ, b.pos[2])
+    maxZ = Math.max(maxZ, b.pos[2])
+  }
+  const target: [number, number, number] = [(minX + maxX) * 0.5, 0, (minZ + maxZ) * 0.5]
+  let lo = 10
+  let hi = 5000
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) * 0.5
+    if (fitsOverview({ yaw, pitch, dist: mid, target }, W, H)) hi = mid
+    else lo = mid
+  }
+  return { yaw, pitch, dist: hi, target }
+}
+
+function orbitBuffer(): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(MAP_WORLD.length * 8)
+  for (let i = 0; i < MAP_WORLD.length; i++) {
+    const b = MAP_WORLD[i]!
+    const o = i * 8
+    out[o] = b.center[0]
+    out[o + 1] = b.center[1]
+    out[o + 2] = b.center[2]
+    out[o + 3] = b.orbitDist
+    out[o + 4] = b.orbit
+    out[o + 5] = b.phase
+    out[o + 6] = 0
+    out[o + 7] = 0
+  }
+  return out
+}
+
+/** Project the world through the map camera into canvas CSS px. */
+export function projectMap(cam: MapCamera, w: number, h: number): ProjectedMap {
+  const W = Math.max(w, 1)
+  const H = Math.max(h, 1)
+  const view = mapView(cam, W, H)
+  const bodies: MapProjectedBody[] = []
+  const layoutBodies: MapBody[] = []
+  for (const b of MAP_WORLD) {
+    const p = projectWithView(view, W, H, b.pos)
+    const fade = nearFade(p.zv, cam.dist) * (p.zv > b.radius * 1.2 + 0.05 ? 1 : 0)
+    const visible = fade > 0.5
+    const rPx = p.zv > 0 ? (b.radius * view.focal) / p.zv : 0
+    const r = displayRadius(b.id, rPx)
+    bodies.push({
+      id: b.id,
+      x: p.x,
+      y: p.y,
+      r,
+      depth: p.zv,
+      visible,
+      fade,
+      world: [b.pos[0], b.pos[1], b.pos[2]],
+    })
+    layoutBodies.push({
+      id: b.id,
+      x: p.x,
+      y: p.y,
+      r,
+      orbit: b.orbit,
+      rx: 0,
+      ry: 0,
+      visible,
+    })
+  }
+  return {
+    layout: { bodies: layoutBodies, orbitK: 0, w: W, h: H, panMin: 0 },
+    bodies,
+    orbits: orbitBuffer(),
+    cam: {
+      pos: view.pos,
+      rowX: view.right,
+      rowY: view.up,
+      rowZ: view.fwd,
+      dist: cam.dist,
+      focal: view.focal,
+      cx: W * 0.5,
+      cy: H * 0.5,
+      aspect: W / Math.max(H, 1),
+      time: 0,
+    },
+  }
+}
+
+/** Ray through a canvas CSS pixel (canvas-relative, y down). */
+export function mapRay(
+  cam: MapCamera,
+  w: number,
+  h: number,
+  x: number,
+  y: number,
+): { origin: [number, number, number]; dir: [number, number, number] } {
+  const view = mapView(cam, w, h)
+  const nx = (x - w * 0.5) / view.focal
+  const ny = (h * 0.5 - y) / view.focal
+  const dx = view.fwd[0] + view.right[0] * nx + view.up[0] * ny
+  const dy = view.fwd[1] + view.right[1] * nx + view.up[1] * ny
+  const dz = view.fwd[2] + view.right[2] * nx + view.up[2] * ny
+  const len = Math.hypot(dx, dy, dz) || 1
+  return { origin: view.pos, dir: [dx / len, dy / len, dz / len] }
+}
+
+/** Intersect the cursor ray with the ecliptic plane y = 0 (null when it misses). */
+export function mapEclipticHit(
+  cam: MapCamera,
+  w: number,
+  h: number,
+  x: number,
+  y: number,
+): [number, number, number] | null {
+  const { origin, dir } = mapRay(cam, w, h, x, y)
+  if (Math.abs(dir[1]) < 1e-9) return null
+  const t = -origin[1] / dir[1]
+  if (t <= 0) return null
+  return [origin[0] + dir[0] * t, 0, origin[2] + dir[2] * t]
+}
+
+/** Zoom toward a screen point (canvas CSS px): keeps its ecliptic hit fixed on screen. */
+export function zoomMapCamera(
+  cam: MapCamera,
+  factor: number,
+  w: number,
+  h: number,
+  cursor: readonly [number, number] | null,
+  overviewDist: number,
+): MapCamera {
+  const cur = clampMapCamera(cam, overviewDist)
+  if (!Number.isFinite(factor) || factor <= 0) return cur
+  const maxDist = MAP_DIST_MAX_FACTOR * Math.max(overviewDist, MAP_DIST_MIN / MAP_DIST_MAX_FACTOR)
+  const nextDist = clamp(cur.dist * factor, MAP_DIST_MIN, maxDist)
+  if (Math.abs(nextDist - cur.dist) < 1e-9) return cur
+  const k = nextDist / cur.dist
+  const H = cursor ? (mapEclipticHit(cur, w, h, cursor[0], cursor[1]) ?? cur.target) : cur.target
+  const target: [number, number, number] = [
+    H[0] + (cur.target[0] - H[0]) * k,
+    0,
+    H[2] + (cur.target[2] - H[2]) * k,
+  ]
+  return clampMapCamera({ yaw: cur.yaw, pitch: cur.pitch, dist: nextDist, target }, overviewDist)
+}
+
+/** Grab-pan: move the target so the cursor ray's plane hit follows from -> to. */
+export function panMapCamera(
+  cam: MapCamera,
+  w: number,
+  h: number,
+  from: readonly [number, number],
+  to: readonly [number, number],
+): MapCamera {
+  const H0 = mapEclipticHit(cam, w, h, from[0], from[1])
+  const H1 = mapEclipticHit(cam, w, h, to[0], to[1])
+  if (!H0 || !H1) return cam
+  const target = clampTarget(cam.target[0] + H0[0] - H1[0], cam.target[2] + H0[2] - H1[2])
+  return { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, target }
 }
 
 /** Pack a layout into the shader buffer (see MAP_STRIDE). Units: isotropic NDC, y up. */
@@ -176,7 +511,6 @@ export function mapUniform(
   for (let i = 0; i < MAP_BODIES.length; i++) {
     const b = layout.bodies[i]!
     const o = i * MAP_STRIDE
-    // Isotropic NDC: x in [-aspect, aspect], y in [-1, 1] (y up); the pan moves the world on screen.
     out[o] = (b.x - layout.w * 0.5) * s
     out[o + 1] = (layout.h * 0.5 - (b.y + panY)) * s
     out[o + 2] = b.r * s
@@ -184,7 +518,6 @@ export function mapUniform(
     out[o + 4] = b.orbit
     out[o + 5] = b.rx * s
     out[o + 6] = b.ry * s
-    // The Sun's spare slot carries the pan (iso units, y up) for the starfield's parallax.
     out[o + 7] = i === 0 ? -panY * s : 0
   }
   return out
@@ -209,7 +542,7 @@ export function mapHit(
   let best = Infinity
   let hit: MapBody | null = null
   for (const b of layout.bodies) {
-    if (b.id === skip) continue
+    if (b.id === skip || !b.visible) continue
     const d = Math.hypot(x - b.x, y - (b.y + panY))
     // Small bodies get a finger-sized target; Saturn's rings count as part of it; the giant Sun
     // only a margin past its limb.
@@ -220,164 +553,6 @@ export function mapHit(
     }
   }
   return hit
-}
-
-/** Free 3D camera of the system map: orbit angles around the map plane and zoom. */
-export interface MapCamera {
-  yaw: number
-  pitch: number
-  zoom: number
-}
-
-export const MAP_DEFAULT_CAMERA: MapCamera = { yaw: 0, pitch: 0, zoom: 1 }
-export const MAP_ZOOM_MIN = 0.72
-export const MAP_ZOOM_MAX = 2.4
-export const MAP_YAW_MAX = 0.85
-export const MAP_PITCH_MAX = 0.65
-
-export interface MapView {
-  right: [number, number, number]
-  up: [number, number, number]
-  fwd: [number, number, number]
-  dist: number
-  focal: number
-}
-
-/** Camera basis in the Y-up map world (px x right, y up, z toward the viewer). */
-export function mapView(cam: MapCamera, w: number, h: number): MapView {
-  const cy = Math.cos(cam.yaw)
-  const sy = Math.sin(cam.yaw)
-  const cp = Math.cos(cam.pitch)
-  const sp = Math.sin(cam.pitch)
-  // Camera sits on a sphere around the map centre and looks at it.
-  const dir: [number, number, number] = [sy * cp, sp, cy * cp]
-  const fwd: [number, number, number] = [-dir[0], -dir[1], -dir[2]]
-  const right: [number, number, number] = [cy, 0, -sy]
-  // up = right x fwd
-  const up: [number, number, number] = [
-    right[1] * fwd[2] - right[2] * fwd[1],
-    right[2] * fwd[0] - right[0] * fwd[2],
-    right[0] * fwd[1] - right[1] * fwd[0],
-  ]
-  const dist = 1.35 * Math.max(w, h, 1)
-  return { right, up, fwd, dist, focal: dist * cam.zoom }
-}
-
-export interface ProjectedMap {
-  layout: MapLayout
-  bodies: Array<{
-    id: BodyId
-    x: number
-    y: number
-    r: number
-    depth: number
-    z: number
-    sun: [number, number, number]
-  }>
-  orbits: Float32Array<ArrayBuffer>
-  cam: {
-    rowX: [number, number, number]
-    rowY: [number, number, number]
-    rowZ: [number, number, number]
-    dist: number
-    focal: number
-    cx: number
-    cy: number
-    panY: number
-    aspect: number
-    time: number
-  }
-}
-
-function orbitBuffer(layout: MapLayout): Float32Array<ArrayBuffer> {
-  const out = new Float32Array(MAP_BODIES.length * 8)
-  const sun = layout.bodies[0]!
-  const earth = layout.bodies.find((b) => b.id === 'tierra')!
-  for (let i = 0; i < layout.bodies.length; i++) {
-    const b = layout.bodies[i]!
-    const c = b.orbit === 2 ? earth : sun
-    const o = i * 8
-    out[o] = b.x
-    out[o + 1] = b.y
-    out[o + 2] = c.x
-    out[o + 3] = c.y
-    out[o + 4] = b.rx
-    out[o + 5] = b.ry
-    out[o + 6] = b.orbit
-    out[o + 7] = b.r
-  }
-  return out
-}
-
-/**
- * Project the base world layout through the movable 3D camera. Positions and radii are CSS px
- * relative to the canvas; the Sun is the light for every body (computed in the same world frame).
- */
-export function projectMap(
-  base: MapLayout,
-  cam: MapCamera,
-  panY: number,
-  w: number,
-  h: number,
-): ProjectedMap {
-  const view = mapView(cam, w, h)
-  const cx = w / 2
-  const cy = h / 2
-  const project = (wx: number, wy: number, z = 3) => {
-    const px = wx - cx
-    const py = -(wy + panY - cy)
-    const pz = z
-    const depth = Math.max(
-      view.dist + px * view.fwd[0] + py * view.fwd[1] + pz * view.fwd[2],
-      view.dist * 0.12,
-    )
-    const xv = px * view.right[0] + py * view.right[1] + pz * view.right[2]
-    const yv = px * view.up[0] + py * view.up[1] + pz * view.up[2]
-    const k = view.focal / depth
-    return { x: cx + xv * k, y: cy - yv * k, depth, k }
-  }
-  const sunWorld: [number, number, number] = [base.bodies[0]!.x, -base.bodies[0]!.y, 0]
-  const bodies: ProjectedMap['bodies'] = []
-  const projected: MapBody[] = []
-  for (const b of base.bodies) {
-    // A small world-depth layering keeps the composition readable from oblique angles.
-    const z = b.orbit === 0 ? 12 : b.orbit === 2 ? 26 : 0
-    const p = project(b.x, b.y, z)
-    const bodyWorld: [number, number, number] = [b.x, -b.y, z]
-    let lx = sunWorld[0] - bodyWorld[0]
-    let ly = sunWorld[1] - bodyWorld[1]
-    let lz = sunWorld[2] - bodyWorld[2]
-    const ll = Math.hypot(lx, ly, lz) || 1
-    lx /= ll
-    ly /= ll
-    lz /= ll
-    const r = Math.max(b.r * p.k, 2)
-    bodies.push({ id: b.id, x: p.x, y: p.y, r, depth: p.depth, z, sun: [lx, ly, lz] })
-    projected.push({ ...b, x: p.x, y: p.y, r })
-  }
-  return {
-    layout: {
-      ...base,
-      bodies: projected,
-      w,
-      h,
-      panMin: base.panMin,
-    },
-    bodies,
-    orbits: orbitBuffer(base),
-    cam: {
-      rowX: view.right,
-      rowY: view.up,
-      rowZ: view.fwd,
-      dist: view.dist,
-      focal: view.focal,
-      cx,
-      cy,
-      panY,
-      aspect: w / Math.max(h, 1),
-      time: 0,
-    },
-  }
 }
 
 export function mapIndexOf(body: BodyId | null | undefined): number {

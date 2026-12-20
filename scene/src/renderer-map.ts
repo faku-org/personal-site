@@ -31,12 +31,16 @@ interface MapTile {
   aspect: number
   lensX: number
   lensY: number
+  /** Radial fade outer radius in the shader's isotropic NDC units. */
+  lensZ: number
+  /** Near-camera opacity (0..1). */
+  opacity: number
   tanHalf: number
   /** Fixed scene-like camera distance in body radii. */
   dist: number
-  /** Camera depth (CSS px): larger is farther; draw descending. */
+  /** Camera depth (world units): larger is farther; draw descending. */
   depth: number
-  sun: [number, number, number]
+  world: [number, number, number]
 }
 
 // Per-body tile padding (in projected radii) and camera distance. The edge fade
@@ -46,9 +50,9 @@ function tileSpec(
 ): { kind: TileKind; pad: number; dist: number; body: number } | null {
   switch (b.id) {
     case 'sol':
-      return { kind: 'sun', pad: 3.2, dist: SUN.dist, body: -1 }
+      return { kind: 'sun', pad: 4.0, dist: SUN.dist, body: -1 }
     case 'tierra':
-      return { kind: 'earth', pad: 2.6, dist: 3.75, body: -1 }
+      return { kind: 'earth', pad: 1.7, dist: 3.75, body: -1 }
     case 'luna':
     case 'marte':
     case 'jupiter':
@@ -58,13 +62,13 @@ function tileSpec(
       if (body === undefined) return null
       return {
         kind: 'planet',
-        pad: b.id === 'saturno' ? 5.6 : 2.4,
+        pad: b.id === 'saturno' ? 2.7 : 1.6,
         dist: PLANET_DIST[body]!,
         body,
       }
     }
     case 'pulsar':
-      return { kind: 'pulsar', pad: 3.2, dist: PULSAR.dist, body: -1 }
+      return { kind: 'pulsar', pad: 9, dist: PULSAR.dist, body: -1 }
     // Salto (probe) is drawn as a symbol by map.wgsl.
     default:
       return null
@@ -78,6 +82,7 @@ function mapTiles(st: RenderState, TW: number, TH: number): MapTile[] {
   const sy = TH / Math.max(m.h, 1)
   const out: MapTile[] = []
   for (const b of m.bodies) {
+    if (!b.visible || b.fade < 0.01) continue
     // Luna only shows close to Earth (same reveal as the old map).
     if (b.id === 'luna' && m.moon < 0.02) continue
     const spec = tileSpec(b)
@@ -98,6 +103,8 @@ function mapTiles(st: RenderState, TW: number, TH: number): MapTile[] {
     // on its projected location.
     const lensX = (2 * (cxT - x0)) / vw - 1
     const lensY = 1 - (2 * (cyT - y0)) / vh
+    // Radial fade outer radius in the tile's isotropic NDC units (centred on the body).
+    const lensZ = (spec.pad * rT) / (vh / 2)
     // Exact pinhole scale so the unit sphere's silhouette radius is rT pixels:
     // tan(asin(1/dist)) = 1 / sqrt(dist^2 - 1).
     const tanHalf = vh / 2 / (rT * Math.sqrt(Math.max(spec.dist * spec.dist - 1, 1e-3)))
@@ -112,10 +119,12 @@ function mapTiles(st: RenderState, TW: number, TH: number): MapTile[] {
       aspect: vw / vh,
       lensX,
       lensY,
+      lensZ,
+      opacity: b.fade,
       tanHalf,
       dist: spec.dist,
       depth: b.depth,
-      sun: b.sun,
+      world: b.world,
     })
   }
   // Back to front: larger camera depth is farther away.
@@ -148,17 +157,22 @@ function setTileUniform(s: RendererState, st: RenderState, tile: MapTile) {
   const m = st.map
   if (!m) return
   const cam = m.cam
-  const right = cam.rowX
-  const up = cam.rowY
-  const fwd = cam.rowZ
   const D = tile.dist
+  // Per-body view basis: the tile camera looks at the body from the map camera's direction.
+  const P = tile.world
+  const toBody: [number, number, number] = [P[0] - cam.pos[0], P[1] - cam.pos[1], P[2] - cam.pos[2]]
+  const fwd = norm3(toBody)
+  const right = norm3(cross3(fwd, [0, 1, 0]))
+  const up = cross3(right, fwd)
   const camPos = [-fwd[0] * D, -fwd[1] * D, -fwd[2] * D]
   const camRight = [right[0], right[1], right[2], 0]
   const camUp = [up[0], up[1], up[2], 0]
   const camFwd = [fwd[0], fwd[1], fwd[2], 0]
-  const lens = [tile.lensX, tile.lensY, 0, 0]
+  const lens = [tile.lensX, tile.lensY, tile.lensZ, Math.max(tile.opacity, 1e-3)]
   const t = st.time
-  const sunDir = [tile.sun[0], tile.sun[1], tile.sun[2], 0]
+  // Light from the Sun at the world origin, in the body's world-aligned frame.
+  const toSun = norm3([-P[0], -P[1], -P[2]])
+  const sunDir = [toSun[0], toSun[1], toSun[2], 0]
   if (tile.kind === 'sun') {
     // Match the Sun scene's exposure look under the map's composite exposure.
     const ratio = LOOK.sol.exposure / LOOK.map.exposure
@@ -261,7 +275,7 @@ function setTileUniform(s: RendererState, st: RenderState, tile: MapTile) {
       thetaE: PULSAR_THETA_E * Math.sqrt(s.cfg.hazeStrength),
       beamCore: 0.035,
       beamHalo: 0.16,
-      beamLen: 12,
+      beamLen: 7,
       radiance: 6 * ratio,
       omega: [omega[0], omega[1], omega[2], 0],
       temp: st.pulsar ? ps.tempK : (st.starK ?? PULSAR_K),

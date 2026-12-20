@@ -2,7 +2,7 @@
 // the API groups wired around it (map, orbit, trip, render, geometry, controller).
 import type { FrameLoopHandle, Gpu, Surface, Timer } from 'vgpu'
 import type { OrbitPose } from '../camera'
-import type { MapLayout, ProjectedMap } from '../map'
+import type { MapCamera, MapLayout, ProjectedMap } from '../map'
 import type { Renderer, SceneId, SkyImage } from '../renderer'
 import { resolveSettings, type Resolved } from '../settings/apply'
 import type { AutoState } from '../settings/auto'
@@ -66,16 +66,20 @@ export interface Trip {
   done: Array<() => void>
 }
 
+export interface MapFly {
+  from: MapCamera
+  to: MapCamera
+  t0: number
+}
+
 export interface MapCache {
   w: number
   h: number
-  panY: number
-  yaw: number
-  pitch: number
-  zoom: number
-  /** Base world layout (unprojected). */
-  base: MapLayout
-  /** Projected 3D view of the base layout. */
+  /** Camera snapshot the cache was built with. */
+  cam: MapCamera
+  /** Default overview camera for this canvas size. */
+  overview: MapCamera
+  /** Projected 3D view of the world. */
   projected: ProjectedMap
   /** Projected layout: screen-space body circles for labels and hit-testing. */
   layout: MapLayout
@@ -141,14 +145,21 @@ export interface AdapterState {
   mapCache: MapCache | null
   mapHighlight: BodyId | null
   mapMoon: number
-  mapPanY: number
-  mapPanVel: number
-  mapYaw: number
-  mapPitch: number
-  mapZoom: number
+  mapCam: MapCamera
+  mapCamMoved: boolean
+  mapCamW: number
+  mapCamH: number
+  mapFly: MapFly | null
   mapVelYaw: number
   mapVelPitch: number
-  mapDrag: { id: number; x: number; y: number; t: number; moved: number } | null
+  mapDrag: {
+    id: number
+    x: number
+    y: number
+    t: number
+    moved: number
+    mode: 'rotate' | 'pan'
+  } | null
   texLoaded: Set<string>
   texTasks: Map<string, Promise<void>>
   texChain: Promise<void>
@@ -281,11 +292,11 @@ function createState(
     mapCache: null,
     mapHighlight: null,
     mapMoon: 0,
-    mapPanY: 0,
-    mapPanVel: 0,
-    mapYaw: 0,
-    mapPitch: 0,
-    mapZoom: 1,
+    mapCam: { yaw: 0, pitch: (24 * Math.PI) / 180, dist: 100, target: [0, 0, 0] },
+    mapCamMoved: false,
+    mapCamW: 0,
+    mapCamH: 0,
+    mapFly: null,
     mapVelYaw: 0,
     mapVelPitch: 0,
     mapDrag: null,

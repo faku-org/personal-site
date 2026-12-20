@@ -48,8 +48,9 @@ function mapBodyCircle(
 ): ScreenCircle | null {
   const m = s.mapApi.layoutFor(box.w, box.h)
   const body = m.layout.bodies.find((x) => x.id === b)
-  if (!body) return null
-  // Projected layout already includes the 3D camera and the vertical pan.
+  if (!body || !body.visible) return null
+  if (s.mapApi.flyU() < 0.65) return null
+  // Projected layout already includes the 3D camera.
   return { x: box.left + body.x, y: box.top + body.y, r: body.r }
 }
 

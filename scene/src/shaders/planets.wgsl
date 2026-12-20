@@ -1005,8 +1005,16 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f, pixAng: f32, mu: f32, dist: f32) -> 
   }
 
   if (layer) {
-    let edgeFade = smoothstep(0.0, 0.06, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
-    return vec4f(col * edgeFade, occl * edgeFade);
+    var fade = 1.0;
+    if (params.lens.z > 0.0) {
+      let d = length(ndc);
+      fade = 1.0 - smoothstep(0.72 * params.lens.z, params.lens.z, d);
+    } else {
+      fade = smoothstep(0.0, 0.06, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+    }
+    // lens.w: near-camera opacity of the map tile (0 = unset, fully opaque).
+    fade = fade * select(1.0, params.lens.w, params.lens.w > 0.0);
+    return vec4f(col * fade, occl * fade);
   }
   return vec4f(col, haze);
 }

@@ -28,6 +28,7 @@ async function ctlInit(s: AdapterState, c: HTMLCanvasElement) {
   s.canvas.style.touchAction = 'none'
   s.canvas.addEventListener('pointerdown', s.orbitApi.onPointerDown)
   s.canvas.addEventListener('wheel', s.orbitApi.onWheel, { passive: false })
+  s.canvas.addEventListener('contextmenu', s.orbitApi.onContextMenu)
   window.addEventListener('pointermove', s.orbitApi.onPointerMove)
   window.addEventListener('pointerup', s.orbitApi.onPointerUp)
   window.addEventListener('pointercancel', s.orbitApi.onPointerUp)
@@ -80,15 +81,18 @@ function ctlSetCameraMode(s: AdapterState, m: CameraMode) {
   s.cameraMode = m
   // An arrival heading into the map now heads into the body (or back), whichever is framed.
   if (s.trip && s.trip.arrival) s.trip.to = m === 'map' ? 'map' : SCENE_OF[s.trip.toBody]
-  if (m !== 'map') s.mapHighlight = null
+  if (m !== 'map') {
+    s.mapHighlight = null
+    s.mapFly = null
+    s.mapVelYaw = 0
+    s.mapVelPitch = 0
+  }
   s.mapDrag = null
-  s.mapPanVel = 0
-  s.emit({ type: 'camera', mode: m })
-  // Back on the map: the stop you were at is in view (and the map textures are wanted).
   if (m === 'map') {
     void s.ensureTextures('map')
-    s.mapApi.reveal(s.trip ? s.trip.toBody : s.body)
+    s.mapApi.startFly(s.trip ? s.trip.toBody : s.body)
   }
+  s.emit({ type: 'camera', mode: m })
   if (isReduced(s)) s.tripApi.renderStillOnce()
 }
 
@@ -147,8 +151,6 @@ function ctlPick(s: AdapterState, x: number, y: number) {
 function ctlSetHighlight(s: AdapterState, b: BodyId | null) {
   if (b === s.mapHighlight) return
   s.mapHighlight = b
-  // A stop focused in the route scrolls into view on the tall (portrait) map.
-  if (s.cameraMode === 'map') s.mapApi.reveal(b)
   // The loop picks it up next frame; a still frame (reduced motion) needs a redraw.
   if (s.cameraMode === 'map' && !s.loop) s.tripApi.renderStillOnce()
 }
@@ -195,6 +197,7 @@ function ctlDispose(s: AdapterState) {
   if (s.canvas) {
     s.canvas.removeEventListener('pointerdown', s.orbitApi.onPointerDown)
     s.canvas.removeEventListener('wheel', s.orbitApi.onWheel)
+    s.canvas.removeEventListener('contextmenu', s.orbitApi.onContextMenu)
   }
   window.removeEventListener('pointermove', s.orbitApi.onPointerMove)
   window.removeEventListener('pointerup', s.orbitApi.onPointerUp)
