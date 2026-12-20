@@ -13,6 +13,7 @@ export function sitemap(posts: Post[]): string {
   const entries = [
     { loc: pageUrl('/'), lastmod: undefined, changefreq: 'monthly', priority: '1.0' },
     { loc: pageUrl('/blog'), lastmod: newest, changefreq: 'weekly', priority: '0.6' },
+    { loc: pageUrl('/timeline'), lastmod: undefined, changefreq: 'monthly', priority: '0.6' },
     { loc: pageUrl('/wiki'), lastmod: undefined, changefreq: 'monthly', priority: '0.6' },
     ...stops.map((st) => ({
       loc: pageUrl(`/wiki/${st.id}`),

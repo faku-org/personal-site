@@ -58,3 +58,9 @@ Previous batch: [`../fixes-2026-12-19-v0.8.0/`](../fixes-2026-12-19-v0.8.0/READM
   borders: today it has only its left glass line; waiting on Faku to say what to change.
 - [x] [#44](https://github.com/faku-org/personal-site/issues/44) Settings backdrop blurred (`--bg-frost-md`),
       dim lowered 80 → 60 % so the blur reads.
+
+## Producción (v0.10.1)
+
+- [x] [#47](https://github.com/faku-org/personal-site/issues/47) `/timeline` returned 404 in production: Nginx has
+      no SPA fallback and the build had no `timeline/index.html`. Now prerendered with its own head, and in
+      the sitemap.

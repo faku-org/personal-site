@@ -10,7 +10,8 @@
  *     content-bearing fallback inside `#root` (React replaces it on mount).
  *  2. Emits a prerendered `blog/index.html` and `blog/<slug>/index.html` per
  *     post, each with its own title, Open Graph tags, JSON-LD and article body,
- *     and `wiki/index.html` + `wiki/<stop>/index.html` for the text wiki.
+ *     `wiki/index.html` + `wiki/<stop>/index.html` for the text wiki, and
+ *     `timeline/index.html`.
  *  3. Emits `sitemap.xml` and `llms-full.txt`, both generated from the same
  *     sources as the site (`src/config.ts`, `posts/`).
  */
@@ -20,7 +21,14 @@ import type { Plugin } from 'vite'
 import { START_STOP, stopById as STOPS, stops } from '../src/space/stops'
 import { llmsFull, sitemap } from './seo-files'
 import { applyPage, loadPosts, type Post } from './seo-html'
-import { audioCreditsHtml, blogIndexPage, homePage, postPage, wikiPage } from './seo-pages'
+import {
+  audioCreditsHtml,
+  blogIndexPage,
+  homePage,
+  postPage,
+  timelinePage,
+  wikiPage,
+} from './seo-pages'
 
 /* ─── Plugin ─── */
 
@@ -59,6 +67,8 @@ export function seo(): Plugin {
         // `/wiki/` is the wiki index (the client shows the first stop); own canonical and head.
         emit('wiki/index.html', applyPage(template, wikiPage(STOPS[START_STOP], true)))
         for (const st of stops) emit(`wiki/${st.id}/index.html`, applyPage(template, wikiPage(st)))
+        // `/timeline/` is a SPA route: without its own file the server answers 404.
+        emit('timeline/index.html', applyPage(template, timelinePage()))
         emit('audio/credits.html', audioCreditsHtml(root))
         emit('sitemap.xml', sitemap(posts))
         emit('llms-full.txt', llmsFull(posts))
