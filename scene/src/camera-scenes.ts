@@ -15,8 +15,15 @@ export const PLANET_BODY: Partial<Record<string, number>> = {
 export const PLANET_DIST: Record<number, number> = { 0: 4.8, 1: 4.1, 2: 5.3, 3: 7.2, 4: 4.3 }
 
 const EARTH_POS: V3 = [0, 0.32, 3.75]
-const EARTH_DIST = Math.hypot(EARTH_POS[0], EARTH_POS[1], EARTH_POS[2])
+export const EARTH_DIST = Math.hypot(EARTH_POS[0], EARTH_POS[1], EARTH_POS[2])
 const EARTH_EL = Math.asin(EARTH_POS[1] / EARTH_DIST)
 export const EARTH_DEFAULT_POSE: OrbitPose = { az: 0, el: EARTH_EL, dist: EARTH_DIST }
 
 export const FIT_MARGIN = 0.9
+
+/** The Earth scene's fixed Sun direction (unit), kept for the parked camera's lighting phase. */
+export const EARTH_SUN: V3 = (() => {
+  const v: V3 = [1.0, 0.2, -0.5]
+  const l = Math.hypot(v[0], v[1], v[2])
+  return [v[0] / l, v[1] / l, v[2] / l]
+})()

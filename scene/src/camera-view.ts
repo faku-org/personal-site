@@ -26,6 +26,23 @@ const SCENE_CLOSE_MIN: Partial<Record<string, number>> = {
   neptuno: 1.35,
 }
 
+/** Principal-point offset (NDC) that puts the view's centre at the middle of the free area. */
+export function insetLens(
+  cssW: number,
+  cssH: number,
+  inset: ViewInsets,
+): { lensX: number; lensY: number } {
+  const W = Math.max(cssW, 1)
+  const H = Math.max(cssH, 1)
+  const left = Math.max(0, inset.left ?? 0)
+  const right = Math.max(0, inset.right ?? 0)
+  const bottom = Math.max(0, inset.bottom ?? 0)
+  return {
+    lensX: clamp((left - right) / W, -0.95, 0.95),
+    lensY: clamp(bottom / H, 0, 0.95),
+  }
+}
+
 /**
  * Off-axis view: the full viewport stays covered, the body is centred at the free area's centre
  * (viewport minus left/right/bottom insets) and the framing zooms out when needed so the body
@@ -44,8 +61,7 @@ export function computeView(
   const bottom = Math.max(0, inset.bottom ?? 0)
   const freeW = Math.max(1, W - left - right)
   const freeH = Math.max(1, H - bottom)
-  const lensX = clamp((left - right) / W, -0.95, 0.95)
-  const lensY = clamp(bottom / H, 0, 0.95)
+  const { lensX, lensY } = insetLens(W, H, inset)
   const fitR = SCENE_FIT_R[id]
   const fov = sceneBaseFov(id)
   let fit = 1

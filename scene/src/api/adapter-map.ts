@@ -1,5 +1,5 @@
 // System-map state of the scene controller: camera cache, orbit fly, moon reveal and hit tests.
-import { clamp } from '../camera'
+import { clamp, insetLens } from '../camera'
 import {
   MAP_PITCH_MAX,
   MAP_PITCH_MIN,
@@ -11,17 +11,20 @@ import {
   panMapCamera,
   projectMap,
   zoomMapCamera,
+  type MapCamera,
+  type MapPrincipal,
 } from '../map'
-import { mapZoomEnterBody, type ScreenDisc } from '../map-fly'
+import { mapZoomEnterBody } from '../map-fly'
+import { mapFocusWeight, parkDist } from '../map-park'
 import type { MapRenderState } from '../renderer'
 import type { BodyId } from './contract'
 import type { AdapterState, MapCache } from './adapter-state'
 import {
   flyProgress,
-  mapFocusFor,
   mapHomeCamera,
+  parkedCamera,
+  startFlyTo,
   startMapFly,
-  startMapMoveIn,
   stepMapFly,
 } from './adapter-map-fly'
 import { canvasBox, cloneCam, noteMapChange, sameCam } from './adapter-map-util'
@@ -39,9 +42,17 @@ export interface MapApi {
   pan: (fromX: number, fromY: number, toX: number, toY: number) => boolean
   commitCamera: () => void
   cancelFly: () => void
-  startFly: (body: BodyId, disc: ScreenDisc | null) => void
+  startFly: (body: BodyId, from: MapCamera | null) => void
   startMoveIn: (body: BodyId) => number | null
   flyU: () => number
+  /** Camera the loop draws now: the parked body view, or the map camera (flying or not). */
+  liveCamera: (now?: number) => MapCamera
+  /** The body the frame is a view of: parked at, leaving or entering (null in the open map). */
+  focusBody: () => BodyId | null
+  /** Closeness weight (0..1) of the body view for a camera; 0 without a focus body. */
+  focusWeight: (cam: MapCamera, w: number, h: number, now?: number) => number
+  /** Render state of the map for a camera (FTL frames hold cameras of their own). */
+  stateFor: (cam: MapCamera, focus: BodyId | null, now?: number) => MapRenderState
 }
 
 /** A zoom-in that enters a body asks the host once; it is not repeated for this long (ms). */
@@ -58,44 +69,114 @@ function updateMapMoon(s: AdapterState, dt: number) {
   if (Math.abs(s.mapMoon - target) < 0.004) s.mapMoon = target
 }
 
+/** The body the frame is a view of: the one the camera is parked at, leaving or entering. */
+function focusBodyId(s: AdapterState): BodyId | null {
+  const fly = s.mapFly
+  if (fly) return fly.legs[fly.leg]!.focus
+  if (s.cameraMode === 'focus') return s.trip ? s.trip.toBody : s.body
+  // A move-in has landed but its trip has not ended yet.
+  return s.trip?.kind === 'fly' ? s.trip.toBody : null
+}
+
+/** The camera the loop draws now. */
+function liveCamera(s: AdapterState, now: number): MapCamera {
+  if (s.mapFly || s.cameraMode === 'map') return s.mapCam
+  return parkedCamera(s, s.trip ? s.trip.toBody : s.body, now)
+}
+
+function focusWeight(
+  s: AdapterState,
+  cam: MapCamera,
+  focus: BodyId | null,
+  w: number,
+  h: number,
+  now: number,
+): number {
+  if (!focus) return 0
+  return mapFocusWeight(cam.dist, parkDist(focus, w, h, s.orbitApi.insetAt(now)))
+}
+
+/**
+ * Principal point: the panel's free-area centre in a body view (the old view inset, same easing), the
+ * canvas centre in the map, mixing by the focus weight in between.
+ */
+function principal(
+  s: AdapterState,
+  w: number,
+  h: number,
+  weight: number,
+  now: number,
+): MapPrincipal {
+  if (weight <= 0) return [w * 0.5, h * 0.5]
+  const { lensX, lensY } = insetLens(w, h, s.orbitApi.insetAt(now))
+  const fx = (lensX + 1) * 0.5 * w
+  const fy = (1 - lensY) * 0.5 * h
+  return [w * 0.5 + (fx - w * 0.5) * weight, h * 0.5 + (fy - h * 0.5) * weight]
+}
+
+function samePc(a: MapPrincipal, b: MapPrincipal) {
+  return a[0] === b[0] && a[1] === b[1]
+}
+
+function mapFrame(
+  s: AdapterState,
+  w: number,
+  h: number,
+  cam: MapCamera,
+  focus: BodyId | null,
+  now: number,
+): MapCache {
+  const W = Math.max(w, 1)
+  const H = Math.max(h, 1)
+  const c = s.mapCache
+  const overview = c && c.w === W && c.h === H ? c.overview : overviewCamera(W, H)
+  const weight = focusWeight(s, cam, focus, W, H, now)
+  const pc = principal(s, W, H, weight, now)
+  if (
+    c &&
+    c.w === W &&
+    c.h === H &&
+    c.focusId === focus &&
+    c.focusW === weight &&
+    samePc(c.pc, pc) &&
+    sameCam(c.cam, cam)
+  ) {
+    return c
+  }
+  const projected = projectMap(cam, W, H, pc)
+  const next: MapCache = {
+    w: W,
+    h: H,
+    cam: cloneCam(cam),
+    overview,
+    pc,
+    focusId: focus,
+    focusW: weight,
+    projected,
+    layout: projected.layout,
+    data: mapUniform(projected.layout, 0),
+  }
+  s.mapCache = next
+  return next
+}
+
 function mapLayoutFor(s: AdapterState, w: number, h: number): MapCache {
   const W = Math.max(w, 1)
   const H = Math.max(h, 1)
-  let c = s.mapCache
-  const overview = c && c.w === W && c.h === H ? c.overview : overviewCamera(W, H)
-  if (!s.mapCamMoved && !s.mapFly && (s.mapCamW !== W || s.mapCamH !== H)) {
+  const now = performance.now()
+  if (
+    s.cameraMode === 'map' &&
+    !s.mapCamMoved &&
+    !s.mapFly &&
+    (s.mapCamW !== W || s.mapCamH !== H)
+  ) {
+    const c = s.mapCache
+    const overview = c && c.w === W && c.h === H ? c.overview : overviewCamera(W, H)
     s.mapCam = cloneCam(mapHomeCamera(s, overview))
     s.mapCamW = W
     s.mapCamH = H
   }
-  const cam = s.mapCam
-  if (!c || c.w !== W || c.h !== H) {
-    const projected = projectMap(cam, W, H)
-    c = {
-      w: W,
-      h: H,
-      cam: cloneCam(cam),
-      overview,
-      projected,
-      layout: projected.layout,
-      data: mapUniform(projected.layout, 0),
-    }
-    s.mapCache = c
-    return c
-  }
-  if (!sameCam(c.cam, cam)) {
-    const projected = projectMap(cam, W, H)
-    c = {
-      ...c,
-      cam: cloneCam(cam),
-      overview,
-      projected,
-      layout: projected.layout,
-      data: mapUniform(projected.layout, 0),
-    }
-    s.mapCache = c
-  }
-  return c
+  return mapFrame(s, W, H, liveCamera(s, now), focusBodyId(s), now)
 }
 
 function mapLayoutNow(s: AdapterState): MapCache {
@@ -131,7 +212,7 @@ function zoomMapBy(s: AdapterState, factor: number, clientX?: number, clientY?: 
     box && clientX !== undefined && clientY !== undefined
       ? [clientX - box.left, clientY - box.top]
       : null
-  const next = zoomMapCamera(s.mapCam, factor, m.w, m.h, cursor, m.overview.dist)
+  const next = zoomMapCamera(s.mapCam, factor, m.w, m.h, cursor, m.overview.dist, m.pc)
   const changed = !sameCam(next, s.mapCam)
   s.mapCam = next
   if (!changed) return false
@@ -159,7 +240,7 @@ function panMap(s: AdapterState, fromX: number, fromY: number, toX: number, toY:
   const from: [number, number] = [fromX - box.left, fromY - box.top]
   const to: [number, number] = [toX - box.left, toY - box.top]
   if (Math.hypot(to[0] - from[0], to[1] - from[1]) < 1e-4) return false
-  const next = panMapCamera(s.mapCam, m.w, m.h, from, to)
+  const next = panMapCamera(s.mapCam, m.w, m.h, from, to, m.pc)
   if (next === s.mapCam) return false
   if (next.target[0] === s.mapCam.target[0] && next.target[2] === s.mapCam.target[2]) return false
   s.mapCam = next
@@ -168,11 +249,11 @@ function panMap(s: AdapterState, fromX: number, fromY: number, toX: number, toY:
 }
 
 function updateMapPan(s: AdapterState, dt: number) {
-  if (s.cameraMode !== 'map') return
   if (s.mapFly) {
     stepMapFly(s)
     return
   }
+  if (s.cameraMode !== 'map') return
   if (s.mapDrag || s.pointers.size > 0) return
   if (s.R.motion === 'reduced') {
     s.mapVelYaw = 0
@@ -199,9 +280,8 @@ function updateMapPan(s: AdapterState, dt: number) {
   }
 }
 
-function currentMap(s: AdapterState): MapRenderState {
+function mapState(s: AdapterState, m: MapCache): MapRenderState {
   const sel = s.trip ? s.trip.toBody : s.body
-  const m = mapLayoutNow(s)
   return {
     data: m.data,
     selected: mapIndexOf(sel),
@@ -212,8 +292,20 @@ function currentMap(s: AdapterState): MapRenderState {
     bodies: m.projected.bodies,
     orbits: m.projected.orbits,
     cam: { ...m.projected.cam, time: s.simTime },
-    focus: mapFocusFor(s, m.cam.dist),
+    focus: m.focusId && m.focusW > 0 ? { id: m.focusId, w: m.focusW } : undefined,
   }
+}
+
+function currentMap(s: AdapterState): MapRenderState {
+  return mapState(s, mapLayoutNow(s))
+}
+
+/** Map render state for a camera of its own (the FTL trip's frames hold the one it left or lands on). */
+function mapStateFor(s: AdapterState, cam: MapCamera, focus: BodyId | null, now: number) {
+  const box = canvasBox(s)
+  const W = Math.max(box?.w || s.cssW, 1)
+  const H = Math.max(box?.h || s.cssH, 1)
+  return mapState(s, mapFrame(s, W, H, cam, focus, now))
 }
 
 // Map body under client coordinates (live map only, like the labels and the layer tiles).
@@ -239,8 +331,13 @@ export function createMapApi(s: AdapterState): MapApi {
     pan: (fromX, fromY, toX, toY) => panMap(s, fromX, fromY, toX, toY),
     commitCamera: () => commitMapCamera(s),
     cancelFly: () => cancelMapFly(s),
-    startFly: (body, disc) => startMapFly(s, body, disc),
-    startMoveIn: (body) => startMapMoveIn(s, body),
+    startFly: (body, from) => startMapFly(s, body, from),
+    startMoveIn: (body) => startFlyTo(s, body),
     flyU: () => flyProgress(s),
+    liveCamera: (now = performance.now()) => liveCamera(s, now),
+    focusBody: () => focusBodyId(s),
+    focusWeight: (cam, w, h, now = performance.now()) =>
+      focusWeight(s, cam, focusBodyId(s), w, h, now),
+    stateFor: (cam, focus, now = performance.now()) => mapStateFor(s, cam, focus, now),
   }
 }

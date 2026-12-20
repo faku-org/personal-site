@@ -1,103 +1,41 @@
-// Screen-space geometry of the framed body (exact renderer projection, or the per-body estimate).
-import type { Renderer, SceneId } from '../renderer'
+// Screen-space geometry of the bodies: the map projection of the camera drawn this frame. The body view
+// is the map camera parked next to the body, so the framed body's circle, the map's circles, the hit
+// circles and the labels all come from the same projection (with the principal point of the panel).
 import type { BodyId, ScreenCircle } from './contract'
-import { SCENE_OF } from './body-scene'
-import { framed, type AdapterState } from './adapter-state'
+import type { AdapterState } from './adapter-state'
 
 export interface GeometryApi {
   bodyScreen: () => ScreenCircle | null
   bodyScreenCircle: (b: BodyId) => ScreenCircle | null
-  /** The framed body's disc as last drawn, canvas-relative px (null off the live focus view). */
-  canvasDisc: () => ScreenCircle | null
 }
 
-// STUB: apparent radius of the framed body as a fraction of the canvas height, from the renderer's
-// camera constants (SUN fov 40 / dist 5, PULSAR fov 34 / dist 18 lensed, planets fov 34 / PLANET_DIST).
-const RADIUS_EST: Record<SceneId, number | null> = {
-  sol: 0.28,
-  pulsar: 0.12,
-  tierra: 0.45,
-  luna: 0.43,
-  marte: 0.41,
-  jupiter: 0.31,
-  saturno: 0.23,
-  neptuno: 0.39,
-  ftl: null,
-  map: null,
-}
-
-// The renderer reports the framed body's projection (CSS px relative to the canvas, every frame, null
-// during travel) once it has `getBodyScreen`; until then the estimates below stand in.
-function screenSource(s: AdapterState): { getBodyScreen?: () => ScreenCircle | null } | undefined {
-  return s.renderer as (Renderer & { getBodyScreen?: () => ScreenCircle | null }) | undefined
-}
-
-function bodyScreen(s: AdapterState): ScreenCircle | null {
-  if (!s.canvas || s.trip || !s.ready || !s.R.sceneEnabled || s.cameraMode === 'map') return null
-  const source = screenSource(s)
-  if (typeof source?.getBodyScreen !== 'function') return bodyScreenCircle(s, s.body)
-  const c = source.getBodyScreen()
-  if (!c) return null
-  // The canvas stays full-viewport; its box is the viewport origin.
-  const box = s.canvas.getBoundingClientRect()
-  return { x: box.left + c.x, y: box.top + c.y, r: c.r }
-}
-
-function canvasDisc(s: AdapterState): ScreenCircle | null {
-  if (!s.canvas || s.trip || !s.ready || !s.R.sceneEnabled || s.cameraMode === 'map') return null
-  const c = screenSource(s)?.getBodyScreen?.()
-  return c ? { x: c.x, y: c.y, r: c.r } : null
-}
-
-function mapBodyCircle(
-  s: AdapterState,
-  box: { left: number; top: number; w: number; h: number },
-  b: BodyId,
-): ScreenCircle | null {
-  const m = s.mapApi.layoutFor(box.w, box.h)
-  const body = m.layout.bodies.find((x) => x.id === b)
-  if (!body || !body.visible) return null
-  if (s.mapFly && s.mapApi.flyU() < 0.65) return null
-  // Projected layout already includes the 3D camera.
-  return { x: box.left + body.x, y: box.top + body.y, r: body.r }
-}
-
-function estimateBodyCircle(
-  s: AdapterState,
-  box: { left: number; top: number; w: number; h: number },
-  b: BodyId,
-): ScreenCircle | null {
-  const sc = framed(s)
-  const want = SCENE_OF[b]
-  if (want !== sc) return null
-  const frac = RADIUS_EST[sc]
-  if (frac === null) return null
-  const aspect = box.w / box.h
-  // Earth is framed off-centre (camera looks at x = 0.62, ~9.4 deg left of the planet).
-  const cxFrac = sc === 'tierra' ? 0.5 - 0.5 * (0.1655 / (0.3057 * aspect)) : 0.5
-  return {
-    x: box.left + cxFrac * box.w + (s.inset.left - s.inset.right) / 2,
-    y: box.top + 0.5 * box.h - s.inset.bottom / 2,
-    r: frac * box.h,
-  }
-}
+/** Map labels (and pick circles) show only while the body view is this far from being the frame. */
+const LABEL_FOCUS_MAX = 0.35
+/** Apparent radius of the pulsar's star over its tile's unit sphere: 1 / sqrt(1 - compactness). */
+const PULSAR_APPARENT = 1 / Math.sqrt(1 - 0.42)
 
 function bodyScreenCircle(s: AdapterState, b: BodyId): ScreenCircle | null {
   const box = s.mapApi.canvasBox()
   if (!box || box.w === 0 || box.h === 0) return null
-  // Posters are framed differently from the live camera: no estimate there.
   if (s.trip || !s.ready || !s.R.sceneEnabled) return null
-  if (s.cameraMode === 'map') return mapBodyCircle(s, box, b)
-  if (typeof screenSource(s)?.getBodyScreen === 'function') {
-    return b === s.body ? bodyScreen(s) : null
+  const m = s.mapApi.layoutFor(box.w, box.h)
+  const body = m.layout.bodies.find((x) => x.id === b)
+  if (!body || !body.visible) return null
+  if (s.cameraMode === 'map') {
+    if (m.focusW >= LABEL_FOCUS_MAX) return null
+    return { x: box.left + body.x, y: box.top + body.y, r: body.r }
   }
-  return estimateBodyCircle(s, box, b)
+  if (b !== s.body) return null
+  return {
+    x: box.left + body.x,
+    y: box.top + body.y,
+    r: body.r * (b === 'pulsar' ? PULSAR_APPARENT : 1),
+  }
 }
 
 export function createGeometryApi(s: AdapterState): GeometryApi {
   return {
-    bodyScreen: () => bodyScreen(s),
+    bodyScreen: () => (s.cameraMode === 'map' ? null : bodyScreenCircle(s, s.body)),
     bodyScreenCircle: (b) => bodyScreenCircle(s, b),
-    canvasDisc: () => canvasDisc(s),
   }
 }

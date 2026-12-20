@@ -1,6 +1,6 @@
 // Trips (FTL jumps, crossfades, cuts), frame loop and still frames of the scene controller.
 import * as vgpu from 'vgpu'
-import { approachKind, approachPose, clamp, sceneDefaultOrbit, type OrbitPose } from '../camera'
+import { approachKind } from '../camera'
 import type { RenderState, SceneId } from '../renderer'
 import { ADAPT_TAU, BASE_JUMP_S, FADE_S, STILL_TIME, adaptDelta, bump, smooth } from '../timeline'
 import type { BodyId, TravelMode, TravelOptions } from './contract'
@@ -11,10 +11,6 @@ const CSS_FADE_MS = 420
 const CUT_MS = 400
 const DEFAULT_TRIP_MS = 6500
 const DEFAULT_ARRIVAL_MS = 3400
-// A move-in on a body: the crossfade into its scene starts this long before the camera arrives and
-// ends this long after (the map holds the last frame meanwhile).
-const FLY_FADE_S = 0.4
-const FLY_FADE_LEAD_S = 0.25
 const ADAPT_AT = 1.9
 const CRUISE_AT = 1.0
 
@@ -57,10 +53,10 @@ function finishTrip(s: AdapterState, skipped: boolean) {
     !isReduced(s) &&
     s.cameraMode !== 'map' &&
     approachKind(t.to) !== null
-  // A move-in ends on the body's scene: the map camera hands over to the focus view.
+  // A move ends on the body's parked camera: the body view takes over from the map camera with
+  // nothing changing on screen.
   if (t.kind === 'fly') {
     s.mapFly = null
-    s.mapFocus = null
     s.mapHighlight = null
     leaveMapForTrip(s, false)
   }
@@ -101,6 +97,8 @@ interface TripArgs {
   fromScene: SceneId
   toScene: SceneId
   done: () => void
+  /** The camera and focus the map frame holds when an FTL trip leaves (null for the arrival). */
+  fromMap: Trip['fromMap']
 }
 
 function fadeDurationMs(s: AdapterState, o: TravelOptions | undefined, mode: TravelMode) {
@@ -138,6 +136,7 @@ function startFadeTrip(s: AdapterState, a: TripArgs, mode: TravelMode) {
     adapted: true,
     skipped: false,
     done: [a.done],
+    fromMap: null,
   }
   s.trip = trip
   guard(s, trip)
@@ -181,6 +180,7 @@ function startFtlTrip(s: AdapterState, a: TripArgs, mode: TravelMode) {
     adapted: false,
     skipped: false,
     done: [a.done],
+    fromMap: a.arrival ? null : a.fromMap,
   }
   s.trip = trip
   guard(s, trip)
@@ -202,7 +202,8 @@ function leaveMapForTrip(s: AdapterState, arrival: boolean) {
 
 /**
  * How a trip is drawn. The warp bubble plays for an arrival and when the caller asks for it (the
- * navigation menu); a trip from the map is a camera move-in; anything else is a crossfade.
+ * navigation menu); every other trip is a camera move through the map world (from the map to a body,
+ * or from one body view to another through the bridge). Reduced motion and cuts have no camera move.
  */
 function tripMode(
   s: AdapterState,
@@ -213,17 +214,16 @@ function tripMode(
   const live = travelMode(s)
   if (o?.instant) return 'cut'
   if (live === 'cut') return live
-  if (force) return force
-  if (live === 'fade') return live
-  const want = o?.mode ?? (arrival ? 'ftl' : s.cameraMode === 'map' ? 'fly' : 'fade')
-  if (want !== 'fly') return want
-  return s.cameraMode === 'map' && !isReduced(s) && !arrival ? 'fly' : 'fade'
+  const want = force ?? (live === 'fade' ? 'fly' : (o?.mode ?? (arrival ? 'ftl' : 'fly')))
+  if (want === 'cut') return 'cut'
+  if (want === 'ftl' && live === 'ftl') return 'ftl'
+  if (isReduced(s)) return 'fade'
+  return arrival ? 'fade' : 'fly'
 }
 
 function startFlyTrip(s: AdapterState, a: TripArgs): boolean {
-  const dur = s.mapApi.startMoveIn(a.to)
-  if (dur === null) return false
-  const total = dur + FLY_FADE_LEAD_S
+  const total = s.mapApi.startMoveIn(a.to)
+  if (total === null) return false
   s.phase = 'traveling'
   s.emit({
     type: 'travel-start',
@@ -244,6 +244,7 @@ function startFlyTrip(s: AdapterState, a: TripArgs): boolean {
     adapted: true,
     skipped: false,
     done: [a.done],
+    fromMap: null,
   }
   s.trip = trip
   guard(s, trip)
@@ -265,9 +266,15 @@ function startTrip(
     void s.ensureTextures(SCENE_OF[to])
     s.orbitApi.failApproach()
     s.orbitApi.releasePointers()
-    const a: TripArgs = { to, o, arrival, from, fromScene, toScene, done }
-    // The move-in keeps the map camera until its crossfade ends (the trip's end leaves the map).
+    const fromMap = { cam: s.mapApi.liveCamera(), focus: s.mapApi.focusBody() }
+    const a: TripArgs = { to, o, arrival, from, fromScene, toScene, done, fromMap }
+    // A move keeps the map camera until it lands (the trip's end leaves the map for the body view).
     if (mode === 'fly') {
+      // Already in that body's view: nothing to move.
+      if (s.cameraMode === 'focus' && to === from) {
+        done()
+        return
+      }
       if (startFlyTrip(s, a)) return
       mode = 'fade'
     }
@@ -304,7 +311,7 @@ function baseState(s: AdapterState, dt: number): RenderState {
   return {
     time: s.simTime,
     dt,
-    a: framed(s),
+    a: 'map',
     mix: 0,
     flash: 0,
     velocity: 0,
@@ -317,39 +324,27 @@ function baseState(s: AdapterState, dt: number): RenderState {
   }
 }
 
-function applyCamFade(s: AdapterState, st: RenderState, now: number) {
-  if (s.trip || !s.camFade || !s.renderer || isReduced(s)) return
-  const u = (now - s.camFade.t0) / 1000
-  if (u >= s.camFade.durS || s.camFade.from === framed(s)) {
-    s.camFade = undefined
-    return
-  }
-  st.a = s.camFade.from
-  st.b = framed(s)
-  st.mix = smooth(0, s.camFade.durS, u)
-}
-
 function applyFtlFields(s: AdapterState, st: RenderState, t: Trip, c: number) {
   const up = smooth(0, 0.9, c) ** 3
   const down = 1 - (1 - smooth(1.6, BASE_JUMP_S, c)) ** 3
   st.velocity = Math.max(c < 1.6 ? up : 1 - down, 0)
   st.fovDeg = 70 + 25 * st.velocity + 14 * bump(c, 0.25, 0.22) - 8 * bump(c, 2.35, 0.2)
   st.flash = bump(c, 2.3, 0.12)
-  if (t.from !== 'ftl') {
-    st.a = t.from
+  // The map frames on both sides of the bubble: the camera it leaves, then the one it lands on.
+  if (!t.arrival) {
+    st.a = 'map'
     st.b = 'ftl'
     st.mix = smooth(0.1, 0.7, c)
     if (c > 0.7) {
       st.a = 'ftl'
-      st.b = t.to
+      st.b = 'map'
       st.mix = smooth(1.9, 2.4, c)
     }
   } else {
     st.a = 'ftl'
-    st.b = t.to
+    st.b = 'map'
     st.mix = smooth(1.9, 2.4, c)
   }
-  if (t.to === 'ftl') st.b = undefined
   if (!t.adapted && c >= ADAPT_AT) {
     t.adapted = true
     adaptTo(s, 'ftl', t.to)
@@ -359,26 +354,11 @@ function applyFtlFields(s: AdapterState, st: RenderState, t: Trip, c: number) {
 function stateAt(s: AdapterState, dt: number, now = performance.now()): RenderState {
   const st = baseState(s, dt)
   const t = s.trip
-  applyCamFade(s, st, now)
   if (!t || !s.renderer) return s.orbitApi.attachCamera(st, now)
   const u = (now - t.t0) / 1000
-  if (t.kind === 'fade') {
-    if (isReduced(s)) return s.orbitApi.attachCamera(st, now)
-    st.a = t.from
-    st.b = t.to
-    st.mix = smooth(0, FADE_S, u)
-    if (u >= t.total) {
-      finishTrip(s, false)
-      return stateAt(s, 0, now)
-    }
-    return s.orbitApi.attachCamera(st, now)
-  }
-  if (t.kind === 'fly') {
-    if (isReduced(s)) return s.orbitApi.attachCamera(st, now)
-    st.a = 'map'
-    st.b = t.to
-    st.mix = smooth(t.total - FLY_FADE_S, t.total, u)
-    if (u >= t.total) {
+  // A cut, a reduced-motion fade or a camera move: the frame is the map camera as it is.
+  if (t.kind === 'fade' || t.kind === 'fly') {
+    if (!isReduced(s) && u >= t.total) {
       finishTrip(s, false)
       return stateAt(s, 0, now)
     }
@@ -402,10 +382,13 @@ function skipTravel(s: AdapterState) {
   if (!t) return
   t.skipped = true
   if (t.kind === 'fly') {
-    // Land the camera now and play the end of the crossfade.
+    // Land the camera now.
     const now = performance.now()
-    if (s.mapFly) s.mapFly.t0 = now - s.mapFly.plan.dur * 1000
-    t.t0 = Math.min(t.t0, now - (t.total - FLY_FADE_S * 0.4) * 1000)
+    if (s.mapFly) {
+      s.mapFly.leg = s.mapFly.legs.length - 1
+      s.mapFly.t0 = now - s.mapFly.legs[s.mapFly.leg]!.plan.dur * 1000
+    }
+    t.t0 = Math.min(t.t0, now - t.total * 1000)
     if (!s.loop) finishTrip(s, true)
     return
   }
@@ -422,20 +405,13 @@ function skipTravel(s: AdapterState) {
 }
 
 function stillState(s: AdapterState): RenderState {
-  const id = framed(s)
   const now = performance.now()
-  const map: Partial<Record<SceneId, OrbitPose>> = {}
-  if (s.approach && id === s.scene) {
-    const u = clamp((now - s.approach.t0) / s.approach.durationMs, 0, 1)
-    map[id] = approachPose(s.approach.kind, sceneDefaultOrbit(id, s.simTime), u)
-  } else {
-    map[id] = s.orbitApi.orbitPoseFor(id)
-  }
+  const focus = s.mapApi.focusBody()
   const pulsar = s.store.get().pulsar
-  return {
-    time: STILL_TIME[id],
+  const st: RenderState = {
+    time: STILL_TIME[focus ? SCENE_OF[focus] : 'map'],
     dt: 0,
-    a: id,
+    a: 'map',
     mix: 0,
     flash: 0,
     velocity: 0,
@@ -443,11 +419,9 @@ function stillState(s: AdapterState): RenderState {
     scroll: 3,
     starK: pulsar.tempK,
     pulsar,
-    orbit: map,
-    view: s.orbitApi.viewAt(now, id),
     css: [s.cssW, s.cssH],
-    map: s.mapApi.current(),
   }
+  return s.orbitApi.attachCamera(st, now)
 }
 
 function renderStillOnce(s: AdapterState) {

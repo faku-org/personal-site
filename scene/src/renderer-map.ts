@@ -1,13 +1,16 @@
 // System map rendering: procedural galaxy background + orbit arcs (mapFx/mapOrbits),
 // then the real scene objects as viewport-clipped transparent layer tiles
-// (sun/earth/planets/pulsar shaders with layer = 1), sorted back to front.
+// (sun/earth/planets/pulsar shaders with layer >= 1), sorted back to front. The body the camera is
+// parked at, leaving or entering is the focus tile: drawn at scene quality (with the Sun's loops and
+// plasma, the pulsar's field lines) and, when the camera is close, over the whole viewport.
 import type * as V from 'vgpu'
-import { PLANET_BODY, PLANET_DIST, PULSAR, SUN } from './camera-scenes'
-import { sphericalDir } from './camera-orbit'
+import { PLANET_BODY } from './camera-scenes'
 import { CLEAR, PULSAR_THETA_E } from './renderer-const'
-import { LOOK, PLANET_SPIN, PLANET_SPIN0, PLANET_TILT, SUN_DIR } from './renderer-look'
+import { LOOK, PLANET_SPIN, PLANET_SPIN0, PLANET_TILT, mapLook } from './renderer-look'
+import { parkCameraDefault } from './map-park'
 import type { RendererState } from './renderer-state'
-import { SPIN_RATE } from './renderer-sun'
+import { SPIN_RATE, eruptAt } from './renderer-sun'
+import { setSunPlasma } from './renderer-update'
 import {
   PULSAR_DEFAULT_STATE,
   PULSAR_K,
@@ -37,23 +40,23 @@ interface MapTile {
   /** Near-camera opacity (0..1). */
   opacity: number
   tanHalf: number
-  /** Fixed scene-like camera distance in body radii. */
+  /** True distance from the map camera to the body, in body radii. */
   dist: number
   /** Camera depth (world units): larger is farther; draw descending. */
   depth: number
   world: [number, number, number]
+  /** Focus weight (0..1) when this is the focused body's tile, else 0. */
+  focus: number
 }
 
 // Per-body tile padding (in projected radii) and camera distance. The edge fade
 // in the layer shaders hides the tile borders.
-function tileSpec(
-  b: MapRenderBody,
-): { kind: TileKind; pad: number; dist: number; body: number } | null {
+function tileSpec(b: MapRenderBody): { kind: TileKind; pad: number; body: number } | null {
   switch (b.id) {
     case 'sol':
-      return { kind: 'sun', pad: 4.0, dist: SUN.dist, body: -1 }
+      return { kind: 'sun', pad: 4.0, body: -1 }
     case 'tierra':
-      return { kind: 'earth', pad: 1.7, dist: 3.75, body: -1 }
+      return { kind: 'earth', pad: 1.7, body: -1 }
     case 'luna':
     case 'marte':
     case 'jupiter':
@@ -61,29 +64,27 @@ function tileSpec(
     case 'neptuno': {
       const body = PLANET_BODY[b.id]
       if (body === undefined) return null
-      return {
-        kind: 'planet',
-        pad: b.id === 'saturno' ? 2.7 : 1.6,
-        dist: PLANET_DIST[body]!,
-        body,
-      }
+      return { kind: 'planet', pad: b.id === 'saturno' ? 2.7 : 1.6, body }
     }
     case 'pulsar':
-      return { kind: 'pulsar', pad: 9, dist: PULSAR.dist, body: -1 }
+      return { kind: 'pulsar', pad: 9, body: -1 }
     // Salto (probe) is drawn as a symbol by map.wgsl.
     default:
       return null
   }
 }
 
-function mapTiles(st: RenderState, TW: number, TH: number): MapTile[] {
+export function mapTiles(st: RenderState, TW: number, TH: number): MapTile[] {
   const m = st.map
   if (!m) return []
   const sx = TW / Math.max(m.w, 1)
   const sy = TH / Math.max(m.h, 1)
   const out: MapTile[] = []
+  const cam = m.cam
   for (const b of m.bodies) {
-    if (!b.visible || b.fade < 0.01) continue
+    const isFocus = m.focus !== undefined && m.focus.id === b.id && m.focus.w > 0
+    // The focused body is drawn at full opacity whatever the camera's near fade says.
+    if (!b.visible || (b.fade < 0.01 && !isFocus)) continue
     // Luna only shows close to Earth (same reveal as the old map).
     if (b.id === 'luna' && m.moon < 0.02) continue
     const spec = tileSpec(b)
@@ -104,11 +105,19 @@ function mapTiles(st: RenderState, TW: number, TH: number): MapTile[] {
     // on its projected location.
     const lensX = (2 * (cxT - x0)) / vw - 1
     const lensY = 1 - (2 * (cyT - y0)) / vh
+    // A tile whose padded square covers the whole viewport has no edge to hide: no radial fade.
+    const full = x0 === 0 && y0 === 0 && x1 === TW && y1 === TH
     // Radial fade outer radius in the tile's isotropic NDC units (centred on the body).
-    const lensZ = (spec.pad * rT) / (vh / 2)
+    const lensZ = full ? 0 : (spec.pad * rT) / (vh / 2)
+    // True distance from the map camera to the body, in body radii: an exact perspective render.
+    const D = Math.max(
+      Math.hypot(b.world[0] - cam.pos[0], b.world[1] - cam.pos[1], b.world[2] - cam.pos[2]) /
+        Math.max(b.radius, 1e-6),
+      1.05,
+    )
     // Exact pinhole scale so the unit sphere's silhouette radius is rT pixels:
     // tan(asin(1/dist)) = 1 / sqrt(dist^2 - 1).
-    const tanHalf = vh / 2 / (rT * Math.sqrt(Math.max(spec.dist * spec.dist - 1, 1e-3)))
+    const tanHalf = vh / 2 / (rT * Math.sqrt(Math.max(D * D - 1, 1e-3)))
     out.push({
       id: b.id,
       kind: spec.kind,
@@ -121,11 +130,12 @@ function mapTiles(st: RenderState, TW: number, TH: number): MapTile[] {
       lensX,
       lensY,
       lensZ,
-      opacity: b.fade,
+      opacity: isFocus ? 1 : b.fade,
       tanHalf,
-      dist: spec.dist,
+      dist: D,
       depth: b.depth,
       world: b.world,
+      focus: isFocus ? Math.min(m.focus!.w, 1) : 0,
     })
   }
   // Back to front: larger camera depth is farther away.
@@ -150,24 +160,33 @@ function dot3(a: readonly [number, number, number], b: readonly [number, number,
 const EARTH_NORTH = norm3([-0.2, 0.96, 0.2])
 const EARTH_PRIME = norm3(cross3([0, 0, 1], EARTH_NORTH).map((x) => -x) as [number, number, number])
 const EARTH_EAST = cross3(EARTH_NORTH, EARTH_PRIME)
-// The Earth scene's fixed Sun (renderer-cameras.ts earthCam.sun).
-const EARTH_SUN = norm3([1.0, 0.2, -0.5])
-const EARTH_V0 = norm3([0, 0.32, 3.75])
-const EARTH_SPIN0 =
-  Math.atan2(dot3(EARTH_V0, EARTH_EAST), dot3(EARTH_V0, EARTH_PRIME)) - (18 * Math.PI) / 180
+// Spin that faces +18E to the parked camera at its default view (the Earth scene's framing).
+let earthSpin0: number | undefined
+function earthSpinAtPark(): number {
+  if (earthSpin0 === undefined) {
+    const c = parkCameraDefault('tierra', 0, 1280, 800, {}, 0)
+    const cp = Math.cos(c.pitch)
+    const v = norm3([cp * Math.sin(c.yaw), Math.sin(c.pitch), cp * Math.cos(c.yaw)])
+    earthSpin0 = Math.atan2(dot3(v, EARTH_EAST), dot3(v, EARTH_PRIME)) - (18 * Math.PI) / 180
+  }
+  return earthSpin0
+}
 
-/** Unit vector `w` of the way from `a` to `b` along the great circle (a and b are unit). */
-function slerp3(
-  a: readonly [number, number, number],
-  b: readonly [number, number, number],
-  w: number,
-): [number, number, number] {
-  const d = Math.min(1, Math.max(-1, dot3(a, b)))
-  const th = Math.acos(d)
-  if (th < 1e-4) return norm3(a)
-  const sa = Math.sin((1 - w) * th) / Math.sin(th)
-  const sb = Math.sin(w * th) / Math.sin(th)
-  return norm3([a[0] * sa + b[0] * sb, a[1] * sa + b[1] * sb, a[2] * sa + b[2] * sb])
+/** Spin axis and phase of the pulsar from its state: shared by the tile and its field lines. */
+function pulsarSpin(st: RenderState) {
+  const ps = st.pulsar ?? PULSAR_DEFAULT_STATE
+  const txr = (ps.axisTiltX * Math.PI) / 180
+  const tyr = (ps.axisTiltY * Math.PI) / 180
+  const vAfterX: [number, number, number] = [0, Math.cos(txr), Math.sin(txr)]
+  const cy = Math.cos(tyr)
+  const sy = Math.sin(tyr)
+  const omega: [number, number, number] = [
+    cy * vAfterX[0] + sy * vAfterX[2],
+    vAfterX[1],
+    -sy * vAfterX[0] + cy * vAfterX[2],
+  ]
+  const phase = (st.time * Math.PI * 2) / Math.max(ps.spinPeriod, 0.05)
+  return { ps, omega, phase }
 }
 
 function setTileUniform(s: RendererState, st: RenderState, tile: MapTile) {
@@ -175,20 +194,12 @@ function setTileUniform(s: RendererState, st: RenderState, tile: MapTile) {
   if (!m) return
   const cam = m.cam
   const D = tile.dist
-  // Per-body view basis: the tile camera looks at the body from the map camera's direction.
+  const focus = tile.focus > 0
+  // Per-body view basis: the tile camera looks at the body from the map camera's place.
   const P = tile.world
-  const toBody: [number, number, number] = [P[0] - cam.pos[0], P[1] - cam.pos[1], P[2] - cam.pos[2]]
-  let fwd = norm3(toBody)
+  const fwd = norm3([P[0] - cam.pos[0], P[1] - cam.pos[1], P[2] - cam.pos[2]])
   // Light from the Sun at the world origin, in the body's world-aligned frame.
-  let toSun = norm3([-P[0], -P[1], -P[2]])
-  // The body the camera is leaving or entering is seen as its focus scene sees it (same view
-  // direction against the light and the spin axis, same Sun), blended in by the fly's closeness.
-  const focus = m.focus && m.focus.id === tile.id && m.focus.w > 0 ? m.focus : null
-  if (focus && (tile.kind === 'planet' || tile.kind === 'earth')) {
-    const v = sphericalDir(focus.az, focus.el)
-    fwd = slerp3(fwd, [-v[0], -v[1], -v[2]], focus.w)
-    toSun = slerp3(toSun, tile.kind === 'earth' ? EARTH_SUN : SUN_DIR, focus.w)
-  }
+  const toSun = norm3([-P[0], -P[1], -P[2]])
   const right = norm3(cross3(fwd, [0, 1, 0]))
   const up = cross3(right, fwd)
   const camPos = [-fwd[0] * D, -fwd[1] * D, -fwd[2] * D]
@@ -198,9 +209,12 @@ function setTileUniform(s: RendererState, st: RenderState, tile: MapTile) {
   const lens = [tile.lensX, tile.lensY, tile.lensZ, Math.max(tile.opacity, 1e-3)]
   const t = st.time
   const sunDir = [toSun[0], toSun[1], toSun[2], 0]
+  // Every tile keeps its own scene's exposure under the composite's (which follows the focused body).
+  const ratio = LOOK[tile.id as SceneId].exposure / mapLook(m.focus).exposure
+  // The focus tile is drawn like its scene: the scene's quality settings, not the tile defaults.
+  const layer = 1 + tile.focus
   if (tile.kind === 'sun') {
-    // Match the Sun scene's exposure look under the map's composite exposure.
-    const ratio = LOOK.sol.exposure / LOOK.map.exposure
+    const cme = focus ? eruptAt(t) : null
     s.sunMapFx.set({
       params: {
         time: t,
@@ -208,30 +222,29 @@ function setTileUniform(s: RendererState, st: RenderState, tile: MapTile) {
         tanHalf: tile.tanHalf,
         dist: D,
         spin: t * SPIN_RATE,
-        flash: 0,
+        flash: cme ? cme.flash : 0,
         white: 6500,
         radiance: 9 * ratio,
-        flashDir: [0, 1, 0, 0],
-        quality: [Math.min(s.cfg.coronaSteps, 4), 0, 0, 0],
+        flashDir: cme ? [cme.dir[0], cme.dir[1], cme.dir[2], 0] : [0, 1, 0, 0],
+        quality: [focus ? s.cfg.coronaSteps : Math.min(s.cfg.coronaSteps, 4), 0, 0, 0],
         camPos: [...camPos, 0],
         camRight,
         camUp,
         camFwd,
         lens,
-        layer: 1,
+        layer,
       },
     })
     return
   }
   if (tile.kind === 'earth') {
-    const ratio = LOOK.tierra.exposure / LOOK.map.exposure
     s.earthMapFx.set({
       params: {
         time: t,
         aspect: tile.aspect,
         tanHalf: tile.tanHalf,
         sunE: 3.2 * ratio,
-        spin: EARTH_SPIN0 + t * 0.004,
+        spin: earthSpinAtPark() + t * 0.004,
         cloudDrift: t * 0.0015,
         cityGain: 0.35 * ratio,
         starGain: 0.28,
@@ -242,16 +255,15 @@ function setTileUniform(s: RendererState, st: RenderState, tile: MapTile) {
         sunDir,
         north: [...EARTH_NORTH, 0],
         prime: [...EARTH_PRIME, 0],
-        quality: [3, 1, 0, 0],
+        quality: focus ? [s.cfg.atmoViewSteps, s.cfg.atmoLightSteps, 0, 0] : [3, 1, 0, 0],
         lens,
-        layer: 1,
+        layer,
       },
     })
     return
   }
   if (tile.kind === 'planet') {
     const body = tile.body
-    const ratio = LOOK[tile.id as SceneId].exposure / LOOK.map.exposure
     s.planetsMapFx.set({
       params: {
         time: t,
@@ -267,27 +279,15 @@ function setTileUniform(s: RendererState, st: RenderState, tile: MapTile) {
         camRight,
         camUp,
         camFwd,
-        quality: [3, 1, 0, 0],
+        quality: focus ? [s.cfg.atmoViewSteps, s.cfg.atmoLightSteps, 0, 0] : [3, 1, 0, 0],
         lens,
-        layer: 1,
+        layer,
       },
     })
     return
   }
   // Pulsar: same state mapping as the focused scene.
-  const ps = st.pulsar ?? PULSAR_DEFAULT_STATE
-  const txr = (ps.axisTiltX * Math.PI) / 180
-  const tyr = (ps.axisTiltY * Math.PI) / 180
-  const vAfterX: [number, number, number] = [0, Math.cos(txr), Math.sin(txr)]
-  const cy = Math.cos(tyr)
-  const sy = Math.sin(tyr)
-  const omega: [number, number, number] = [
-    cy * vAfterX[0] + sy * vAfterX[2],
-    vAfterX[1],
-    -sy * vAfterX[0] + cy * vAfterX[2],
-  ]
-  const phase = (t * Math.PI * 2) / Math.max(ps.spinPeriod, 0.05)
-  const ratio = LOOK.pulsar.exposure / LOOK.map.exposure
+  const { ps, omega, phase } = pulsarSpin(st)
   s.pulsarMapFx.set({
     params: {
       time: t,
@@ -300,7 +300,7 @@ function setTileUniform(s: RendererState, st: RenderState, tile: MapTile) {
       thetaE: PULSAR_THETA_E * Math.sqrt(s.cfg.hazeStrength),
       beamCore: 0.035,
       beamHalo: 0.16,
-      beamLen: 7,
+      beamLen: focus ? 12 : 7,
       radiance: 6 * ratio,
       omega: [omega[0], omega[1], omega[2], 0],
       temp: st.pulsar ? ps.tempK : (st.starK ?? PULSAR_K),
@@ -312,9 +312,56 @@ function setTileUniform(s: RendererState, st: RenderState, tile: MapTile) {
       camUp,
       camFwd,
       lens,
-      layer: 1,
+      layer,
     },
   })
+  if (!focus) return
+  s.pulsarLines.set({
+    params: {
+      time: t,
+      aspect: tile.aspect,
+      tanHalf: tile.tanHalf,
+      dist: D,
+      phase,
+      incl: 0.9,
+      thetaE: PULSAR_THETA_E * Math.sqrt(s.cfg.hazeStrength),
+      widthPx: 0.9,
+      resolution: [tile.vw, tile.vh],
+      radiance: 6 * ratio,
+      pad1: 0,
+      omega: [omega[0], omega[1], omega[2], 0],
+      camPos: [...camPos, 0],
+      camRight: [right[0], right[1], right[2], 0],
+      camUp: [up[0], up[1], up[2], 0],
+      camFwd: [fwd[0], fwd[1], fwd[2], 0],
+      lens: [tile.lensX, tile.lensY, 0, 0],
+    },
+  })
+}
+
+/** What else the focus tile draws in its pass: the Sun's loops and plasma, the pulsar's field lines. */
+function drawFocusExtras(s: RendererState, st: RenderState, tile: MapTile, p: V.FramePass) {
+  if (tile.focus <= 0) return
+  if (tile.kind === 'sun' && s.cfg.particles) {
+    const m = st.map!
+    const P = tile.world
+    const fwd = norm3([P[0] - m.cam.pos[0], P[1] - m.cam.pos[1], P[2] - m.cam.pos[2]])
+    const right = norm3(cross3(fwd, [0, 1, 0]))
+    const up = cross3(right, fwd)
+    const D = tile.dist
+    setSunPlasma(s, st, {
+      aspect: tile.aspect,
+      tanHalf: tile.tanHalf,
+      cam: { pos: [-fwd[0] * D, -fwd[1] * D, -fwd[2] * D], fwd, right, up },
+      lx: tile.lensX,
+      ly: tile.lensY,
+      gain: LOOK.sol.exposure / mapLook(m.focus).exposure,
+    })
+    p.draw(s.sunLoops)
+    p.draw(s.sunParticles, { instances: s.cfg.cmeCount })
+  } else if (tile.kind === 'pulsar') {
+    p.draw(s.pulsarLines)
+  }
 }
 
 function effectFor(s: RendererState, kind: TileKind): V.Effect {
@@ -350,6 +397,7 @@ export function drawMapScene(
       (p) => {
         setTileUniform(s, st, tile)
         p.draw(effectFor(s, tile.kind))
+        drawFocusExtras(s, st, tile, p)
       },
     )
   }

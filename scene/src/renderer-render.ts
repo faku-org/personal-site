@@ -1,7 +1,7 @@
 // Per-frame render orchestration: scene passes, blend, haze, bloom, composite and body silhouette.
 import type * as V from 'vgpu'
 import { CLEAR, FTL_EDGE_START } from './renderer-const'
-import { LOOK, blackbodyRGB } from './renderer-look'
+import { LOOK, blackbodyRGB, mapLook } from './renderer-look'
 import { drawMapScene } from './renderer-map'
 import { computeScene, drawScene, spanOf } from './renderer-scene'
 import type { RendererState } from './renderer-state'
@@ -23,6 +23,17 @@ interface FrameCtx {
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+
+/** The look a scene id has this frame: the map's already carries the focused body's (by its weight). */
+function lookOf(st: RenderState, id: SceneId): Look {
+  return id === 'map' ? mapLook(st.map?.focus) : LOOK[id]
+}
+
+/** The scene whose light colours the veil: the focused body once the map is mostly its view. */
+function lightId(st: RenderState, id: SceneId): SceneId {
+  const f = id === 'map' ? st.map?.focus : undefined
+  return f && f.w > 0.5 && f.id in LOOK ? (f.id as SceneId) : id
+}
 
 function drawSceneInto(
   s: RendererState,
@@ -111,7 +122,7 @@ function glareState(c: FrameCtx) {
   const veil = (la.veil * wa + lb.veil * wb) * s.cfg.veilGain
   const burst = (la.burst * wa + lb.burst * wb) * s.cfg.veilGain
   const dominant = m < 0.5 ? la : lb
-  const domId = m < 0.5 ? st.a : (st.b ?? st.a)
+  const domId = lightId(st, m < 0.5 ? st.a : (st.b ?? st.a))
   const tint = lightTint(st, domId, dominant)
   return {
     glare: [gpos[0], gpos[1], veil, burst],
@@ -171,11 +182,11 @@ export function render(s: RendererState, f: V.Frame, out: V.Target, st: RenderSt
   const ids: SceneId[] = st.b && st.mix > 0 ? [st.a, st.b] : [st.a]
   for (const id of ids) {
     updateScene(s, id, st)
-    computeScene(s, f, id)
+    computeScene(s, f, id, st)
   }
   const mixing = ids.length === 2
-  const la = LOOK[st.a]
-  const lb = st.b ? LOOK[st.b] : la
+  const la = lookOf(st, st.a)
+  const lb = st.b ? lookOf(st, st.b) : la
   const m = mixing ? st.mix : 0
   const aspect = s.size[0] / s.size[1]
   const ftlW = (st.a === 'ftl' ? 1 - m : 0) + (st.b === 'ftl' ? m : 0)

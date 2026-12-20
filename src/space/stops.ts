@@ -99,7 +99,7 @@ export const stops: readonly Stop[] = [
   {
     id: 'neptuno',
     body: { es: 'Neptuno', en: 'Neptune' },
-    title: { es: 'En pausa', en: 'On hold' },
+    title: { es: 'Side projects', en: 'Side projects' },
     kind: 'projects',
     orgs: ['adastra', 'novum'],
     projects: ['adastra', 'novum'],

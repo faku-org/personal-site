@@ -16,7 +16,7 @@ const EARTH_KM = 6371
 const toU = (km: number) => (km / EARTH_KM) ** MAP_SCALE_EXP
 const DEG = Math.PI / 180
 
-const MAP_FOV_Y = 38 * DEG
+export const MAP_FOV_Y = 38 * DEG
 export const MAP_PITCH_MIN = 6 * DEG
 export const MAP_PITCH_MAX = 88 * DEG
 export const MAP_DIST_MIN = 3
@@ -141,9 +141,13 @@ export interface MapProjectedBody {
   /** Near-camera fade, 0..1: bodies much closer to the camera than the target fade out. */
   fade: number
   world: [number, number, number]
+  radius: number
 }
 
-/** Orbit camera around a target on the ecliptic (target.y is always 0). */
+/**
+ * Orbit camera around a target (target.y is 0 on the ecliptic views; a parked camera next to an
+ * off-plane body, the pulsar, targets that body's own height).
+ */
 export interface MapCamera {
   yaw: number
   pitch: number
@@ -158,7 +162,13 @@ export interface MapView {
   fwd: [number, number, number]
   dist: number
   focal: number
+  /** Principal point (CSS px): where the optical axis meets the canvas. */
+  cx: number
+  cy: number
 }
+
+/** Principal point in CSS px, canvas-relative. The canvas centre unless a panel takes part of it. */
+export type MapPrincipal = readonly [number, number]
 
 export interface ProjectedPoint {
   x: number
@@ -216,7 +226,7 @@ export function mapFocal(w: number, h: number): number {
   return (Math.min(W, H) * 0.5) / Math.tan(MAP_FOV_Y * 0.5)
 }
 
-export function mapView(cam: MapCamera, w: number, h: number): MapView {
+export function mapView(cam: MapCamera, w: number, h: number, pc?: MapPrincipal): MapView {
   const cy = Math.cos(cam.yaw)
   const sy = Math.sin(cam.yaw)
   const cp = Math.cos(cam.pitch)
@@ -249,15 +259,19 @@ export function mapView(cam: MapCamera, w: number, h: number): MapView {
     right[2] * fwd[0] - right[0] * fwd[2],
     right[0] * fwd[1] - right[1] * fwd[0],
   ]
-  return { pos, right, up, fwd, dist: cam.dist, focal: mapFocal(w, h) }
+  return {
+    pos,
+    right,
+    up,
+    fwd,
+    dist: cam.dist,
+    focal: mapFocal(w, h),
+    cx: pc ? pc[0] : w * 0.5,
+    cy: pc ? pc[1] : h * 0.5,
+  }
 }
 
-function projectWithView(
-  view: MapView,
-  w: number,
-  h: number,
-  p: readonly [number, number, number],
-): ProjectedPoint {
+function projectWithView(view: MapView, p: readonly [number, number, number]): ProjectedPoint {
   const vx = p[0] - view.pos[0]
   const vy = p[1] - view.pos[1]
   const vz = p[2] - view.pos[2]
@@ -266,8 +280,8 @@ function projectWithView(
   const zv = vx * view.fwd[0] + vy * view.fwd[1] + vz * view.fwd[2]
   const z = Math.max(zv, 1e-6)
   return {
-    x: w * 0.5 + (xv * view.focal) / z,
-    y: h * 0.5 - (yv * view.focal) / z,
+    x: view.cx + (xv * view.focal) / z,
+    y: view.cy - (yv * view.focal) / z,
     zv,
   }
 }
@@ -278,8 +292,9 @@ export function projectMapPoint(
   w: number,
   h: number,
   p: readonly [number, number, number],
+  pc?: MapPrincipal,
 ): ProjectedPoint {
-  return projectWithView(mapView(cam, w, h), w, h, p)
+  return projectWithView(mapView(cam, w, h, pc), p)
 }
 
 const MIN_PX: Partial<Record<BodyId, number>> = {
@@ -316,7 +331,7 @@ function fitsOverview(cam: MapCamera, w: number, h: number): boolean {
   const top = 0.14 * h
   const bottom = 0.88 * h
   for (const b of MAP_WORLD) {
-    const p = projectWithView(view, w, h, b.pos)
+    const p = projectWithView(view, b.pos)
     if (!(p.zv > b.radius * 1.2 + 0.05)) return false
     const r = displayRadius(b.id, (b.radius * view.focal) / p.zv)
     const gap = r + mapRingClearance(r) + 4
@@ -359,7 +374,7 @@ export function overviewCamera(w: number, h: number): MapCamera {
   return { yaw, pitch, dist: hi, target }
 }
 
-function orbitBuffer(): Float32Array<ArrayBuffer> {
+function buildOrbitBuffer(): Float32Array<ArrayBuffer> {
   const out = new Float32Array(MAP_WORLD.length * 8)
   for (let i = 0; i < MAP_WORLD.length; i++) {
     const b = MAP_WORLD[i]!
@@ -376,18 +391,22 @@ function orbitBuffer(): Float32Array<ArrayBuffer> {
   return out
 }
 
+const ORBITS = buildOrbitBuffer()
+
 /** Project the world through the map camera into canvas CSS px. */
-export function projectMap(cam: MapCamera, w: number, h: number): ProjectedMap {
+export function projectMap(cam: MapCamera, w: number, h: number, pc?: MapPrincipal): ProjectedMap {
   const W = Math.max(w, 1)
   const H = Math.max(h, 1)
-  const view = mapView(cam, W, H)
+  const view = mapView(cam, W, H, pc)
   const bodies: MapProjectedBody[] = []
   const layoutBodies: MapBody[] = []
   for (const b of MAP_WORLD) {
-    const p = projectWithView(view, W, H, b.pos)
+    const p = projectWithView(view, b.pos)
     const fade = nearFade(p.zv, cam.dist) * (p.zv > b.radius * 1.2 + 0.05 ? 1 : 0)
     const visible = fade > 0.5
-    const rPx = p.zv > 0 ? (b.radius * view.focal) / p.zv : 0
+    // Silhouette radius of the sphere (the tangent cone), exact at any distance: R f / sqrt(zv^2 - R^2).
+    const rPx =
+      p.zv > b.radius ? (b.radius * view.focal) / Math.sqrt(p.zv * p.zv - b.radius * b.radius) : 0
     const r = displayRadius(b.id, rPx)
     bodies.push({
       id: b.id,
@@ -398,6 +417,7 @@ export function projectMap(cam: MapCamera, w: number, h: number): ProjectedMap {
       visible,
       fade,
       world: [b.pos[0], b.pos[1], b.pos[2]],
+      radius: b.radius,
     })
     layoutBodies.push({
       id: b.id,
@@ -413,7 +433,7 @@ export function projectMap(cam: MapCamera, w: number, h: number): ProjectedMap {
   return {
     layout: { bodies: layoutBodies, orbitK: 0, w: W, h: H, panMin: 0 },
     bodies,
-    orbits: orbitBuffer(),
+    orbits: ORBITS,
     cam: {
       pos: view.pos,
       rowX: view.right,
@@ -421,8 +441,8 @@ export function projectMap(cam: MapCamera, w: number, h: number): ProjectedMap {
       rowZ: view.fwd,
       dist: cam.dist,
       focal: view.focal,
-      cx: W * 0.5,
-      cy: H * 0.5,
+      cx: view.cx,
+      cy: view.cy,
       aspect: W / Math.max(H, 1),
       time: 0,
     },
@@ -436,10 +456,11 @@ export function mapRay(
   h: number,
   x: number,
   y: number,
+  pc?: MapPrincipal,
 ): { origin: [number, number, number]; dir: [number, number, number] } {
-  const view = mapView(cam, w, h)
-  const nx = (x - w * 0.5) / view.focal
-  const ny = (h * 0.5 - y) / view.focal
+  const view = mapView(cam, w, h, pc)
+  const nx = (x - view.cx) / view.focal
+  const ny = (view.cy - y) / view.focal
   const dx = view.fwd[0] + view.right[0] * nx + view.up[0] * ny
   const dy = view.fwd[1] + view.right[1] * nx + view.up[1] * ny
   const dz = view.fwd[2] + view.right[2] * nx + view.up[2] * ny
@@ -454,8 +475,9 @@ export function mapEclipticHit(
   h: number,
   x: number,
   y: number,
+  pc?: MapPrincipal,
 ): [number, number, number] | null {
-  const { origin, dir } = mapRay(cam, w, h, x, y)
+  const { origin, dir } = mapRay(cam, w, h, x, y, pc)
   if (Math.abs(dir[1]) < 1e-9) return null
   const t = -origin[1] / dir[1]
   if (t <= 0) return null
@@ -470,6 +492,7 @@ export function zoomMapCamera(
   h: number,
   cursor: readonly [number, number] | null,
   overviewDist: number,
+  pc?: MapPrincipal,
 ): MapCamera {
   const cur = clampMapCamera(cam, overviewDist)
   if (!Number.isFinite(factor) || factor <= 0) return cur
@@ -477,7 +500,9 @@ export function zoomMapCamera(
   const nextDist = clamp(cur.dist * factor, MAP_DIST_MIN, maxDist)
   if (Math.abs(nextDist - cur.dist) < 1e-9) return cur
   const k = nextDist / cur.dist
-  const H = cursor ? (mapEclipticHit(cur, w, h, cursor[0], cursor[1]) ?? cur.target) : cur.target
+  const H = cursor
+    ? (mapEclipticHit(cur, w, h, cursor[0], cursor[1], pc) ?? cur.target)
+    : cur.target
   const target: [number, number, number] = [
     H[0] + (cur.target[0] - H[0]) * k,
     0,
@@ -493,9 +518,10 @@ export function panMapCamera(
   h: number,
   from: readonly [number, number],
   to: readonly [number, number],
+  pc?: MapPrincipal,
 ): MapCamera {
-  const H0 = mapEclipticHit(cam, w, h, from[0], from[1])
-  const H1 = mapEclipticHit(cam, w, h, to[0], to[1])
+  const H0 = mapEclipticHit(cam, w, h, from[0], from[1], pc)
+  const H1 = mapEclipticHit(cam, w, h, to[0], to[1], pc)
   if (!H0 || !H1) return cam
   const target = clampTarget(cam.target[0] + H0[0] - H1[0], cam.target[2] + H0[2] - H1[2])
   return { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, target }

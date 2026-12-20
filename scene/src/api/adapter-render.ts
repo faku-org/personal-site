@@ -9,8 +9,8 @@ import { readAdapter } from '../gpu-hints'
 import { EARTH_URLS, PLANET_URLS } from './assets'
 import { decodeTexture } from './textures'
 import { SCENE_OF } from './body-scene'
-import { capabilities, framed, type AdapterState } from './adapter-state'
-import type { FallbackReason } from './contract'
+import { capabilities, type AdapterState } from './adapter-state'
+import type { BodyId, FallbackReason } from './contract'
 
 export interface RenderApi {
   applyState: () => void
@@ -250,12 +250,12 @@ function setupGpuTimer(s: AdapterState, g: AdapterState['gpu'], canTime: boolean
   })
 }
 
-// The view the page opens on first (the framed scene, normally the Sun, or the deep-linked body;
-// the FTL tunnel too when the first-load arrival is waiting); the other scenes compile in the
-// background.
+// The view the page opens on first: the map (every body view is the map camera parked at a body) and
+// the body's own pipelines (the Sun's plasma, the pulsar's field lines); the FTL tunnel too when the
+// first-load arrival is waiting. The other scenes compile in the background.
 function firstScenes(s: AdapterState): SceneId[] {
-  const first: SceneId[] = [framed(s)]
-  if (s.pendingArrival || s.trip) first.push('ftl', SCENE_OF[s.pendingArrival?.body ?? s.body])
+  const first: SceneId[] = ['map', SCENE_OF[s.pendingArrival?.body ?? s.body]]
+  if (s.pendingArrival || s.trip) first.push('ftl')
   return first
 }
 
@@ -266,7 +266,7 @@ function finishStartup(s: AdapterState) {
   s.tripApi.flushArrival()
   // Lazy textures: only the initial scene's maps, on demand (none for Sol/Pulsar/FTL).
   if (!s.disposed) {
-    void ensureTextures(s, framed(s)).catch((e) => console.error('[scene] textures', e))
+    void ensureTextures(s, SCENE_OF[s.body]).catch((e) => console.error('[scene] textures', e))
   }
   s.renderer?.resize(targetSize(s, s.R.render.dprCap))
   if (isReduced(s)) s.tripApi.renderStillOnce()
@@ -322,6 +322,9 @@ async function startRenderer(s: AdapterState) {
     s.renderer = renderer
     const drawFrame = renderer.render
     renderer.render = (f, out, st) => {
+      // The body in view first (its moons and rings), then the rest of the system.
+      const focus = st.map?.focus?.id
+      if (focus) requestSceneTextures(s, SCENE_OF[focus as BodyId])
       requestSceneTextures(s, st.a)
       if (st.b) requestSceneTextures(s, st.b)
       return drawFrame(f, out, st)

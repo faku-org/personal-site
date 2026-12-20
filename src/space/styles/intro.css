@@ -170,6 +170,13 @@
   animation: none;
 }
 
+/* The boot status sits on the optical centre (a little above the middle) on every viewport; only
+   the taller welcome card starts at the top on phones. */
+.intro[data-mode='boot'] {
+  place-items: center;
+  padding: 24px 24px calc(24px + 8vh + env(safe-area-inset-bottom));
+}
+
 .intro__boot {
   display: grid;
   justify-items: center;
@@ -245,7 +252,7 @@
 }
 
 @media (max-width: 760px) {
-  .intro {
+  .intro[data-mode='welcome'] {
     place-items: start center;
     padding: 88px 20px calc(24px + env(safe-area-inset-bottom));
   }

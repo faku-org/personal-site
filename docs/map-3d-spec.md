@@ -88,60 +88,117 @@ visible = fade > 0.5
 - Deep zoom into a body enters it (section 4).
 - Portrait vertical pan (`mapPanY`, `panMin`, `pannable`) is removed: `panMin` is always 0.
 
-## 4. Camera moves: pull-back, move-in, entry (#33, #35, #36, #37, #41)
+## 4. One world: body view and camera moves (#35, #36, #37, #41)
 
-Pure math in `scene/src/map-fly.ts`; the clock and the state in `scene/src/api/adapter-map-fly.ts`.
-Three moves share one plan type: `{ from, to, dur, v0 }` (cameras, seconds, log-distance speed in 1/s).
+Faku (#35, third round): the pull-back "is a fade, not a 3D move"; reference: the galaxy map of
+Mass Effect Andromeda. Cause: the body view (a focus scene: own camera, black starfield, fixed
+`SUN_DIR`, moons in scene placement) and the map (galaxy sky, real Sun, orbits) were two worlds glued
+by a crossfade. Decision (option A): **one world**. The body view is the map camera parked next to the
+body; pull-back, move-in and body-to-body moves are one camera moving through one world. No crossfade
+between body view and map, ever. The focus scenes (`drawScene`) stay only for bakes, posters, wiki
+images and tests.
 
-**Close end of a move.** The camera that frames body `id` as a given screen disc
-(`mapFramingCamera(yaw, pitch, id, disc, w, h)`) solves `target` (on `y = 0`) and `dist` so the body
-projects to the same `x, y, r` (within 1 px). Its orientation is the far end's turned by
-`FLY_YAW_OFFSET = +0.45`, `FLY_PITCH_OFFSET = -0.2` (pitch floored at `MAP_PITCH_MIN`), so the camera
-arcs as it pulls away. The disc is the focus scene's: measured from the renderer when leaving a body,
-`focusDisc(scene, w, h)` (default pose, no inset) when entering one.
+### 4.1 Render
 
-**Far end.** `mapBodyView(id, overview)`: the overview orientation, `target` = the body's place on the
-ecliptic, `dist = clamp(3 * gap2, 0.3 * overview.dist, 0.85 * overview.dist)` with `gap2` the distance
-to the body's second-nearest neighbour (Luna counts only next to Earth). The map settles centred on the
-last body (`mapHome`); the fitted overview only before the first body is framed (`visited`), or after a
-resize that finds the camera unmoved.
+- Every controller frame that is not FTL renders `st.a = 'map'`. `st.map.focus = { id, w }` names the
+  focused body and its closeness weight `w` (4.3). FTL trips crossfade `map` (parked at A) -> `ftl` ->
+  `map` (parked at B), as today.
+- **Principal point.** The map camera gets an off-axis principal point `cx, cy` (CSS px). In body view
+  it is the free-area centre of the panel inset, the same point and easing as the old view inset
+  (`insetAt`, `adapter-geometry` free-area centre); in the map it is the canvas centre; in between it
+  mixes by `w`. `projectWithView` (map.ts), `orbits.wgsl`, the galaxy ray in `map.wgsl` and tile
+  placement all use `cx, cy` instead of `w/2, h/2`.
+- **True-perspective tiles.** A tile's camera distance `D` is the real distance from the map camera to
+  the body centre in body radii, `max(|cam.pos - P| / r_world, 1.05)`, not the fixed scene distance.
+  `tanHalf` keeps its formula. A tile is then an exact perspective render at any distance, so moons and
+  rings inside the planet shader sit where the world puts them.
+- **Focus tile.** The focus body's tile:
+  - covers the whole viewport once its padded square is larger than it (`x, y = 0`, `vw, vh = TW, TH`);
+    any tile whose clipped rect equals the whole target gets `lens.z = 0` (no radial fade, the shaders
+    have no rectangular edge fade any more), opacity 1;
+  - uses the scene's quality settings (the values `renderer-update` passes for that scene), not the
+    tile defaults `[3, 1, 0, 0]`;
+  - Sun: also draws `sunLoops` and `sunParticles` (with `computeScene`'s sim) using the tile camera.
+    Pulsar: also `pulsarLines`.
+- The old focus pose blend (`focus.az/el` slerp of view and light toward the scene pose) is removed:
+  every tile is seen from the map camera and lit by the real Sun (`-P / |P|`). Lighting art direction
+  moves to the parked camera (4.2).
+- Orbit lines are multiplied by `1 - w`, so a body's own orbit does not cross it close up. Map labels
+  show only while `w < 0.35`.
+- **Look.** Composite exposure, bloom, tonemap, saturation and veil mix `LOOK.map -> LOOK[focus]` by `w`
+  (log-mix for exposure, like the scene crossfade). Each tile's radiance ratio is
+  `LOOK[tile].exposure / E` with `E` the mixed composite exposure, and the galaxy sky is scaled by
+  `LOOK.map.exposure / E` (add a `skyGain` uniform to `map.wgsl` if it has none), so every body keeps
+  its own exposure and the sky its map brightness. Sun glare/veil: `glareFor('map')` projects the Sun
+  through the map camera when it is in front of it.
 
-**Curve** (`flyCameraAt(plan, u)`):
+### 4.2 Parked camera (body view)
 
-```ts
-dur    = clamp(1.1 + 0.45 * |ln(to.dist / from.dist)|, 1.1, 3.2)          // s (flyDuration)
-dist   = exp(cubic Hermite on ln(dist): speed v0 * dur at u = 0, 0 at u = 1)   // |speed| <= 2.8 * |dl|
-k      = (dist - from.dist) / (to.dist - from.dist)       // target follows the distance, not the clock
-target = mix(from.target, to.target, k)
-yaw, pitch = mix(from, to, smoothstep(0.05, 0.95, u))
-```
+The body view is a map camera `{ yaw, pitch, dist, target }`, `target` = the body's world position.
+The map distance clamps (`MAP_DIST_MIN`, `clampMapCamera`) do not apply to parked cameras or flights.
 
-**Pull-back** (switch to map from a framed body: scroll-out past the limit, the Map button, Esc).
-`from` = close end, `to` = `mapBodyView(body)`. `v0` is the speed of the scroll burst that triggered it
-(`mapFlyV0`), 0 for the button. The move waits `PULL_HOLD_S = 0.15 s` on the close camera, and the focus
-scene fades into the map over `MAP_FADE_S = 0.3 s` (other camera switches keep 0.6 s) with its view
-(lens, inset) frozen at the switch: the body is the same size and place in both, so the hand-off reads
-as one body. Map labels are hidden while `u < 0.65`. Map input during the fly ends it and keeps the
-camera; wheel zoom-out is ignored during it so the scroll that started it does not cut it.
-Reduced motion: no fly, the home view at once.
+- **Distance**: same on-screen size as the old scene, silhouette-exact. `rPx` in `map.ts` is the exact
+  silhouette radius `R f / sqrt(zv^2 - R^2)` (not `R f / zv`), and `parkDist` (`map-park.ts`) solves
+  `D = sqrt(1 + k^2 (Ds^2 - 1))`, `k = mapFocal / ((h / 2) / (tanOf(fov) * fit))`, `Ds` = the scene's
+  distance in radii (planets `PLANET_DIST[body]`, Earth `EARTH_DIST`, Sun `SUN.dist`, pulsar
+  `PULSAR.dist`), `fit` = the panel's zoom-out of the old view. `dist = D * r_world(id)`. The simple
+  `sceneDist * tan / tan` ratio missed by 2-4 %. Salto (no scene radius) is parked at a fixed 12 radii.
+- **Orientation**: the old scene's lighting phase, rebuilt against the real Sun. `sphericalDir` and the
+  map's `[cos p sin y, sin p, cos p cos y]` share a convention (camera direction from the target).
+  For a body at `P`, with the old default view `v_s = sphericalDir(az_s, el_s)` and the old light `L_s`
+  (`SUN_DIR`, Earth `EARTH_SUN`):
+  `yaw = azimuth(-P) + (az_s - azimuth(L_s))`, `pitch = clamp(el_s, -80 deg, 80 deg)` (the scenes' own
+  orbit limit, not `[MAP_PITCH_MIN, MAP_PITCH_MAX]`), where `azimuth(v) = atan2(v.x, v.z)`. The pose
+  `(az_s, el_s, dist_s)` is the old scene's (`parkPoseOf`: approach, user orbit or idle drift), so the
+  drift stays the scene's. Sun, pulsar and salto (no phase): `yaw = parkYaw + az_s`, `pitch = 10 deg +
+  el_s`, where `parkYaw` (adapter state) is the map yaw at the start of the move.
+- **Input in body view**: drag orbits yaw/pitch around the body with the scene's inertia; wheel and
+  pinch dolly inside the existing `zoomBounds` (the scene's orbit distance limits), then the pull-back
+  limit (`overZoom`, as today).
+- **Inset**: the panel moves the principal point (4.1), never the target.
 
-**Move-in** (a map click, a list pick or a deep zoom while in the map: travel mode `'fly'`). The plan
-runs body -> current map camera and is played backwards (`reverse`), over `0.85 * flyDuration`, ending at
-`IN_END_SPEED = 0.9` 1/s so the camera is still moving when the crossfade takes over. The trip lasts
-`dur + FLY_FADE_LEAD_S (0.25 s)`; the last `FLY_FADE_S = 0.4 s` crossfade the map (`st.a = 'map'`) into
-the body's scene, the camera holding the close end for the lead. At the end the camera mode leaves the map.
-`TravelMode = 'ftl' | 'fly' | 'fade' | 'cut'`: without `opts.mode`, a trip from the map is a `fly`, an
-arrival is `ftl`, anything else a `fade`; `fly` falls back to `fade` off the map or in reduced motion.
+### 4.3 Moves
 
-**FTL only from the menu.** The navigation menu (`menuTravel`) asks for `mode: 'ftl'`; map clicks, the
-route list and deep zoom ask for nothing and get the move-in.
+All moves are FlyPlans on the map camera (`flyCameraAt`: Hermite on log-distance, target following the
+distance fraction, yaw by the shortest arc and pitch by `smoothstep(0.05, 0.95, u)`), with
+`flyDuration` as before. `camFade` is used only for FTL.
 
-**Deep-zoom entry.** A zoom-in (wheel, `+`, pinch) that makes a body fill the view enters it like a
-click, once per `ENTER_COOLDOWN_MS = 1500`. `mapZoomEnterBody(cam, w, h, anchor, skip)`: the largest
-body whose apparent radius is at least `ENTER_FRAC = 0.2` of the canvas' short side and whose centre is
-on the canvas (zoom-to-cursor pins the ecliptic point under the cursor, so the body drifts away from it
-as it grows: the cursor is not required inside the disc; ties go to the body nearest the anchor).
-`ENTER_FRAC` sits above what any pull-back or move-in view shows, so browsing never triggers it.
+- **Pull-back** (scroll-out past the limit, Map button, Esc): `from` = the parked camera exactly as
+  drawn on that frame (drift and dolly included), `to` = `mapBodyView(body)`. Starts at once: no hold,
+  no fade. `v0` = the scroll burst's speed (0 for the button), so a scroll keeps moving. The close-end
+  offsets `FLY_YAW_OFFSET` / `FLY_PITCH_OFFSET` and `mapFramingCamera` are no longer used.
+- **Move-in** (map click, list pick, deep zoom while in the map): `from` = current map camera, `to` =
+  `parked(body)`, played forward, ending at speed 0 on the parked camera; then `cameraMode = 'focus'`.
+  Nothing changes on screen at the switch.
+- **Body to body** (route list or `setBody` while in body view; trip mode `'fly'`): two legs, A ->
+  `bridge` -> `parked(B)`. `bridge`: target the midpoint of A and B on the ecliptic, the overview
+  orientation, `dist = max(1.4 * |PA - PB|, 0.3 * overview.dist)`. Each leg has its own `flyDuration`;
+  leg 1 ends at speed 0 (a short settle, as in the reference).
+- **Focus weight**: `w = 1 - smoothstep(1.5, 6, cam.dist / dist_park(focus))`. Focus is the parked
+  body, the body a move leaves or enters; it clears when a pull-back ends.
+- **Deep-zoom entry** keeps `mapZoomEnterBody` and `ENTER_FRAC`; it starts a move-in from wherever the
+  camera is.
+- **FTL** only from the navigation menu (`menuTravel`, `mode: 'ftl'`). Its frames render `map(A)` ->
+  `ftl` -> `map(B)`; `Trip.fromMap` keeps the map camera and focus captured at trip start so phase 1
+  does not follow the live camera.
+- Trips that used to be a fade (`skipTravel`, forced `'fade'`) are `'fly'` moves; only reduced motion
+  keeps `'fade'` (an instant camera set). A body-to-body `'fly'` from body view is the two-leg bridge;
+  from the map it is one move-in.
+- **Reduced motion**: every move is an instant camera set, no flight.
+
+### 4.4 Contract
+
+`cameraMode` stays `'focus' | 'map'` for the host. In body view `bodyScreen()` / `bodyScreenCircle()`
+and `pick` use the map projection of the focus body (with `cx, cy`). Lost in body view, accepted: the
+per-ray lensing of the background (pulsar Einstein ring, limb refraction over the sky) and the Earth
+sunset test camera; both remain in the focus scenes used for bakes.
+
+### 4.5 Tests (map.test.ts)
+
+- Parked camera: the body's projected radius matches the old scene's within 2 % (1280x800, 390x844).
+- Pull-back frame 0 equals the parked camera; move-in last frame equals the parked camera.
+- Tile `D` equals the true distance in body radii.
+- Bridge leg: target and distance continuous across the leg boundary.
 
 ## 5. Body tiles (#32)
 
