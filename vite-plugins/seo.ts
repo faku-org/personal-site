@@ -18,9 +18,7 @@
 
 import { resolve } from 'node:path'
 import type { Plugin } from 'vite'
-import { SITE_NAME } from '../src/seo/site'
-import { pageUrl } from '../src/seo/url'
-import { REMOVED_STOPS, START_STOP, stopById as STOPS, stops } from '../src/space/stops'
+import { START_STOP, stopById as STOPS, stops } from '../src/space/stops'
 import { llmsFull, sitemap } from './seo-files'
 import { applyPage, loadPosts, type Post } from './seo-html'
 import {
@@ -69,9 +67,6 @@ export function seo(): Plugin {
         // `/wiki/` is the wiki index (the client shows the first stop); own canonical and head.
         emit('wiki/index.html', applyPage(template, wikiPage(STOPS[START_STOP], true)))
         for (const st of stops) emit(`wiki/${st.id}/index.html`, applyPage(template, wikiPage(st)))
-        // Removed stops (the Pulsar, #39): old links and bookmarks land on the Sun's article at its
-        // Contact section. A real file, so the server answers 200 and not 404.
-        for (const slug of REMOVED_STOPS) emit(`wiki/${slug}/index.html`, movedStop(START_STOP))
         // `/timeline/` is a SPA route: without its own file the server answers 404.
         emit('timeline/index.html', applyPage(template, timelinePage()))
         emit('audio/credits.html', audioCreditsHtml(root))
@@ -80,23 +75,4 @@ export function seo(): Plugin {
       },
     },
   }
-}
-
-/** A page for a removed stop: not indexed, canonical on the Sun, sends the visitor to its Contact section. */
-function movedStop(to: string): string {
-  const url = `/wiki/${to}/#contact`
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>Moved — ${SITE_NAME}</title>
-<meta name="robots" content="noindex">
-<link rel="canonical" href="${pageUrl(`/wiki/${to}`)}">
-<meta http-equiv="refresh" content="0; url=${url}">
-</head>
-<body>
-<p><a href="${url}">Contact is now on the Sun.</a></p>
-</body>
-</html>
-`
 }

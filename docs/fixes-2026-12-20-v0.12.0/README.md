@@ -6,7 +6,8 @@ Faku's review of PR #54 (v0.11.0, one world), after it reached production.
 
 - [x] [#39](https://github.com/faku-org/personal-site/issues/39) "Si el contacto pasa al sol, el pulsar no tiene
       sentido de existir": the Pulsar is gone (stop, body, shaders, audio, wiki, SEO); the Sun panel has Home and
-      Contact tabs; /#pulsar and /wiki/pulsar land on the Sun. Also settles #26. Verified in Edge (1280 and 390).
+      Contact tabs; /#pulsar lands on the Sun (a cold
+      /wiki/pulsar/ is a 404: the site gate rejects redirect stubs). Also settles #26. Verified in Edge (1280 and 390).
 - [x] [#55](https://github.com/faku-org/personal-site/issues/55) Moons too large, Jupiter's moons vanish edge-on,
       orbits too fast. Jupiter's moons 0.04-0.06 radii (were 0.10-0.16), periods 140-600 s (were 11-32 s), night side
       lit by a faint ambient (also #38), tile pad 4.0 so the fade no longer removes them (the vanishing). Luna is the
