@@ -1,8 +1,9 @@
 // Shared state of the scene controller: settings store, GPU handles, trip/orbit/camera state and
 // the API groups wired around it (map, orbit, trip, render, geometry, controller).
 import type { FrameLoopHandle, Gpu, Surface, Timer } from 'vgpu'
-import type { OrbitPose } from '../camera'
+import type { OrbitPose, ViewProjection } from '../camera'
 import type { MapCamera, MapLayout, ProjectedMap } from '../map'
+import type { FlyPlan } from '../map-fly'
 import type { Renderer, SceneId, SkyImage } from '../renderer'
 import { resolveSettings, type Resolved } from '../settings/apply'
 import type { AutoState } from '../settings/auto'
@@ -54,7 +55,7 @@ export interface OrbitInput {
 }
 
 export interface Trip {
-  kind: 'fade' | 'ftl'
+  kind: 'fade' | 'ftl' | 'fly'
   t0: number
   from: SceneId
   to: SceneId
@@ -66,10 +67,12 @@ export interface Trip {
   done: Array<() => void>
 }
 
+/** A camera move on the map: pull-back from a body, or (reverse) the move-in to one. */
 export interface MapFly {
-  from: MapCamera
-  to: MapCamera
+  plan: FlyPlan
   t0: number
+  /** Played backwards: the plan runs body -> far view, the move goes far view -> body. */
+  reverse: boolean
 }
 
 export interface MapCache {
@@ -127,7 +130,16 @@ export interface AdapterState {
   cssW: number
   cssH: number
   approach: Approach | undefined
-  camFade: { from: SceneId; t0: number; pose: OrbitPose } | undefined
+  camFade:
+    | {
+        from: SceneId
+        t0: number
+        pose: OrbitPose
+        durS: number
+        /** The view the fading scene was drawn with: held while it fades into the map. */
+        view: ViewProjection | null
+      }
+    | undefined
   orbitInput: OrbitInput
   pointers: Map<number, { x: number; y: number }>
   dragLast: { x: number; y: number; t: number } | null
@@ -166,6 +178,20 @@ export interface AdapterState {
   ensureTextures: (id: SceneId) => Promise<void>
   overZoom: number
   overZoomT: number
+  /** When the current scroll-out burst started (ms), and the log speed it had (1/s) for the pull-back. */
+  overZoomT0: number
+  mapFlyV0: number
+  /** A body has been framed since load: the map opens around the last one, not on the overview. */
+  visited: boolean
+  /** The body the map camera is centred on after a pull-back (null = the fitted overview). */
+  mapHome: BodyId | null
+  /**
+   * The body a map move leaves or enters, the focus-scene pose its tile is drawn with (null = the
+   * scene's live default pose) and the camera distance that frames it.
+   */
+  mapFocus: { id: BodyId; pose: OrbitPose | null; dist: number } | null
+  /** When a deep zoom last asked to enter a body (ms). */
+  mapEnterAt: number
   tickAuto: (now: number) => void
   mapApi: MapApi
   orbitApi: OrbitApi
@@ -306,6 +332,12 @@ function createState(
     ensureTextures: () => Promise.resolve(),
     overZoom: 0,
     overZoomT: 0,
+    overZoomT0: 0,
+    mapFlyV0: 0,
+    visited: false,
+    mapHome: null,
+    mapEnterAt: -1e9,
+    mapFocus: null,
   } as unknown as AdapterState
 }
 

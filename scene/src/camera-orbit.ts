@@ -43,7 +43,8 @@ export function approachKind(id: string): 'orbit' | 'sun' | null {
   return null
 }
 
-function sphericalDir(az: number, el: number): V3 {
+/** Unit direction from a body to the camera of an orbit pose (the body is at the origin). */
+export function sphericalDir(az: number, el: number): V3 {
   const ce = Math.cos(el)
   return [Math.sin(az) * ce, Math.sin(el), Math.cos(az) * ce]
 }

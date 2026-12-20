@@ -7,6 +7,9 @@ import { MAX_EL, insetAt, measureCss } from './adapter-orbit-view'
 
 const ZOOM_OUT_TO_MAP = 0.45
 const ZOOM_OUT_RESET_MS = 700
+// Bounds of the scroll speed handed to the pull-back (log-distance per second).
+const PULL_SPEED_MIN = 0.6
+const PULL_SPEED_MAX = 2.4
 // Map drag sensitivity (radians per CSS px).
 const MAP_YAW_SENS = 0.005
 const MAP_PITCH_SENS = 0.004
@@ -105,9 +108,14 @@ function pushOut(s: AdapterState, factor: number, now: number, atLimit: boolean)
     return
   }
   if (now - s.overZoomT > ZOOM_OUT_RESET_MS) s.overZoom = 0
+  if (s.overZoom === 0) s.overZoomT0 = now
   s.overZoomT = now
   s.overZoom += Math.log(factor)
   if (s.overZoom < ZOOM_OUT_TO_MAP) return
+  // The pull-back leaves at the speed the scroll had (log-distance per second), so it reads as the
+  // same movement carrying on instead of a new one starting.
+  const burstS = Math.max((now - s.overZoomT0) / 1000, 0.15)
+  s.mapFlyV0 = clamp(s.overZoom / burstS, PULL_SPEED_MIN, PULL_SPEED_MAX)
   s.overZoom = 0
   releasePointers(s)
   s.controller.setCameraMode('map')

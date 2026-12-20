@@ -101,6 +101,12 @@ export interface MapRenderState {
   bodies: MapRenderBody[]
   /** World orbits: 2 vec4f per body (centre + d, orbit type + phase) (scene/src/map.ts). */
   orbits: Float32Array<ArrayBuffer>
+  /**
+   * The body the map camera is leaving or entering: its tile is lit and viewed like its focus scene
+   * (the scene's orbit pose `az`/`el`, its fixed Sun) by `w` (0..1), so the crossfade between the
+   * two draws one body, not two.
+   */
+  focus?: { id: string; az: number; el: number; w: number }
   /** Map camera: world position, rotation rows of world->view, distance and focal length. */
   cam: {
     pos: [number, number, number]

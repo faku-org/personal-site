@@ -68,15 +68,28 @@ function ctlArrive(s: AdapterState, b: BodyId, o?: TravelOptions) {
   return s.tripApi.startTrip(b, o, true)
 }
 
-function cameraFadeFor(s: AdapterState, from: SceneId) {
+// The focus view fades into the map faster than into another view: the map pulls away from the body
+// at once, so a slow fade would show the focus scene's body next to a smaller map one.
+const CAM_FADE_S = 0.6
+const MAP_FADE_S = 0.3
+
+function cameraFadeFor(s: AdapterState, from: SceneId, to: CameraMode) {
   const on = s.ready && s.R.sceneEnabled && s.loop && !s.trip && !isReduced(s)
-  return on ? { from, t0: performance.now(), pose: s.orbitApi.orbitPoseFor(from) } : undefined
+  if (!on) return undefined
+  const durS = to === 'map' ? MAP_FADE_S : CAM_FADE_S
+  const now = performance.now()
+  // Into the map the scene keeps its framing (panel inset included) while it fades: the map's first
+  // frames are built to match it, and the inset glide would move and grow the body under them.
+  const view = to === 'map' ? s.orbitApi.viewAt(now, from) : null
+  return { from, t0: now, pose: s.orbitApi.orbitPoseFor(from), durS, view }
 }
 
 function ctlSetCameraMode(s: AdapterState, m: CameraMode) {
   if (m === s.cameraMode) return
   const from = framed(s)
-  s.camFade = cameraFadeFor(s, from)
+  // Where the focus view drew the body, measured before the switch: the pull-back starts there.
+  const disc = m === 'map' && !s.trip ? s.geometryApi.canvasDisc() : null
+  s.camFade = cameraFadeFor(s, from, m)
   s.overZoom = 0
   s.cameraMode = m
   // An arrival heading into the map now heads into the body (or back), whichever is framed.
@@ -84,13 +97,14 @@ function ctlSetCameraMode(s: AdapterState, m: CameraMode) {
   if (m !== 'map') {
     s.mapHighlight = null
     s.mapFly = null
+    s.mapFocus = null
     s.mapVelYaw = 0
     s.mapVelPitch = 0
   }
   s.mapDrag = null
   if (m === 'map') {
     void s.ensureTextures('map')
-    s.mapApi.startFly(s.trip ? s.trip.toBody : s.body)
+    s.mapApi.startFly(s.trip ? s.trip.toBody : s.body, disc)
   }
   s.emit({ type: 'camera', mode: m })
   if (isReduced(s)) s.tripApi.renderStillOnce()

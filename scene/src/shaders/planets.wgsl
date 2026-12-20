@@ -80,6 +80,7 @@ const GAIN_NEPTUNE: f32 = 1.0;
 const GAIN_MOON: f32 = 1.0;
 const SUN_LIT: f32 = 1.9; // base irradiance on the surface before radiance
 const NIGHT_AMBIENT: f32 = 0.0;   // night side is black: only the atmosphere rim glows
+const JSHINE: f32 = 0.05;         // Jupiter-shine on the moons' side facing Jupiter
 const EARTHSHINE: f32 = 0.013;    // Luna night side (blue-ish)
 
 // Height-map relief: slope = RELIEF * dh/du / (2 pi cos(lat)); higher = deeper.
@@ -998,7 +999,16 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f, pixAng: f32, mu: f32, dist: f32) -> 
     let pWorld = wc + nw * moonRad(k);
     let pixFootM = pixAng * bestT / max(mum, 0.25);
     li = li * moonShadowOnMoon(pWorld, k, t, L, pixFootM);
-    let moonCol = (alb * (li * SUN_LIT + NIGHT_AMBIENT)) * params.radiance * 0.35;
+    // Jupiter-shine: light Jupiter reflects onto the moon's side facing it.
+    let pc = vec3f(0.0);
+    let toJ = normalize(pc - wc);
+    let facing = max(dot(nw, toJ), 0.0);
+    let phaseJ = 0.5 + 0.5 * dot(-toJ, L);
+    let jshine = JSHINE * facing * phaseJ;
+    // Faint unlit-limb rim so the disc never vanishes against the sky.
+    let rim = pow(1.0 - mum, 3.0) * 0.012 * SUN_LIT;
+    let moonCol =
+      (alb * (li * SUN_LIT + NIGHT_AMBIENT + jshine * SUN_LIT) + rim) * params.radiance * 0.35;
     col = mix(col, moonCol, moonC);
     haze = haze * (1.0 - moonC);
     occl = occl * (1.0 - moonC) + moonC;

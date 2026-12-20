@@ -7,7 +7,13 @@ import {
   type RefObject,
   type SetStateAction,
 } from 'react'
-import type { BodyId, FallbackReason, SceneController, SceneEvent } from '@site/scene/api'
+import type {
+  BodyId,
+  FallbackReason,
+  SceneController,
+  SceneEvent,
+  TravelMode,
+} from '@site/scene/api'
 import type { L } from '../i18n/types'
 import { attachSpaceAudio, uiTick } from './audio'
 import { loadScene, useScene, useSceneEvents } from './scene'
@@ -167,20 +173,24 @@ export function useTravelActions(
   setPanelOpen: Dispatch<SetStateAction<boolean>>,
   setStartHint: Dispatch<SetStateAction<boolean>>,
 ) {
-  const travel = useCallback(
-    (to: BodyId) => {
+  const go = useCallback(
+    (to: BodyId, mode?: TravelMode) => {
       if (!scene) return
       setStartHint(false)
       setPanelOpen(false)
-      void scene.travelTo(to)
+      void scene.travelTo(to, mode ? { mode } : undefined)
     },
     [scene, setPanelOpen, setStartHint],
   )
+  const travel = useCallback((to: BodyId) => go(to), [go])
+  // The navigation menu is the one place the warp bubble plays: every other way of moving (a map
+  // click, arrows, the panel) is a camera move or a crossfade.
+  const menuTravel = useCallback((to: BodyId) => go(to, 'ftl'), [go])
   const showMap = useCallback(() => {
     setPanelOpen(false)
     scene?.setCameraMode('map')
   }, [scene, setPanelOpen])
-  return { travel, showMap }
+  return { travel, menuTravel, showMap }
 }
 
 /** The stop lives in the URL hash, so a stop can be shared and Back leaves the site normally. */
@@ -376,7 +386,7 @@ export function useSpaceShell() {
   useInitialRoute(scene)
   const still = view.fallback !== null
   const { mapShown, showIntro, enter, openIntro } = useIntroFlow(scene, view, still)
-  const { travel, showMap } = useTravelActions(scene, setPanelOpen, setStartHint)
+  const { travel, menuTravel, showMap } = useTravelActions(scene, setPanelOpen, setStartHint)
   useHashSync(scene, view)
   useSceneEventsBridge(scene, travel, setPanelOpen)
   const trip = view.trip !== null
@@ -421,6 +431,7 @@ export function useSpaceShell() {
     enter,
     openIntro,
     travel,
+    menuTravel,
     showMap,
     closePanel,
     skipTravel,

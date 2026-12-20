@@ -14,7 +14,8 @@ const STORY_MIN_MS = 1500
  */
 export default function TravelOverlay({ trip, onSkip }: { trip: Trip | null; onSkip: () => void }) {
   const { locale, t } = useLocale()
-  if (!trip) return null
+  // A move-in on a body from the map is the camera itself: no overlay over it.
+  if (!trip || trip.mode === 'fly') return null
   const stop = stopById[trip.to]
   const long = trip.durationMs >= STORY_MIN_MS
   const story = long ? travelStories(stop, locale, 1)[0] : undefined

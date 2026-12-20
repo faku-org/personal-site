@@ -92,6 +92,7 @@ export default function SpaceShell() {
   const {
     view,
     travel,
+    menuTravel,
     stop,
     still,
     showMap,
@@ -135,7 +136,7 @@ export default function SpaceShell() {
           mapMode={view.camera === 'map'}
           startHint={startHint && view.camera === 'map'}
           hidden={narrow && showPanel}
-          onTravel={travel}
+          onTravel={menuTravel}
           onMap={showMap}
           onIntro={openIntro}
           onHighlight={setHoverRoute}

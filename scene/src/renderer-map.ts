@@ -3,8 +3,9 @@
 // (sun/earth/planets/pulsar shaders with layer = 1), sorted back to front.
 import type * as V from 'vgpu'
 import { PLANET_BODY, PLANET_DIST, PULSAR, SUN } from './camera-scenes'
+import { sphericalDir } from './camera-orbit'
 import { CLEAR, PULSAR_THETA_E } from './renderer-const'
-import { LOOK, PLANET_SPIN, PLANET_SPIN0, PLANET_TILT } from './renderer-look'
+import { LOOK, PLANET_SPIN, PLANET_SPIN0, PLANET_TILT, SUN_DIR } from './renderer-look'
 import type { RendererState } from './renderer-state'
 import { SPIN_RATE } from './renderer-sun'
 import {
@@ -149,9 +150,25 @@ function dot3(a: readonly [number, number, number], b: readonly [number, number,
 const EARTH_NORTH = norm3([-0.2, 0.96, 0.2])
 const EARTH_PRIME = norm3(cross3([0, 0, 1], EARTH_NORTH).map((x) => -x) as [number, number, number])
 const EARTH_EAST = cross3(EARTH_NORTH, EARTH_PRIME)
+// The Earth scene's fixed Sun (renderer-cameras.ts earthCam.sun).
+const EARTH_SUN = norm3([1.0, 0.2, -0.5])
 const EARTH_V0 = norm3([0, 0.32, 3.75])
 const EARTH_SPIN0 =
   Math.atan2(dot3(EARTH_V0, EARTH_EAST), dot3(EARTH_V0, EARTH_PRIME)) - (18 * Math.PI) / 180
+
+/** Unit vector `w` of the way from `a` to `b` along the great circle (a and b are unit). */
+function slerp3(
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+  w: number,
+): [number, number, number] {
+  const d = Math.min(1, Math.max(-1, dot3(a, b)))
+  const th = Math.acos(d)
+  if (th < 1e-4) return norm3(a)
+  const sa = Math.sin((1 - w) * th) / Math.sin(th)
+  const sb = Math.sin(w * th) / Math.sin(th)
+  return norm3([a[0] * sa + b[0] * sb, a[1] * sa + b[1] * sb, a[2] * sa + b[2] * sb])
+}
 
 function setTileUniform(s: RendererState, st: RenderState, tile: MapTile) {
   const m = st.map
@@ -161,7 +178,17 @@ function setTileUniform(s: RendererState, st: RenderState, tile: MapTile) {
   // Per-body view basis: the tile camera looks at the body from the map camera's direction.
   const P = tile.world
   const toBody: [number, number, number] = [P[0] - cam.pos[0], P[1] - cam.pos[1], P[2] - cam.pos[2]]
-  const fwd = norm3(toBody)
+  let fwd = norm3(toBody)
+  // Light from the Sun at the world origin, in the body's world-aligned frame.
+  let toSun = norm3([-P[0], -P[1], -P[2]])
+  // The body the camera is leaving or entering is seen as its focus scene sees it (same view
+  // direction against the light and the spin axis, same Sun), blended in by the fly's closeness.
+  const focus = m.focus && m.focus.id === tile.id && m.focus.w > 0 ? m.focus : null
+  if (focus && (tile.kind === 'planet' || tile.kind === 'earth')) {
+    const v = sphericalDir(focus.az, focus.el)
+    fwd = slerp3(fwd, [-v[0], -v[1], -v[2]], focus.w)
+    toSun = slerp3(toSun, tile.kind === 'earth' ? EARTH_SUN : SUN_DIR, focus.w)
+  }
   const right = norm3(cross3(fwd, [0, 1, 0]))
   const up = cross3(right, fwd)
   const camPos = [-fwd[0] * D, -fwd[1] * D, -fwd[2] * D]
@@ -170,8 +197,6 @@ function setTileUniform(s: RendererState, st: RenderState, tile: MapTile) {
   const camFwd = [fwd[0], fwd[1], fwd[2], 0]
   const lens = [tile.lensX, tile.lensY, tile.lensZ, Math.max(tile.opacity, 1e-3)]
   const t = st.time
-  // Light from the Sun at the world origin, in the body's world-aligned frame.
-  const toSun = norm3([-P[0], -P[1], -P[2]])
   const sunDir = [toSun[0], toSun[1], toSun[2], 0]
   if (tile.kind === 'sun') {
     // Match the Sun scene's exposure look under the map's composite exposure.

@@ -48,6 +48,7 @@ html[data-wiki] body::-webkit-scrollbar,
   /* 1.4x leaves 20 % to spare on every side; 12 % down (17 % on screen) keeps the top covered. */
   transform: scale(1.4) translate(10%, 12%);
   opacity: 0.78;
+  filter: var(--bg-frost-md);
 }
 
 .wiki__ground {
@@ -240,6 +241,10 @@ html[data-wiki] body::-webkit-scrollbar,
 /* ─── Phone: topbar fits, index becomes a horizontal strip pinned under the bar, planet behind ─── */
 
 @media (max-width: 760px) {
+  .wiki__planet {
+    filter: var(--bg-frost-sm);
+  }
+
   .topbar {
     left: 12px;
     right: 4px;

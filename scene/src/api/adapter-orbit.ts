@@ -136,9 +136,10 @@ function attachCamera(s: AdapterState, st: RenderState, now: number): RenderStat
   const map: Partial<Record<SceneId, OrbitPose>> = {}
   for (const id of ids) map[id] = poseForScene(s, id, st, now)
   st.orbit = map
-  if (s.cameraMode === 'map') st.map = s.mapApi.current()
+  if (s.cameraMode === 'map' || st.a === 'map' || st.b === 'map') st.map = s.mapApi.current()
   const dominant: SceneId = st.b && st.mix > 0 ? st.b : st.a
-  st.view = viewAt(s, now, dominant)
+  const held = s.camFade?.view
+  st.view = held && !s.trip && st.a === s.camFade?.from ? held : viewAt(s, now, dominant)
   return st
 }
 

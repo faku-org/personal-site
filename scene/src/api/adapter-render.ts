@@ -107,7 +107,27 @@ function makeSurface(s: AdapterState) {
   })
 }
 
-async function loadTexture(s: AdapterState, key: TexKey) {
+// Textures can be requested before startRenderer finishes (a deep link or a trip queued during
+// boot): decode in parallel, then wait for the renderer so the upload is never dropped.
+const rendererWaiters = new WeakMap<AdapterState, Array<() => void>>()
+
+function waitForRenderer(s: AdapterState): Promise<void> {
+  if (s.renderer || s.disposed || s.failed) return Promise.resolve()
+  return new Promise((resolve) => {
+    const list = rendererWaiters.get(s) ?? []
+    list.push(resolve)
+    rendererWaiters.set(s, list)
+  })
+}
+
+function wakeRendererWaiters(s: AdapterState) {
+  const list = rendererWaiters.get(s)
+  if (!list) return
+  rendererWaiters.delete(s)
+  for (const wake of list) wake()
+}
+
+async function loadTexture(s: AdapterState, key: TexKey): Promise<boolean> {
   if (key === 'earth') {
     const e = await decodeTexture({
       kind: 'earth',
@@ -115,24 +135,35 @@ async function loadTexture(s: AdapterState, key: TexKey) {
       night: EARTH_URLS.night,
       ocean: EARTH_URLS.ocean,
     })
-    if (s.disposed) return
-    if (e.kind === 'earth') s.renderer?.setEarthImages(e)
-    return
+    await waitForRenderer(s)
+    if (s.disposed || !s.renderer) return false
+    if (e.kind === 'earth') {
+      s.renderer.setEarthImages(e)
+      return true
+    }
+    return false
   }
   if (key === 'clouds') {
     const c = await decodeTexture({ kind: 'grey', url: EARTH_URLS.clouds })
-    if (s.disposed) return
-    if (c.kind === 'grey') s.renderer?.setEarthClouds(c)
-    return
+    await waitForRenderer(s)
+    if (s.disposed || !s.renderer) return false
+    if (c.kind === 'grey') {
+      s.renderer.setEarthClouds(c)
+      return true
+    }
+    return false
   }
   const k = key.slice('planet:'.length) as PlanetTexKey
   const im = await decodeTexture({ kind: 'rgba', url: PLANET_URLS[k] })
-  if (s.disposed) return
+  await waitForRenderer(s)
+  if (s.disposed || !s.renderer) return false
   if (im.kind === 'rgba') {
-    s.renderer?.setPlanetImages({
+    s.renderer.setPlanetImages({
       [k]: { width: im.width, height: im.height, rgba: im.rgba, mips: im.mips },
     })
+    return true
   }
+  return false
 }
 
 const texturedScenes = new WeakMap<AdapterState, Set<SceneId>>()
@@ -169,8 +200,8 @@ async function ensureTextures(s: AdapterState, id: SceneId): Promise<void> {
       const run = async () => {
         if (s.disposed || s.texLoaded.has(key)) return
         try {
-          await loadTexture(s, key)
-          if (!s.disposed) s.texLoaded.add(key)
+          const applied = await loadTexture(s, key)
+          if (applied && !s.disposed) s.texLoaded.add(key)
         } catch (e) {
           console.error(`[scene] texture ${key}`, e)
         }
@@ -245,7 +276,23 @@ function finishStartup(s: AdapterState) {
 function startFailure(s: AdapterState, err: unknown) {
   console.error('[scene]', err)
   s.failed = { reason: 'error', message: (err as Error)?.message ?? String(err) }
+  wakeRendererWaiters(s)
   s.store.setSystem({ webgpu: false })
+}
+
+// Request the framed scene's maps on first use, whatever path entered it (map, route link, trip).
+const requestedScenes = new WeakMap<AdapterState, Set<SceneId>>()
+
+function requestSceneTextures(s: AdapterState, id: SceneId) {
+  if (s.disposed) return
+  let set = requestedScenes.get(s)
+  if (!set) {
+    set = new Set()
+    requestedScenes.set(s, set)
+  }
+  if (set.has(id)) return
+  set.add(id)
+  void ensureTextures(s, id).catch((e) => console.error('[scene] textures', e))
 }
 
 async function startRenderer(s: AdapterState) {
@@ -255,6 +302,7 @@ async function startRenderer(s: AdapterState) {
     reportLoading(s, 'engine', 0.65)
     if (s.disposed) {
       g.dispose()
+      wakeRendererWaiters(s)
       return
     }
     s.gpu = g
@@ -266,12 +314,20 @@ async function startRenderer(s: AdapterState) {
     makeSurface(s)
     if (!s.surface) throw new Error('no surface')
     reportLoading(s, 'shaders', 0.15)
-    s.renderer = createRenderer(vgpu, g, shaders, {
+    const renderer = createRenderer(vgpu, g, shaders, {
       size: targetSize(s, s.R.render.dprCap),
       timer: s.gpuTimer,
       config: s.R.render,
     })
-    await s.renderer.prewarm(s.surface, firstScenes(s))
+    s.renderer = renderer
+    const drawFrame = renderer.render
+    renderer.render = (f, out, st) => {
+      requestSceneTextures(s, st.a)
+      if (st.b) requestSceneTextures(s, st.b)
+      return drawFrame(f, out, st)
+    }
+    wakeRendererWaiters(s)
+    await renderer.prewarm(s.surface, firstScenes(s))
     reportLoading(s, 'first-frame', 0.3)
     finishStartup(s)
   } catch (err) {
