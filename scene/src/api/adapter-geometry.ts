@@ -7,6 +7,8 @@ import { framed, type AdapterState } from './adapter-state'
 export interface GeometryApi {
   bodyScreen: () => ScreenCircle | null
   bodyScreenCircle: (b: BodyId) => ScreenCircle | null
+  /** The framed body's disc as last drawn, canvas-relative px (null off the live focus view). */
+  canvasDisc: () => ScreenCircle | null
 }
 
 // STUB: apparent radius of the framed body as a fraction of the canvas height, from the renderer's
@@ -41,6 +43,12 @@ function bodyScreen(s: AdapterState): ScreenCircle | null {
   return { x: box.left + c.x, y: box.top + c.y, r: c.r }
 }
 
+function canvasDisc(s: AdapterState): ScreenCircle | null {
+  if (!s.canvas || s.trip || !s.ready || !s.R.sceneEnabled || s.cameraMode === 'map') return null
+  const c = screenSource(s)?.getBodyScreen?.()
+  return c ? { x: c.x, y: c.y, r: c.r } : null
+}
+
 function mapBodyCircle(
   s: AdapterState,
   box: { left: number; top: number; w: number; h: number },
@@ -49,7 +57,7 @@ function mapBodyCircle(
   const m = s.mapApi.layoutFor(box.w, box.h)
   const body = m.layout.bodies.find((x) => x.id === b)
   if (!body || !body.visible) return null
-  if (s.mapApi.flyU() < 0.65) return null
+  if (s.mapFly && s.mapApi.flyU() < 0.65) return null
   // Projected layout already includes the 3D camera.
   return { x: box.left + body.x, y: box.top + body.y, r: body.r }
 }
@@ -90,5 +98,6 @@ export function createGeometryApi(s: AdapterState): GeometryApi {
   return {
     bodyScreen: () => bodyScreen(s),
     bodyScreenCircle: (b) => bodyScreenCircle(s, b),
+    canvasDisc: () => canvasDisc(s),
   }
 }

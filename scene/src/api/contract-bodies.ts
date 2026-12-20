@@ -35,10 +35,19 @@ export const BODY_IDS: readonly BodyId[] = [
  */
 export type CameraMode = 'map' | 'focus' | 'orbit'
 
-/** How a trip is drawn. `ftl` = warp bubble; `fade` = crossfade (skip-travel or reduced motion); `cut` = poster swap. */
-export type TravelMode = 'ftl' | 'fade' | 'cut'
+/**
+ * How a trip is drawn. `ftl` = warp bubble; `fly` = the map camera moves in on the body, then a short
+ * crossfade into its scene; `fade` = crossfade (skip-travel or reduced motion); `cut` = poster swap.
+ */
+export type TravelMode = 'ftl' | 'fly' | 'fade' | 'cut'
 
 export interface TravelOptions {
+  /**
+   * Ask for a drawing mode. Without it a trip from the map is a `fly`, an arrival is `ftl` and any
+   * other trip is a `fade`: the warp bubble only plays when the caller (the navigation menu) asks.
+   * Falls back to `fade` when the mode cannot be drawn (`fly` off the map, reduced motion).
+   */
+  mode?: TravelMode
   /** Total trip length in ms for `ftl` trips (default 6500, minimum 2500). */
   durationMs?: number
   /** Ignore the trip and arrive now (same as `setBody`). */

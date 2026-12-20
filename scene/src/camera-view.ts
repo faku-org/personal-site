@@ -86,3 +86,24 @@ export function zoomBounds(
   const min = Math.max(1.5, Math.sqrt(1 + ((fitR * f) / Math.max(allowed, 1e-3)) ** 2))
   return { min: Math.min(min, D0), max }
 }
+
+/**
+ * Where a scene frames its body at the default pose, in canvas CSS px (y down): the disc of the body
+ * (the scene's `r` in units of its own radius is 1) with the given inset. Null for scenes without a
+ * body (the FTL tunnel).
+ */
+export function focusDisc(
+  id: string,
+  cssW: number,
+  cssH: number,
+  inset: ViewInsets = {},
+): { x: number; y: number; r: number } | null {
+  const fov = sceneBaseFov(id)
+  if (fov <= 0) return null
+  const W = Math.max(cssW, 1)
+  const H = Math.max(cssH, 1)
+  const view = computeView(id, W, H, inset)
+  const D0 = sceneDefaultOrbit(id, 0).dist
+  const r0 = ((H / 2) * (1 / Math.sqrt(Math.max(D0 * D0 - 1, 1e-6)))) / tanOf(fov)
+  return { x: (view.lensX + 1) * 0.5 * W, y: (1 - view.lensY) * 0.5 * H, r: r0 / view.fit }
+}

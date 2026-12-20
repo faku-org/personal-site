@@ -56,7 +56,7 @@ export const PLANET_FILES: Record<PlanetTexKey, string> = {
   ioTex: 'io_albedo.jpg',
   europaTex: 'europa_albedo.jpg',
   ganymedeTex: 'ganymedes_albedo.jpg',
-  callistoTex: 'callisto_albedo.jpg',
+  callistoTex: 'calisto_albedo.jpg',
 }
 
 // Planet maps: colour = sRGB, height/clouds = linear.

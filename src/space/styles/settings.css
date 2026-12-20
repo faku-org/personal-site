@@ -18,7 +18,9 @@
 
 /* The world dims behind a modal; the modal itself paints nothing. */
 .settings::backdrop {
-  background: color-mix(in srgb, var(--color-sky) 80%, transparent);
+  background: color-mix(in srgb, var(--color-sky) 60%, transparent);
+  backdrop-filter: var(--bg-frost-md);
+  -webkit-backdrop-filter: var(--bg-frost-md);
   animation: fade-in var(--dur-panel) var(--ease-out);
 }
 

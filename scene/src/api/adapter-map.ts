@@ -1,6 +1,5 @@
 // System-map state of the scene controller: camera cache, orbit fly, moon reveal and hit tests.
 import { clamp } from '../camera'
-import { PLANET_BODY, PLANET_DIST, PULSAR, SUN } from '../camera-scenes'
 import {
   MAP_PITCH_MAX,
   MAP_PITCH_MIN,
@@ -8,16 +7,24 @@ import {
   mapHit,
   mapIndexOf,
   mapUniform,
-  mapWorldOf,
   overviewCamera,
   panMapCamera,
   projectMap,
   zoomMapCamera,
-  type MapCamera,
 } from '../map'
+import { mapZoomEnterBody, type ScreenDisc } from '../map-fly'
 import type { MapRenderState } from '../renderer'
 import type { BodyId } from './contract'
 import type { AdapterState, MapCache } from './adapter-state'
+import {
+  flyProgress,
+  mapFocusFor,
+  mapHomeCamera,
+  startMapFly,
+  startMapMoveIn,
+  stepMapFly,
+} from './adapter-map-fly'
+import { canvasBox, cloneCam, noteMapChange, sameCam } from './adapter-map-util'
 
 export interface MapApi {
   moonWanted: () => boolean
@@ -32,39 +39,13 @@ export interface MapApi {
   pan: (fromX: number, fromY: number, toX: number, toY: number) => boolean
   commitCamera: () => void
   cancelFly: () => void
-  startFly: (body: BodyId) => void
+  startFly: (body: BodyId, disc: ScreenDisc | null) => void
+  startMoveIn: (body: BodyId) => number | null
   flyU: () => number
 }
 
-const FLY_S = 2.4
-
-function cloneCam(cam: MapCamera): MapCamera {
-  return { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, target: [...cam.target] }
-}
-
-function sameCam(a: MapCamera, b: MapCamera): boolean {
-  return (
-    a.yaw === b.yaw &&
-    a.pitch === b.pitch &&
-    a.dist === b.dist &&
-    a.target[0] === b.target[0] &&
-    a.target[1] === b.target[1] &&
-    a.target[2] === b.target[2]
-  )
-}
-
-function easeInOutCubic(u: number): number {
-  return u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2
-}
-
-function sceneDistRadii(id: BodyId): number {
-  if (id === 'sol') return SUN.dist
-  if (id === 'pulsar') return PULSAR.dist
-  if (id === 'tierra') return 3.75
-  if (id === 'salto') return 6
-  const index = PLANET_BODY[id]
-  return index === undefined ? 1 : PLANET_DIST[index]!
-}
+/** A zoom-in that enters a body asks the host once; it is not repeated for this long (ms). */
+const ENTER_COOLDOWN_MS = 1500
 
 function mapMoonWanted(s: AdapterState) {
   const near = (b: BodyId | null) => b === 'tierra' || b === 'luna'
@@ -83,7 +64,7 @@ function mapLayoutFor(s: AdapterState, w: number, h: number): MapCache {
   let c = s.mapCache
   const overview = c && c.w === W && c.h === H ? c.overview : overviewCamera(W, H)
   if (!s.mapCamMoved && !s.mapFly && (s.mapCamW !== W || s.mapCamH !== H)) {
-    s.mapCam = cloneCam(overview)
+    s.mapCam = cloneCam(mapHomeCamera(s, overview))
     s.mapCamW = W
     s.mapCamH = H
   }
@@ -115,25 +96,6 @@ function mapLayoutFor(s: AdapterState, w: number, h: number): MapCache {
     s.mapCache = c
   }
   return c
-}
-
-function noteMapChange(s: AdapterState) {
-  s.emit({ type: 'map-pan', y: 0 })
-  if (!s.loop) s.tripApi.renderStillOnce()
-}
-
-function canvasBox(s: AdapterState) {
-  if (!s.canvas) return null
-  // Layout box without the inset translate (offset* and client* ignore transforms).
-  let left = s.canvas.offsetLeft
-  let top = s.canvas.offsetTop
-  const parent = s.canvas.offsetParent
-  if (parent) {
-    const p = parent.getBoundingClientRect()
-    left += p.left
-    top += p.top
-  }
-  return { left, top, w: s.canvas.clientWidth, h: s.canvas.clientHeight }
 }
 
 function mapLayoutNow(s: AdapterState): MapCache {
@@ -174,7 +136,18 @@ function zoomMapBy(s: AdapterState, factor: number, clientX?: number, clientY?: 
   s.mapCam = next
   if (!changed) return false
   commitMapCamera(s)
+  if (factor < 1) enterZoomedBody(s, m.w, m.h, cursor)
   return true
+}
+
+/** A zoom-in that fills the view with one body picks it, like a click (the host travels there). */
+function enterZoomedBody(s: AdapterState, w: number, h: number, cursor: [number, number] | null) {
+  const now = performance.now()
+  if (s.trip || now - s.mapEnterAt < ENTER_COOLDOWN_MS) return
+  const body = mapZoomEnterBody(s.mapCam, w, h, cursor, mapMoonWanted(s) ? undefined : 'luna')
+  if (!body) return
+  s.mapEnterAt = now
+  s.emit({ type: 'pick', body, circle: s.geometryApi.bodyScreenCircle(body) })
 }
 
 /** Grab-pan from one client point to another. */
@@ -194,74 +167,10 @@ function panMap(s: AdapterState, fromX: number, fromY: number, toX: number, toY:
   return true
 }
 
-function startMapFly(s: AdapterState, body: BodyId) {
-  const box = canvasBox(s)
-  const w = Math.max(box?.w || s.cssW || 1, 1)
-  const h = Math.max(box?.h || s.cssH || 1, 1)
-  const to = overviewCamera(w, h)
-  s.mapCamW = w
-  s.mapCamH = h
-  s.mapCamMoved = false
-  s.mapVelYaw = 0
-  s.mapVelPitch = 0
-  s.mapCache = null
-  if (s.R.motion === 'reduced') {
-    s.mapCam = cloneCam(to)
-    s.mapFly = null
-    return
-  }
-  const wb = mapWorldOf(body)
-  const from = clampMapCamera(
-    {
-      yaw: to.yaw,
-      pitch: to.pitch,
-      target: [wb.pos[0], 0, wb.pos[2]],
-      dist: sceneDistRadii(body) * wb.radius,
-    },
-    to.dist,
-  )
-  s.mapCam = from
-  s.mapFly = { from, to, t0: performance.now() }
-}
-
-function flyProgress(s: AdapterState): number {
-  if (!s.mapFly) return 1
-  return clamp((performance.now() - s.mapFly.t0) / (FLY_S * 1000), 0, 1)
-}
-
 function updateMapPan(s: AdapterState, dt: number) {
   if (s.cameraMode !== 'map') return
   if (s.mapFly) {
-    const fly = s.mapFly
-    const u = flyProgress(s)
-    const e = easeInOutCubic(u)
-    const from = fly.from
-    const to = fly.to
-    const dist = Math.exp(Math.log(from.dist) + (Math.log(to.dist) - Math.log(from.dist)) * e)
-    // The target follows the distance, not the time: while the camera is still close the body
-    // stays centred, and the view slides to the system centre only as it opens up.
-    const k = to.dist !== from.dist ? clamp((dist - from.dist) / (to.dist - from.dist), 0, 1) : e
-    s.mapCam = {
-      yaw: to.yaw,
-      pitch: to.pitch,
-      dist,
-      target: [
-        from.target[0] + (to.target[0] - from.target[0]) * k,
-        0,
-        from.target[2] + (to.target[2] - from.target[2]) * k,
-      ],
-    }
-    if (u >= 1) {
-      s.mapCam = {
-        yaw: to.yaw,
-        pitch: to.pitch,
-        dist: to.dist,
-        target: [to.target[0], 0, to.target[2]],
-      }
-      s.mapFly = null
-      s.mapCamMoved = false
-    }
-    noteMapChange(s)
+    stepMapFly(s)
     return
   }
   if (s.mapDrag || s.pointers.size > 0) return
@@ -303,6 +212,7 @@ function currentMap(s: AdapterState): MapRenderState {
     bodies: m.projected.bodies,
     orbits: m.projected.orbits,
     cam: { ...m.projected.cam, time: s.simTime },
+    focus: mapFocusFor(s, m.cam.dist),
   }
 }
 
@@ -329,7 +239,8 @@ export function createMapApi(s: AdapterState): MapApi {
     pan: (fromX, fromY, toX, toY) => panMap(s, fromX, fromY, toX, toY),
     commitCamera: () => commitMapCamera(s),
     cancelFly: () => cancelMapFly(s),
-    startFly: (body) => startMapFly(s, body),
+    startFly: (body, disc) => startMapFly(s, body, disc),
+    startMoveIn: (body) => startMapMoveIn(s, body),
     flyU: () => flyProgress(s),
   }
 }

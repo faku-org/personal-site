@@ -85,30 +85,63 @@ visible = fade > 0.5
   `H` = cursor ray hit on `y = 0` (fallback: target): `target = H + (target - H) * k`, `dist *= k`.
   This keeps `H` fixed on screen.
 - Two fingers: centroid motion pans (same grab rule), distance change zooms.
+- Deep zoom into a body enters it (section 4).
 - Portrait vertical pan (`mapPanY`, `panMin`, `pannable`) is removed: `panMin` is always 0.
 
-## 4. Pull-back transition (#33)
+## 4. Camera moves: pull-back, move-in, entry (#33, #35, #36, #37, #41)
 
-Any switch to map mode from a framed body (scroll-out past the limit, the Map button, Esc) flies the
-map camera instead of cutting:
+Pure math in `scene/src/map-fly.ts`; the clock and the state in `scene/src/api/adapter-map-fly.ts`.
+Three moves share one plan type: `{ from, to, dur, v0 }` (cameras, seconds, log-distance speed in 1/s).
+
+**Close end of a move.** The camera that frames body `id` as a given screen disc
+(`mapFramingCamera(yaw, pitch, id, disc, w, h)`) solves `target` (on `y = 0`) and `dist` so the body
+projects to the same `x, y, r` (within 1 px). Its orientation is the far end's turned by
+`FLY_YAW_OFFSET = +0.45`, `FLY_PITCH_OFFSET = -0.2` (pitch floored at `MAP_PITCH_MIN`), so the camera
+arcs as it pulls away. The disc is the focus scene's: measured from the renderer when leaving a body,
+`focusDisc(scene, w, h)` (default pose, no inset) when entering one.
+
+**Far end.** `mapBodyView(id, overview)`: the overview orientation, `target` = the body's place on the
+ecliptic, `dist = clamp(3 * gap2, 0.3 * overview.dist, 0.85 * overview.dist)` with `gap2` the distance
+to the body's second-nearest neighbour (Luna counts only next to Earth). The map settles centred on the
+last body (`mapHome`); the fitted overview only before the first body is framed (`visited`), or after a
+resize that finds the camera unmoved.
+
+**Curve** (`flyCameraAt(plan, u)`):
 
 ```ts
-from = { yaw: overview.yaw, pitch: overview.pitch, target: pos(body) projected to y = 0,
-         dist: SCENE_DIST_RADII[body] * R_u(body) }   // sol 5.0, tierra 3.75, planets PLANET_DIST, pulsar 18, salto 6
-to   = overviewCamera(w, h)
-u    = clamp((now - t0) / 2.4 s, 0, 1); e = easeInOutCubic(u)
-dist   = exp(mix(log(from.dist), log(to.dist), e))
-k      = (dist - from.dist) / (to.dist - from.dist)   // target follows the distance, not e
+dur    = clamp(1.1 + 0.45 * |ln(to.dist / from.dist)|, 1.1, 3.2)          // s (flyDuration)
+dist   = exp(cubic Hermite on ln(dist): speed v0 * dur at u = 0, 0 at u = 1)   // |speed| <= 2.8 * |dl|
+k      = (dist - from.dist) / (to.dist - from.dist)       // target follows the distance, not the clock
 target = mix(from.target, to.target, k)
+yaw, pitch = mix(from, to, smoothstep(0.05, 0.95, u))
 ```
 
-- The existing 0.6 s scene-to-map crossfade stays; at `u = 0` the map shows the same body at the same
-  apparent size, so the crossfade only swaps lighting and the camera reads as one continuous pull-back.
-- Map labels are hidden (`bodyScreenCircle` returns null) while `u < 0.65`.
-- Any map input (drag, wheel zoom-in, pinch, key) during the fly ends it and keeps the current camera.
-  Wheel zoom-out is ignored during the fly, so the scroll that started it does not cut it.
-- Reduced motion: no fly, the overview at once.
-- Emit `map-pan` every frame of the fly so labels follow.
+**Pull-back** (switch to map from a framed body: scroll-out past the limit, the Map button, Esc).
+`from` = close end, `to` = `mapBodyView(body)`. `v0` is the speed of the scroll burst that triggered it
+(`mapFlyV0`), 0 for the button. The move waits `PULL_HOLD_S = 0.15 s` on the close camera, and the focus
+scene fades into the map over `MAP_FADE_S = 0.3 s` (other camera switches keep 0.6 s) with its view
+(lens, inset) frozen at the switch: the body is the same size and place in both, so the hand-off reads
+as one body. Map labels are hidden while `u < 0.65`. Map input during the fly ends it and keeps the
+camera; wheel zoom-out is ignored during it so the scroll that started it does not cut it.
+Reduced motion: no fly, the home view at once.
+
+**Move-in** (a map click, a list pick or a deep zoom while in the map: travel mode `'fly'`). The plan
+runs body -> current map camera and is played backwards (`reverse`), over `0.85 * flyDuration`, ending at
+`IN_END_SPEED = 0.9` 1/s so the camera is still moving when the crossfade takes over. The trip lasts
+`dur + FLY_FADE_LEAD_S (0.25 s)`; the last `FLY_FADE_S = 0.4 s` crossfade the map (`st.a = 'map'`) into
+the body's scene, the camera holding the close end for the lead. At the end the camera mode leaves the map.
+`TravelMode = 'ftl' | 'fly' | 'fade' | 'cut'`: without `opts.mode`, a trip from the map is a `fly`, an
+arrival is `ftl`, anything else a `fade`; `fly` falls back to `fade` off the map or in reduced motion.
+
+**FTL only from the menu.** The navigation menu (`menuTravel`) asks for `mode: 'ftl'`; map clicks, the
+route list and deep zoom ask for nothing and get the move-in.
+
+**Deep-zoom entry.** A zoom-in (wheel, `+`, pinch) that makes a body fill the view enters it like a
+click, once per `ENTER_COOLDOWN_MS = 1500`. `mapZoomEnterBody(cam, w, h, anchor, skip)`: the largest
+body whose apparent radius is at least `ENTER_FRAC = 0.2` of the canvas' short side and whose centre is
+on the canvas (zoom-to-cursor pins the ecliptic point under the cursor, so the body drifts away from it
+as it grows: the cursor is not required inside the disc; ties go to the body nearest the anchor).
+`ENTER_FRAC` sits above what any pull-back or move-in view shows, so browsing never triggers it.
 
 ## 5. Body tiles (#32)
 
@@ -117,6 +150,12 @@ target = mix(from.target, to.target, k)
 - Per-body basis: `fwdB = normalize(P_b - pos)`, `rightB = normalize(cross(fwdB, [0,1,0]))`,
   `upB = cross(rightB, fwdB)`; the tile shader camera is `camPos = -fwdB * tileDist` with that basis.
   Light: `sunDir = normalize(sunPos - P_b)` in the same world frame.
+- **Focus look.** The body a move leaves or enters (`MapRenderState.focus = { id, az, el, w }`) is viewed
+  and lit like its focus scene: for `w` of the way, `fwdB` and `sunDir` slerp to the scene's view
+  direction `sphericalDir(az, el)` (the scene's orbit pose: the live drifting default when entering, the
+  pose it had when leaving) and its fixed Sun (`SUN_DIR`, Earth's `[1, 0.2, -0.5]`). Ring angle, opening,
+  bands and moons then match the scene during the crossfade. `w = 1 - smoothstep(1.25, 3.2, camDist /
+  closeDist)` (`flyFocusWeight`), so it holds through the crossfade and releases as the camera opens up.
 - Tile half-size `pad * rShow` with pads covering what each shader draws: sol 4.0, tierra 1.7,
   planets 1.6, saturno 2.7 (rings), pulsar 9 (beams; map `beamLen` 7).
 - **Radial fade from the unclipped geometry** instead of the rectangular fade on the clipped viewport
