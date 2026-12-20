@@ -26,6 +26,8 @@ Faku's review after v0.7.0. Previous batches:
 - [x] [#20](https://github.com/faku-org/personal-site/issues/20) Wiki planet photos are lazy + sequential
       (low -> mid -> high only when device/network allows).
 
+- [x] [#30](https://github.com/faku-org/personal-site/issues/30) Tooling: linter migrado de ESLint a Oxlint (script `lint`, sin deps/config de ESLint).
+
 ## Pendiente / etapas
 
 - [ ] [#19](https://github.com/faku-org/personal-site/issues/19) Continue with the other stages (pending

@@ -5,7 +5,7 @@ Personal site of Facundo Presa — [facupresa.com](https://facupresa.com). A Vit
 ## Stack
 
 - Vite 7, React 19, TypeScript (strict), React Router
-- Bun for install, scripts and tests; oxfmt for formatting; ESLint for linting
+- Bun for install, scripts and tests; oxfmt for formatting; Oxlint for linting
 - Build-time SEO plugin (`vite-plugins/seo.ts`) that fills head tags, JSON-LD, prerendered routes, `sitemap.xml` and `llms-full.txt`
 
 ## Getting started
@@ -27,7 +27,7 @@ bun run dev:server     # local server workspace
 | `bun run build`        | Type-check and build to `dist/`                |
 | `bun run check`        | `typecheck` + `lint` + `format:check` + `test` |
 | `bun run typecheck`    | TypeScript project check                       |
-| `bun run lint`         | ESLint                                         |
+| `bun run lint`         | Oxlint                                         |
 | `bun run test`         | `bun test`                                     |
 | `bun run format`       | Format with oxfmt                              |
 | `bun run format:check` | Check formatting with oxfmt                    |
