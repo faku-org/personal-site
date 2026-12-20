@@ -163,7 +163,13 @@ export default function SpaceShell() {
 
         <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       </div>
-      <SpaceIntro mode={showIntro} sceneShown={mapShown} still={still} onEnter={enter} />
+      <SpaceIntro
+        mode={showIntro}
+        sceneShown={mapShown}
+        still={still}
+        loading={view.loading}
+        onEnter={enter}
+      />
     </>
   )
 }

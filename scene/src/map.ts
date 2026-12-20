@@ -222,6 +222,164 @@ export function mapHit(
   return hit
 }
 
+/** Free 3D camera of the system map: orbit angles around the map plane and zoom. */
+export interface MapCamera {
+  yaw: number
+  pitch: number
+  zoom: number
+}
+
+export const MAP_DEFAULT_CAMERA: MapCamera = { yaw: 0, pitch: 0, zoom: 1 }
+export const MAP_ZOOM_MIN = 0.72
+export const MAP_ZOOM_MAX = 2.4
+export const MAP_YAW_MAX = 0.85
+export const MAP_PITCH_MAX = 0.65
+
+export interface MapView {
+  right: [number, number, number]
+  up: [number, number, number]
+  fwd: [number, number, number]
+  dist: number
+  focal: number
+}
+
+/** Camera basis in the Y-up map world (px x right, y up, z toward the viewer). */
+export function mapView(cam: MapCamera, w: number, h: number): MapView {
+  const cy = Math.cos(cam.yaw)
+  const sy = Math.sin(cam.yaw)
+  const cp = Math.cos(cam.pitch)
+  const sp = Math.sin(cam.pitch)
+  // Camera sits on a sphere around the map centre and looks at it.
+  const dir: [number, number, number] = [sy * cp, sp, cy * cp]
+  const fwd: [number, number, number] = [-dir[0], -dir[1], -dir[2]]
+  const right: [number, number, number] = [cy, 0, -sy]
+  // up = right x fwd
+  const up: [number, number, number] = [
+    right[1] * fwd[2] - right[2] * fwd[1],
+    right[2] * fwd[0] - right[0] * fwd[2],
+    right[0] * fwd[1] - right[1] * fwd[0],
+  ]
+  const dist = 1.35 * Math.max(w, h, 1)
+  return { right, up, fwd, dist, focal: dist * cam.zoom }
+}
+
+export interface ProjectedMap {
+  layout: MapLayout
+  bodies: Array<{
+    id: BodyId
+    x: number
+    y: number
+    r: number
+    depth: number
+    z: number
+    sun: [number, number, number]
+  }>
+  orbits: Float32Array<ArrayBuffer>
+  cam: {
+    rowX: [number, number, number]
+    rowY: [number, number, number]
+    rowZ: [number, number, number]
+    dist: number
+    focal: number
+    cx: number
+    cy: number
+    panY: number
+    aspect: number
+    time: number
+  }
+}
+
+function orbitBuffer(layout: MapLayout): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(MAP_BODIES.length * 8)
+  const sun = layout.bodies[0]!
+  const earth = layout.bodies.find((b) => b.id === 'tierra')!
+  for (let i = 0; i < layout.bodies.length; i++) {
+    const b = layout.bodies[i]!
+    const c = b.orbit === 2 ? earth : sun
+    const o = i * 8
+    out[o] = b.x
+    out[o + 1] = b.y
+    out[o + 2] = c.x
+    out[o + 3] = c.y
+    out[o + 4] = b.rx
+    out[o + 5] = b.ry
+    out[o + 6] = b.orbit
+    out[o + 7] = b.r
+  }
+  return out
+}
+
+/**
+ * Project the base world layout through the movable 3D camera. Positions and radii are CSS px
+ * relative to the canvas; the Sun is the light for every body (computed in the same world frame).
+ */
+export function projectMap(
+  base: MapLayout,
+  cam: MapCamera,
+  panY: number,
+  w: number,
+  h: number,
+): ProjectedMap {
+  const view = mapView(cam, w, h)
+  const cx = w / 2
+  const cy = h / 2
+  const project = (wx: number, wy: number, z = 3) => {
+    const px = wx - cx
+    const py = -(wy + panY - cy)
+    const pz = z
+    const depth = Math.max(
+      view.dist + px * view.fwd[0] + py * view.fwd[1] + pz * view.fwd[2],
+      view.dist * 0.12,
+    )
+    const xv = px * view.right[0] + py * view.right[1] + pz * view.right[2]
+    const yv = px * view.up[0] + py * view.up[1] + pz * view.up[2]
+    const k = view.focal / depth
+    return { x: cx + xv * k, y: cy - yv * k, depth, k }
+  }
+  const sunWorld: [number, number, number] = [base.bodies[0]!.x, -base.bodies[0]!.y, 0]
+  const bodies: ProjectedMap['bodies'] = []
+  const projected: MapBody[] = []
+  for (const b of base.bodies) {
+    // A small world-depth layering keeps the composition readable from oblique angles.
+    const z = b.orbit === 0 ? 12 : b.orbit === 2 ? 26 : 0
+    const p = project(b.x, b.y, z)
+    const bodyWorld: [number, number, number] = [b.x, -b.y, z]
+    let lx = sunWorld[0] - bodyWorld[0]
+    let ly = sunWorld[1] - bodyWorld[1]
+    let lz = sunWorld[2] - bodyWorld[2]
+    const ll = Math.hypot(lx, ly, lz) || 1
+    lx /= ll
+    ly /= ll
+    lz /= ll
+    const r = Math.max(b.r * p.k, 2)
+    bodies.push({ id: b.id, x: p.x, y: p.y, r, depth: p.depth, z, sun: [lx, ly, lz] })
+    projected.push({ ...b, x: p.x, y: p.y, r })
+  }
+  return {
+    layout: {
+      ...base,
+      bodies: projected,
+      w,
+      h,
+      panMin: base.panMin,
+    },
+    bodies,
+    orbits: orbitBuffer(base),
+    cam: {
+      rowX: view.right,
+      rowY: view.up,
+      rowZ: view.fwd,
+      dist: view.dist,
+      focal: view.focal,
+      cx,
+      cy,
+      panY,
+      aspect: w / Math.max(h, 1),
+      time: 0,
+    },
+  }
+}
+
 export function mapIndexOf(body: BodyId | null | undefined): number {
   if (!body) return -1
   return MAP_BODIES.indexOf(body)

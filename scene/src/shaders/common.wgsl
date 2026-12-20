@@ -373,3 +373,110 @@ export fn starfieldDoppler(
   }
   return c * beam;
 }
+
+// --- Procedural galaxy backdrop -------------------------------------------------
+// Moderate Milky Way band with dust lanes and twinkling point stars. Used by the
+// system map and the body scenes' backgrounds (procedural, no sky-map texture).
+// Extensible: time drives twinkle/animation, px is the angular pixel footprint
+// (radians) for analytic pixel coverage, sigmaMul widens stars where the lens
+// compresses the mapping so they do not fall between pixels.
+fn galaxyStarLayer(
+  dir: vec3f, g: vec3f, cellRad: f32, prob: f32, seed: f32, sigma: f32, peak: f32,
+  px: f32, sigmaMul: f32, time: f32,
+) -> vec3f {
+  let n = max(round(TAU / cellRad), 8.0);
+  let dphi = TAU / n;
+  let m = max(round(2.0 / dphi), 4.0);
+  let dz = 2.0 / m;
+  let bi = floor((atan2(g.x, g.z) + 3.14159265) / dphi);
+  let bj = clamp(floor((g.y + 1.0) / dz), 0.0, m - 1.0);
+  // Around the grid pole the ring cells get narrow: look further along it.
+  let ni = select(1, 4, abs(g.y) > 0.985);
+  let s0 = sigma * sigmaMul;
+  let se2 = s0 * s0 + GAUSS_PX * px * px;
+  let amp = (s0 * s0) / se2;
+  let inv2 = 0.5 / se2;
+  let rmax2 = 6.25 * se2;
+  let haloR = max(s0 * 6.0, 1e-5);
+  var acc = vec3f(0.0);
+  for (var i = -ni; i <= ni; i = i + 1) {
+    let iu = bi + f32(i);
+    let iw = iu - n * floor(iu / n);
+    for (var j = -1; j <= 1; j = j + 1) {
+      let jj = bj + f32(j);
+      if (jj < 0.0 || jj > m - 1.0) {
+        continue;
+      }
+      let h = hash3(vec3f(iw, jj, seed));
+      if (h.z > prob) {
+        continue;
+      }
+      let mag = 0.015 + peak * pow(h.y, 8.0);
+      let h2 = hash2(vec2f(iw, jj) + vec2f(seed * 5.0, 17.0));
+      let h3 = hash2(vec2f(iw, jj) + vec2f(seed * 11.0, 3.0));
+      let zc = (jj + 0.12 + 0.76 * h2.y) * dz - 1.0;
+      let pc = (iu + 0.12 + 0.76 * h2.x) * dphi - 3.14159265;
+      let sc = sqrt(max(1.0 - zc * zc, 0.0));
+      let d = g - vec3f(sc * sin(pc), zc, sc * cos(pc));
+      let r2 = dot(d, d);
+      if (r2 > rmax2) {
+        continue;
+      }
+      // Gentle twinkle, each star at its own frequency and phase.
+      let tw = 0.82 + 0.18 * sin(time * (1.2 + 3.4 * h3.x) + TAU * h3.y);
+      let core = exp(-r2 * inv2);
+      var halo = 0.0;
+      if (peak > 0.9) {
+        halo = 0.03 * exp(-sqrt(r2) / haloR);
+      }
+      var col = blackbodyWB(starTemp(h.x), 6500.0);
+      col = mix(col, vec3f(1.0), 0.25 * smoothstep(0.5, 2.5, mag));
+      acc = acc + col * (mag * amp * tw * (core + halo));
+    }
+  }
+  return acc;
+}
+
+export fn galaxySky(dir: vec3f, time: f32, px: f32, sigmaMul: f32) -> vec3f {
+  let d = normalize(dir);
+  // Galactic frame: plane normal, in-plane longitude basis and the core direction.
+  let N = normalize(vec3f(0.76, 0.64, -0.06));
+  let E = normalize(cross(vec3f(0.0, 1.0, 0.0), N));
+  let F = cross(N, E);
+  let C0 = vec3f(-0.45, -0.62, -0.64);
+  let C = normalize(C0 - N * dot(C0, N));
+  let b = dot(d, N);
+  let lon = atan2(dot(d, F), dot(d, E));
+  let core = pow(max(dot(d, C), 0.0), 5.0);
+  // Band profile: moderate width, a little wider near the core; soft outer glow.
+  let w = 0.105 + 0.03 * core;
+  let bandEnv = exp(-(b * b) / (w * w));
+  let wideEnv = exp(-(b * b) / (0.26 * 0.26));
+  // Large-scale cloud structure along the band and finer clumps.
+  let c1 = fbm3(d * 3.2, 3);
+  let c2 = fbm3(d * 8.5 + vec3f(4.1, 1.7, 2.3), 3);
+  let cloud = smoothstep(-0.55, 0.55, c1) * (0.55 + 0.45 * smoothstep(-0.5, 0.5, c2));
+  // Dark dust lanes hugging the plane, warped so they snake along it.
+  let warp = fbm3(d * 5.0 + vec3f(2.0, 7.0, 1.0), 2);
+  let lanePos = b + warp * 0.035 * sin(lon * 1.3 + 0.6);
+  let lane = exp(-(lanePos * lanePos) / (0.035 * 0.035));
+  let dustN = fbm3(d * 11.0 + vec3f(9.0, 3.0, 5.0), 3);
+  let dust = smoothstep(0.05, 0.55, dustN) * lane;
+  let band = bandEnv * cloud * (1.0 - 0.62 * dust);
+  let haloBand = wideEnv * (0.35 + 0.25 * cloud) * (1.0 - 0.3 * dust);
+  // Colours: warm core, cooler outer arms.
+  let warm = mix(vec3f(0.60, 0.70, 0.95), vec3f(1.0, 0.82, 0.62), clamp(core * 1.35, 0.0, 1.0));
+  var col = spaceColor * 0.7;
+  col = col + warm * (band * (0.040 + 0.055 * core) + haloBand * 0.010);
+  // Faint emission knots along the band.
+  let knots = pow(max(c2, 0.0), 3.0) * bandEnv * (0.6 + 0.8 * core);
+  col = col + vec3f(0.72, 0.76, 0.95) * knots * 0.020;
+  // Point stars: dense faint dust + sparser brighter ones, gently twinkling.
+  let g = vec3f(dot(GRID_X, d), dot(GRID_Y, d), dot(GRID_Z, d));
+  let fp = max(px, 0.0);
+  let dens = 0.65 + 0.35 * bandEnv;
+  col = col + galaxyStarLayer(d, g, 0.060, 0.42 * dens, 1.0, 0.00105, 2.2, fp, sigmaMul, time);
+  col = col + galaxyStarLayer(d, g, 0.027, 0.50 * dens, 2.0, 0.00080, 0.85, fp, sigmaMul, time);
+  col = col + galaxyStarLayer(d, g, 0.014, 0.36 * dens, 3.0, 0.00058, 0.30, fp, sigmaMul, time);
+  return col;
+}

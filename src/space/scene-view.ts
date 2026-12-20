@@ -16,6 +16,11 @@ export interface Trip {
   startedAt: number
 }
 
+export interface SceneLoading {
+  step: 'engine' | 'shaders' | 'first-frame' | 'system'
+  progress: number
+}
+
 export interface SceneView {
   /** Where the camera is (the destination while travelling). */
   body: BodyId
@@ -29,6 +34,8 @@ export interface SceneView {
   painted: boolean
   /** The maps the system map shows are loaded (planets no longer placeholders). Stays true. */
   textures: boolean
+  /** Boot progress while the first frame is not on screen yet; null once it is painted. */
+  loading: SceneLoading | null
 }
 
 // One view store per page, fed by the controller's events from the moment it exists, so every
@@ -42,6 +49,7 @@ let view: SceneView = {
   fallback: null,
   painted: false,
   textures: false,
+  loading: null,
 }
 const viewListeners = new Set<() => void>()
 
@@ -83,8 +91,15 @@ export function trackView(scene: SceneController) {
       case 'camera':
         setView({ camera: e.mode })
         break
+      case 'loading':
+        // System texture loads on demand after boot do not reopen the boot cover state.
+        if (!(view.painted && e.step === 'system')) {
+          setView({ loading: { step: e.step, progress: e.progress } })
+        }
+        break
       case 'loaded':
-        setView(e.what === 'frame' ? { painted: true } : { textures: true })
+        if (e.what === 'frame') setView({ painted: true, loading: null })
+        else setView({ textures: true })
         break
       default:
         break

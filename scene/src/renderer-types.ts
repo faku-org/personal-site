@@ -44,6 +44,7 @@ export interface Shaders {
   ftlStars: V.ShaderSource
   ftlBg: V.ShaderSource
   map: V.ShaderSource
+  orbits: V.ShaderSource
   ftlBlur: V.ShaderSource
   haze: V.ShaderSource
   bloomDown: V.ShaderSource
@@ -73,6 +74,47 @@ export const PULSAR_DEFAULT_STATE: PulsarState = {
 
 export const PULSAR_K = 54000
 
+export interface MapRenderBody {
+  id: string
+  /** Projected centre and radius in CSS px relative to the canvas. */
+  x: number
+  y: number
+  r: number
+  /** Camera depth (CSS px): larger is farther; draw back to front. */
+  depth: number
+  /** Sun direction in view space (x right, y up, z toward viewer). */
+  sun: [number, number, number]
+  /** World height of the body over the map plane (parallax). */
+  z: number
+}
+
+export interface MapRenderState {
+  data: Float32Array<ArrayBuffer>
+  selected: number
+  highlight: number
+  moon: number
+  /** CSS canvas size and CSS top-left of the world (for projection inside the renderer). */
+  w: number
+  h: number
+  /** Projected bodies in MAP_BODIES order (CSS px). */
+  bodies: MapRenderBody[]
+  /** Base world layout for the orbit lines: 9 * 8 floats (see scene/src/map.ts). */
+  orbits: Float32Array<ArrayBuffer>
+  /** Map camera: rotation rows of world->view, camera distance and focal length. */
+  cam: {
+    rowX: [number, number, number]
+    rowY: [number, number, number]
+    rowZ: [number, number, number]
+    dist: number
+    focal: number
+    cx: number
+    cy: number
+    panY: number
+    aspect: number
+    time: number
+  }
+}
+
 export interface RenderState {
   time: number // seconds since start; frozen for still frames
   dt: number // seconds; 0 for still frames
@@ -93,6 +135,8 @@ export interface RenderState {
   orbit?: Partial<Record<SceneId, OrbitPose>>
   /** Off-axis principal point + framing zoom-out for the view inset. */
   view?: ViewProjection
+  /** CSS size of the canvas for exact screen circles when internal targets are scaled. */
+  css?: readonly [number, number]
   /** System map: packed layout buffer (scene/src/map.ts) and selected stop index. */
-  map?: { data: Float32Array<ArrayBuffer>; selected: number; highlight: number; moon: number }
+  map?: MapRenderState
 }

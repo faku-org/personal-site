@@ -2,6 +2,7 @@
 import type * as V from 'vgpu'
 import { CLEAR, FTL_EDGE_START } from './renderer-const'
 import { LOOK, blackbodyRGB } from './renderer-look'
+import { drawMapScene } from './renderer-map'
 import { computeScene, drawScene, spanOf } from './renderer-scene'
 import type { RendererState } from './renderer-state'
 import { PULSAR_K, type RenderState, type SceneId } from './renderer-types'
@@ -23,15 +24,27 @@ interface FrameCtx {
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 
+function drawSceneInto(
+  s: RendererState,
+  f: V.Frame,
+  id: SceneId,
+  target: V.Target,
+  st: RenderState,
+  name: string,
+) {
+  if (id === 'map') drawMapScene(s, f, target, st, name)
+  else drawScene(s, f, id, target, name)
+}
+
 function drawScenes(c: FrameCtx, ids: SceneId[], mixing: boolean) {
   const { s, f, st } = c
   const tg = s.tg
   if (!mixing) {
-    drawScene(s, f, ids[0]!, tg.scene, 'scene')
+    drawSceneInto(s, f, ids[0]!, tg.scene, st, 'scene')
     return
   }
-  drawScene(s, f, ids[0]!, tg.sceneA, 'scene-a')
-  drawScene(s, f, ids[1]!, tg.sceneB, 'scene-b')
+  drawSceneInto(s, f, ids[0]!, tg.sceneA, st, 'scene-a')
+  drawSceneInto(s, f, ids[1]!, tg.sceneB, st, 'scene-b')
   s.blend.set({ blend: { t: st.mix } })
   f.pass({ target: tg.scene, clear: CLEAR, ...spanOf(s, 'blend') }, (p) => p.draw(s.blend))
 }
@@ -135,7 +148,9 @@ function setCompositeParams(c: FrameCtx, bloomMix: number) {
 function updateBodyScreen(s: RendererState, out: V.Target, st: RenderState) {
   const raw = out as unknown as { dpr?: unknown }
   const dpr = typeof raw.dpr === 'number' && raw.dpr > 0 ? raw.dpr : 1
-  s.bodyScreen = s.cameras.computeBodyScreen(st, s.size[0] / dpr, s.size[1] / dpr)
+  const cssW = st.css ? st.css[0] : s.size[0] / dpr
+  const cssH = st.css ? st.css[1] : s.size[1] / dpr
+  s.bodyScreen = s.cameras.computeBodyScreen(st, cssW, cssH)
 }
 
 function runComposite(c: FrameCtx, bloomMix: number) {

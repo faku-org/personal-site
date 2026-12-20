@@ -204,6 +204,18 @@ export const s = {
   volume: { es: 'Volumen', en: 'Volume' },
 } satisfies Record<string, L<unknown>>
 
+/** Boot cover stages (SpaceIntro): localized message per loader step, plus the slow-device hint. */
+export const sd = {
+  engine: { es: 'Preparando el motor gráfico…', en: 'Starting the graphics engine…' },
+  shaders: { es: 'Compilando la escena…', en: 'Compiling the scene…' },
+  firstFrame: { es: 'Encendiendo el Sol…', en: 'Lighting up the Sun…' },
+  system: { es: 'Cargando el sistema…', en: 'Loading the system…' },
+  slow: {
+    es: 'La primera vez puede tardar unos segundos en dispositivos lentos.',
+    en: 'The first time can take a few seconds on slow devices.',
+  },
+} satisfies Record<string, L>
+
 export const tierLabels = {
   baja: { es: 'Baja', en: 'Low' },
   media: { es: 'Media', en: 'Medium' },

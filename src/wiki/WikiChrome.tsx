@@ -7,8 +7,9 @@ import { MapIcon } from '../space/icons'
 import { s } from '../space/strings'
 import { neighbour, stopById, stopIndex, stopOrgs, stops, type Stop } from '../space/stops'
 import { ICON_SMALL } from '../ui/iconSizes'
-import { PLANET_FACTS, WIKI_POSTER } from './wikiContent'
+import { PLANET_FACTS } from './wikiContent'
 import { w } from './wikiStrings'
+import { WikiPlanetImage } from './WikiPlanetImage'
 
 /* ─── Background ─── */
 
@@ -16,14 +17,15 @@ export function WikiHero({ id }: { id: BodyId }) {
   return (
     <>
       <div className="wiki__horizon" aria-hidden="true" key={id}>
-        {/* Same file as the article photo: one download, reused from the cache. */}
-        <img
+        {/* Same tiers as the article photo, low first and reused from the cache when possible. */}
+        <WikiPlanetImage
+          id={id}
           className="wiki__planet"
-          src={`/wiki/${WIKI_POSTER[id]}.webp`}
           alt=""
           width={1280}
           height={720}
-          decoding="async"
+          loading="eager"
+          fetchPriority="low"
         />
         <span className="wiki__ground" />
       </div>
@@ -133,14 +135,13 @@ export function WikiLede({ stop, id }: { stop: Stop; id: BodyId }) {
   return (
     <div className="wiki__lede">
       <figure className="wiki__figure">
-        <img
+        <WikiPlanetImage
+          id={id}
           className="wiki__photo"
-          src={`/wiki/${WIKI_POSTER[id]}.webp`}
           alt={t(w.photoAlt)(t(stop.body))}
           width={1280}
           height={720}
-          decoding="async"
-          fetchPriority="high"
+          loading="lazy"
         />
         <figcaption>{t(w.photoCaption)(t(stop.body))}</figcaption>
       </figure>

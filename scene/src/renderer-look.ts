@@ -60,7 +60,7 @@ export const LOOK: Record<SceneId, Look> = {
     exposure: 0.6,
     bloom: 0.14,
     saturation: 1.3,
-    veil: 0.6,
+    veil: 0.14,
     burst: 0.2,
     spike: 0.08,
     tint: [0.75, 0.85, 1.0],

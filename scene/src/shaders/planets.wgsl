@@ -27,7 +27,7 @@
 
 import { perlin3d } from "@vgpu/wgsl-std/noise/perlin";
 import { hash1 } from "@vgpu/wgsl-std/hash";
-import { starfield, rotY, spaceColor, limbRefract, sunDisc } from "./common.wgsl";
+import { galaxySky, rotY, limbRefract, sunDisc } from "./common.wgsl";
 
 struct Params {
   time: f32,
@@ -45,6 +45,7 @@ struct Params {
   camFwd: vec4f,
   quality: vec4f, // x = atmosphere view steps, y = sun steps per view step
   lens: vec4f, // xy = principal-point offset (NDC), full viewport covered
+  layer: f32, // 1 = system-map layer tile (transparent over black, premultiplied output)
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var samp: sampler;
@@ -121,6 +122,11 @@ const POLE_BLEND: f32 = 0.85; // how much of the cyan polar cap is replaced by t
 // At 5.2 AU the Sun subtends ~0.05 deg; at 9.5 AU (Saturn) ~0.027 deg.
 const SUN_ANG_JUPITER: f32 = 0.00087;
 const SUN_ANG_SATURN: f32 = 0.00047;
+// Art-directed penumbra softness (radians) added to the physical solar disc: the real
+// penumbra is sub-pixel at these scales, so shadows read as hard cut-outs. A visible
+// penumbra gives the same soft gradient the light has on the limb.
+const SHADOW_SOFT_MOON: f32 = 0.0060;
+const SHADOW_SOFT_RING: f32 = 0.0035;
 const MOON_PLANE_TILT: f32 = 0.261799; // 15 deg toward the Sun (world orbit plane)
 const MOON_PHASE0: f32 = 2.64; // phase offset (keeps the still-frame composition balanced)
 
@@ -595,7 +601,7 @@ fn moonWorld(k: i32, t: f32, L: vec3f) -> vec3f {
 // from p to the occluder centre).
 fn shadowSunAng(pixFoot: f32, occDist: f32) -> f32 {
   let sepPx = 0.5 * pixFoot / max(occDist, 1e-3);
-  return sqrt(SUN_ANG_JUPITER * SUN_ANG_JUPITER + sepPx * sepPx);
+  return sqrt(SUN_ANG_JUPITER * SUN_ANG_JUPITER + SHADOW_SOFT_MOON * SHADOW_SOFT_MOON + sepPx * sepPx);
 }
 
 // Jupiter: moon shadows on the cloud tops (all four moons multiply).
@@ -732,18 +738,21 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f, pixAng: f32, mu: f32, dist: f32) -> 
 
   // Background (stars, Sun disc and glare) is seen through the limb air: rays
   // that miss the body but cross the shell are bent toward the centre per ray.
-  let rdS = select(rd, limbRefract(ro, rd, refrK(body), ap.hR, params.refr, t), hasAtmo);
-  let skyBase = spaceColor + starfield(rdS, 1.0, pixAng, skyTex, skySamp) * 1.3;
-  var skyCol = skyBase;
+  let layer = params.layer > 0.5;
+  var skyCol = vec3f(0.0);
+  if (!layer) {
+    let rdS = select(rd, limbRefract(ro, rd, refrK(body), ap.hR, params.refr, t), hasAtmo);
+    skyCol = galaxySky(rdS, t, pixAng, 1.0) * 1.15;
 
-  // Earth in the lunar sky (behind the Moon, lit by the same Sun; crisp sphere edge).
-  if (body == 0) {
-    let e = earthFromMoon(ro, rd, L, t, pixAng);
-    skyCol = mix(skyCol, e.rgb * params.radiance * 0.55, e.a);
+    // Earth in the lunar sky (behind the Moon, lit by the same Sun; crisp sphere edge).
+    if (body == 0) {
+      let e = earthFromMoon(ro, rd, L, t, pixAng);
+      skyCol = mix(skyCol, e.rgb * params.radiance * 0.55, e.a);
+    }
+
+    // Sun disc (small, bright, limb-darkened) + glare when looking sunward.
+    skyCol = skyCol + sunDisc(rdS, L, 0.012, pixAng, 1.0) * 0.16 * params.radiance;
   }
-
-  // Sun disc (small, bright, limb-darkened) + glare when looking sunward.
-  skyCol = skyCol + sunDisc(rdS, L, 0.012, pixAng, 1.0) * 0.16 * params.radiance;
 
   // --- Galilean moons (Jupiter) ---
   var bestT = 1e9;
@@ -822,7 +831,7 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f, pixAng: f32, mu: f32, dist: f32) -> 
         let sep = asin(clamp(dm / max(rp, 1e-4), 0.0, 1.0));
         let occ = asin(clamp(1.0 / max(rp, 1e-4), 0.0, 1.0));
         let pxSep = 0.5 * pixAng * tt / max(abs(rdL.y), 0.05) / max(rp, 0.5);
-        let sunAng = sqrt(SUN_ANG_SATURN * SUN_ANG_SATURN + pxSep * pxSep);
+        let sunAng = sqrt(SUN_ANG_SATURN * SUN_ANG_SATURN + SHADOW_SOFT_RING * SHADOW_SOFT_RING + pxSep * pxSep);
         shadow = 1.0 - discOverlap(sunAng, occ, sep);
       }
       let sameSide = roL.y * lLocal.y > 0.0;
@@ -960,11 +969,15 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f, pixAng: f32, mu: f32, dist: f32) -> 
     haze = mix(bgHaze, fgHaze, covP);
   }
 
+  // Occluder coverage for a layer tile: planet disc, then front rings and moons.
+  var occl = covP;
+
   // Rings in front of whatever is behind them (planet, atmosphere or sky).
   if (ringT < 1e8 && ringT < planetT) {
     let ra = clamp(ringAlpha, 0.0, 1.0);
     col = mix(col, ringEmit * params.radiance * 0.9, ra);
     haze = haze * (1.0 - ra);
+    occl = occl * (1.0 - ra) + ra;
   }
 
   // Moons: opaque, in front of everything behind them (analytic limb coverage).
@@ -988,7 +1001,12 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f, pixAng: f32, mu: f32, dist: f32) -> 
     let moonCol = (alb * (li * SUN_LIT + NIGHT_AMBIENT)) * params.radiance * 0.35;
     col = mix(col, moonCol, moonC);
     haze = haze * (1.0 - moonC);
+    occl = occl * (1.0 - moonC) + moonC;
   }
 
+  if (layer) {
+    let edgeFade = smoothstep(0.0, 0.06, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+    return vec4f(col * edgeFade, occl * edgeFade);
+  }
   return vec4f(col, haze);
 }

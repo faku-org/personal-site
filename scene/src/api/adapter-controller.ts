@@ -84,12 +84,19 @@ function ctlSetCameraMode(s: AdapterState, m: CameraMode) {
   s.mapDrag = null
   s.mapPanVel = 0
   s.emit({ type: 'camera', mode: m })
-  // Back on the map: the stop you were at is in view.
-  if (m === 'map') s.mapApi.reveal(s.trip ? s.trip.toBody : s.body)
+  // Back on the map: the stop you were at is in view (and the map textures are wanted).
+  if (m === 'map') {
+    void s.ensureTextures('map')
+    s.mapApi.reveal(s.trip ? s.trip.toBody : s.body)
+  }
   if (isReduced(s)) s.tripApi.renderStillOnce()
 }
 
 function ctlZoomBy(s: AdapterState, factor: number) {
+  if (s.cameraMode === 'map') {
+    s.mapApi.zoomBy(factor)
+    return
+  }
   if (!s.orbitApi.canOrbit()) return
   s.orbitApi.applyZoom(factor, performance.now())
 }

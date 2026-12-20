@@ -1,4 +1,4 @@
-// Web Audio synthesis for the ship layer and the radio bed graph.
+// Web Audio synthesis for the ship layer, UI chimes and per-body pad beds.
 // Everything takes a BaseAudioContext, so the same code runs live (AudioContext) and
 // offline (OfflineAudioContext) for the render script.
 

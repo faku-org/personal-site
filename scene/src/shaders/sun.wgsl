@@ -7,7 +7,7 @@
 
 import { perlin3d } from "@vgpu/wgsl-std/noise/perlin";
 import { hash1 } from "@vgpu/wgsl-std/hash";
-import { starfield, rotY, spaceColor, blackbodyWB, fbm3 } from "./common.wgsl";
+import { galaxySky, rotY, blackbodyWB, fbm3 } from "./common.wgsl";
 
 struct Params {
   time: f32,
@@ -25,6 +25,7 @@ struct Params {
   camUp: vec4f,
   camFwd: vec4f,
   lens: vec4f, // xy = principal-point offset (NDC)
+  layer: f32, // 1 = system-map layer tile (transparent over black, premultiplied output)
 }
 @group(0) @binding(0) var<uniform> params: Params;
 
@@ -250,12 +251,19 @@ fn chromosphere(rho: f32, a: f32, t: f32) -> vec3f {
   if (disc > 0.0) {
     tEnd = -b - sqrt(disc);
   }
+  let layer = params.layer > 0.5;
   var outside = vec3f(0.0);
   if (rho > 0.985) {
     let co = corona(ro, rd, tEnd, jitter, t);
     let chrom = chromosphere(rho, a, t);
-    let sky = starfield(rd, 1.0, pixAng, skyTex, skySamp) * 1.6;
-    outside = spaceColor + sky + co * params.radiance * 0.4 + chrom * 1.6;
+    if (!layer) {
+      outside = galaxySky(rd, t, pixAng, 1.0) + co * params.radiance * 0.4 + chrom * 1.6;
+    } else {
+      // Map tile: the corona fades out well before the tile border so the layer
+      // reads as a soft halo around the disc, not a glowing rectangle.
+      let glowFade = 1.0 - smoothstep(1.18, 2.45, rho);
+      outside = (co * params.radiance * 0.4 + chrom * 1.6) * glowFade * 0.5;
+    }
   }
 
   let cov = clamp((1.0 - rho) / px + 0.5, 0.0, 1.0); // 1 px analytic coverage
@@ -274,5 +282,9 @@ fn chromosphere(rho: f32, a: f32, t: f32) -> vec3f {
   let hazeOut = exp(-h * 1.30) * (1.0 - smoothstep(1.9, 2.9, h));
   let hazeDisc = 0.58 + 0.42 * smoothstep(0.40, 1.0, rho);
   let haze = select(hazeDisc, hazeOut, rho >= 1.0);
+  if (layer) {
+    let edgeFade = smoothstep(0.0, 0.06, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+    return vec4f(col * edgeFade, cov * edgeFade);
+  }
   return vec4f(col, haze);
 }

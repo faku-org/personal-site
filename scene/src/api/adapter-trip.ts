@@ -206,6 +206,7 @@ function startTrip(
     const fromScene = framed(s)
     const toScene = tripScene(s, to, arrival)
     const mode = tripMode(o, force, travelMode(s))
+    void s.ensureTextures(SCENE_OF[to])
     s.orbitApi.failApproach()
     s.orbitApi.releasePointers()
     leaveMapForTrip(s, arrival)
@@ -251,6 +252,7 @@ function baseState(s: AdapterState, dt: number): RenderState {
     adaptEV: s.adaptEV,
     starK: pulsar.tempK,
     pulsar,
+    css: [s.cssW, s.cssH],
   }
 }
 
@@ -363,6 +365,7 @@ function stillState(s: AdapterState): RenderState {
     pulsar,
     orbit: map,
     view: s.orbitApi.viewAt(now, id),
+    css: [s.cssW, s.cssH],
     map: s.mapApi.current(),
   }
 }

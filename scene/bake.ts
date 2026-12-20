@@ -57,6 +57,7 @@ const names = {
   ftlStars: 'ftlstars',
   ftlBg: 'ftlbg',
   map: 'map',
+  orbits: 'orbits',
   ftlBlur: 'ftlblur',
   haze: 'haze',
   bloomDown: 'bloomdown',
