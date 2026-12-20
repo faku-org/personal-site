@@ -1,4 +1,4 @@
-// Radio bed seeds per body: shared by the live engine and the offline render script.
+// Pad bed seeds per body: shared by the live engine, the offline render tool and scripts.
 export const RADIO_SEEDS = {
   sol: 17,
   tierra: 18,

@@ -1,4 +1,4 @@
-// Master bus and voice types for the ship layer and radio beds.
+// Master bus and voice types for the ship layer and calm pad beds.
 
 export interface RunningVoice {
   stop(when?: number): void
@@ -16,7 +16,7 @@ export interface MasterChain {
 }
 
 export const FADE_SECONDS = 0.15
-/** Radio bed bus level (files are normalized to about -24 LUFS). */
+/** Pad bed bus level: sits right under the ship layer, quiet ambient by design. */
 export const RADIO_BUS_LEVEL = 0.55
 
 export function createMasterChain(ctx: BaseAudioContext): MasterChain {

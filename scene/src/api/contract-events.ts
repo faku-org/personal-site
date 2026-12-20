@@ -44,6 +44,12 @@ export type SceneEvent =
    * blank); `textures` = the maps the system map shows are bound (planets no longer placeholders).
    */
   | { type: 'loaded'; what: 'frame' | 'textures' }
+  /** Boot progress with a human-readable step key and 0..1 progress, for slow devices. */
+  | {
+      type: 'loading'
+      step: 'engine' | 'shaders' | 'first-frame' | 'system'
+      progress: number
+    }
 
 export type SceneListener = (event: SceneEvent) => void
 

@@ -1,5 +1,5 @@
 // Live audio engine: one AudioContext created on the first user gesture, master gain from
-// settings, ship layer cues from scene events, and lazily loaded radio beds that crossfade.
+// settings, ship layer cues from scene events, and lazily synthesized pad beds that crossfade.
 import type { BodyId, SceneController, SceneEvent } from '@site/scene/api'
 import {
   createAudioState,
@@ -49,14 +49,11 @@ export class AudioEngine {
   private hum: RunningVoice | null = null
   private cruise: RunningVoice | null = null
   private activeRadio: ActiveRadio | null = null
-  private readonly radioCache = new Map<BodyId, AudioBuffer>()
-  private readonly loading = new Map<BodyId, Promise<AudioBuffer>>()
 
   private pendingRadio: BodyId | null = null
   private radioTimer: ReturnType<typeof setTimeout> | null = null
   private radioGen = 0
   private suspendTimer: ReturnType<typeof setTimeout> | null = null
-  private audioExt: 'ogg' | 'm4a' | null = null
 
   constructor(scene: SceneController) {
     this.scene = scene
@@ -271,9 +268,10 @@ export class AudioEngine {
     const curves = equalPowerCurves(64)
     if (plan.fadeOut) this.fadeOutRadio(now, fadeSec, curves)
     if (!plan.fadeIn || !target) return
-    const buffer = await this.loadRadioBuffer(target)
-    if (!buffer || !this.radioStillWanted(gen, target)) return
-    this.startRadio(radioBus, target, buffer, curves, fadeSec)
+    // Let a coalesced follow-up event cancel this voice before it is synthesized.
+    await Promise.resolve()
+    if (!this.radioStillWanted(gen, target)) return
+    this.startRadio(radioBus, target, curves, fadeSec)
   }
 
   private fadeOutRadio(
@@ -292,14 +290,6 @@ export class AudioEngine {
     this.activeRadio = null
   }
 
-  private async loadRadioBuffer(target: BodyId): Promise<AudioBuffer | null> {
-    try {
-      return await this.loadBuffer(target)
-    } catch {
-      return null
-    }
-  }
-
   private radioStillWanted(gen: number, target: BodyId): boolean {
     return (
       !this.disposed &&
@@ -314,13 +304,12 @@ export class AudioEngine {
   private startRadio(
     radioBus: GainNode,
     target: BodyId,
-    buffer: AudioBuffer,
     curves: ReturnType<typeof equalPowerCurves>,
     fadeSec: number,
   ): void {
     const ctx = this.ctx
     if (!ctx) return
-    const voice = createRadioVoice(ctx, radioBus, buffer, SEEDS[target])
+    const voice = createRadioVoice(ctx, radioBus, SEEDS[target])
     const t = ctx.currentTime
     const g = voice.gain.gain
     g.cancelScheduledValues(t)
@@ -345,41 +334,5 @@ export class AudioEngine {
     g.cancelScheduledValues(now)
     g.setValueAtTime(0, now)
     old.voice.stop(now + 0.02)
-  }
-
-  private chooseExt(): 'ogg' | 'm4a' {
-    if (this.audioExt) return this.audioExt
-    let canOgg = ''
-    try {
-      const probe = new Audio()
-      canOgg = probe.canPlayType('audio/ogg; codecs="opus"')
-    } catch {
-      canOgg = ''
-    }
-    this.audioExt = canOgg ? 'ogg' : 'm4a'
-    return this.audioExt
-  }
-
-  private loadBuffer(body: BodyId): Promise<AudioBuffer> {
-    const cached = this.radioCache.get(body)
-    if (cached) return Promise.resolve(cached)
-    const inflight = this.loading.get(body)
-    if (inflight) return inflight
-    const ctx = this.ctx
-    if (!ctx) return Promise.reject(new Error('no audio context'))
-    const base = import.meta.env.BASE_URL || '/'
-    const url = `${base}audio/${body}.${this.chooseExt()}`
-    const p = (async () => {
-      const res = await fetch(url)
-      if (!res.ok) throw new Error(`radio ${body}: HTTP ${res.status}`)
-      const data = await res.arrayBuffer()
-      const buffer = await ctx.decodeAudioData(data)
-      this.radioCache.set(body, buffer)
-      return buffer
-    })().finally(() => {
-      this.loading.delete(body)
-    })
-    this.loading.set(body, p)
-    return p
   }
 }

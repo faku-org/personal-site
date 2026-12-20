@@ -2,7 +2,7 @@
 // the API groups wired around it (map, orbit, trip, render, geometry, controller).
 import type { FrameLoopHandle, Gpu, Surface, Timer } from 'vgpu'
 import type { OrbitPose } from '../camera'
-import type { MapLayout } from '../map'
+import type { MapLayout, ProjectedMap } from '../map'
 import type { Renderer, SceneId, SkyImage } from '../renderer'
 import { resolveSettings, type Resolved } from '../settings/apply'
 import type { AutoState } from '../settings/auto'
@@ -70,7 +70,16 @@ export interface MapCache {
   w: number
   h: number
   panY: number
+  yaw: number
+  pitch: number
+  zoom: number
+  /** Base world layout (unprojected). */
+  base: MapLayout
+  /** Projected 3D view of the base layout. */
+  projected: ProjectedMap
+  /** Projected layout: screen-space body circles for labels and hit-testing. */
   layout: MapLayout
+  /** Packed projected bodies buffer for map.wgsl. */
   data: Float32Array<ArrayBuffer>
 }
 
@@ -134,7 +143,16 @@ export interface AdapterState {
   mapMoon: number
   mapPanY: number
   mapPanVel: number
-  mapDrag: { id: number; y: number; t: number; moved: number } | null
+  mapYaw: number
+  mapPitch: number
+  mapZoom: number
+  mapVelYaw: number
+  mapVelPitch: number
+  mapDrag: { id: number; x: number; y: number; t: number; moved: number } | null
+  texLoaded: Set<string>
+  texTasks: Map<string, Promise<void>>
+  texChain: Promise<void>
+  ensureTextures: (id: SceneId) => Promise<void>
   overZoom: number
   overZoomT: number
   tickAuto: (now: number) => void
@@ -265,7 +283,16 @@ function createState(
     mapMoon: 0,
     mapPanY: 0,
     mapPanVel: 0,
+    mapYaw: 0,
+    mapPitch: 0,
+    mapZoom: 1,
+    mapVelYaw: 0,
+    mapVelPitch: 0,
     mapDrag: null,
+    texLoaded: new Set<string>(),
+    texTasks: new Map<string, Promise<void>>(),
+    texChain: Promise.resolve(),
+    ensureTextures: () => Promise.resolve(),
     overZoom: 0,
     overZoomT: 0,
   } as unknown as AdapterState

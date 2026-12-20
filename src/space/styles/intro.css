@@ -189,6 +189,48 @@
   margin-top: 8px;
 }
 
+/* Slim boot progress bar: fills per loader stage, indeterminate until the first stage arrives. */
+.intro__progress {
+  margin-top: 16px;
+  width: min(240px, 56vw);
+  height: 2px;
+  border-radius: var(--round);
+  background: color-mix(in srgb, var(--color-ink) 16%, transparent);
+  overflow: hidden;
+}
+
+.intro__progress > span {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: var(--color-ink);
+  transition: width 240ms var(--ease-out);
+}
+
+.intro__progress[data-indeterminate] > span {
+  width: 30%;
+  animation: intro-slide 1.2s var(--ease-glass) infinite alternate;
+}
+
+.intro__hint {
+  margin-top: 12px;
+  max-width: 36ch;
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  color: var(--color-ink-3);
+  text-wrap: balance;
+}
+
+@keyframes intro-slide {
+  from {
+    translate: -20% 0;
+  }
+  to {
+    translate: 250% 0;
+  }
+}
+
 @keyframes intro-in {
   from {
     opacity: 0;
@@ -231,6 +273,15 @@
 
   .intro__dot {
     animation: none;
+  }
+
+  .intro__progress > span {
+    transition: none;
+  }
+
+  .intro__progress[data-indeterminate] > span {
+    animation: none;
+    translate: none;
   }
 }
 

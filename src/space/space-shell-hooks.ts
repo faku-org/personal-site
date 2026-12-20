@@ -18,8 +18,6 @@ import { s } from './strings'
 const ARRIVED_KEY = 'space:arrived'
 /** The introduction was seen (dismissed) once on this browser: it does not open by itself again. */
 const INTRO_KEY = 'space:intro'
-// The boot cover waits this long for the map's planet maps after the first frame, then lifts anyway.
-const TEXTURE_WAIT_MS = 1800
 const NARROW = '(max-width: 760px)'
 
 function bodyFromHash(): BodyId | null {
@@ -95,7 +93,10 @@ export function useAudioAttachment(scene: SceneController | null) {
   }, [scene])
 }
 
-/** First load: deep link -> that stop; otherwise the FTL exit into the map (once per session). */
+/**
+ * First load: deep link -> that stop; otherwise the Sun in focus mode (the FTL exit into the Sun
+ * once per session, as the arrival presentation). The welcome intro stays over the Sun.
+ */
 export function useInitialRoute(scene: SceneController | null) {
   const booted = useRef(false)
   useEffect(() => {
@@ -107,26 +108,18 @@ export function useInitialRoute(scene: SceneController | null) {
       applySceneBody(scene, deep)
       return
     }
-    scene.setCameraMode('map')
+    scene.setCameraMode('focus')
+    applySceneBody(scene, 'sol')
     // First visit: the arrival waits for "Enter the system" (the introduction is in front of it).
     if (!introSeen()) return
     if (markArrived()) void scene.arrive('sol')
   }, [scene])
 }
 
-function useTexturesWaited(view: SceneView): boolean {
-  const [texturesWaited, setTexturesWaited] = useState(false)
-  // Planet maps get a short grace after the first frame; a slow network does not hold the cover.
-  useEffect(() => {
-    if (!view.painted || view.textures) return
-    const id = window.setTimeout(() => setTexturesWaited(true), TEXTURE_WAIT_MS)
-    return () => window.clearTimeout(id)
-  }, [view.painted, view.textures])
-  return texturesWaited
-}
-
-function useMapShown(view: SceneView, texturesWaited: boolean): boolean {
-  return view.painted && (view.textures || texturesWaited || view.camera !== 'map' || !!view.trip)
+// The cover lifts as soon as the first frame is painted: the Sun needs no textures, and the system
+// map loads its maps on demand if the visitor opens it later.
+function useMapShown(view: SceneView): boolean {
+  return view.painted
 }
 
 interface IntroActions {
@@ -140,15 +133,19 @@ function useIntroState(
   scene: SceneController | null,
   { mapShown, still }: { mapShown: boolean; still: boolean },
 ): IntroActions {
-  // The introduction on a first visit to the map (a shared deep link goes straight to its stop);
-  // otherwise the boot cover until the scene's first frame is on screen (null once it is).
+  // The introduction on a first visit (a shared deep link goes straight to its stop); otherwise the
+  // boot cover until the scene's first frame is on screen (null once it is).
   const [intro, setIntro] = useState<'welcome' | 'boot' | null>(() =>
     bodyFromHash() === null && !introSeen() ? 'welcome' : 'boot',
   )
   const enter = useCallback(() => {
     markIntroSeen()
     setIntro('boot')
-    if (scene && !bodyFromHash() && markArrived()) void scene.arrive('sol')
+    if (scene && !bodyFromHash() && markArrived()) {
+      scene.setCameraMode('focus')
+      applySceneBody(scene, 'sol')
+      void scene.arrive('sol')
+    }
   }, [scene])
   const openIntro = useCallback(() => setIntro('welcome'), [])
   // The boot cover lifts once the scene is on screen, or the still images stand in for it.
@@ -161,8 +158,7 @@ export function useIntroFlow(
   view: SceneView,
   still: boolean,
 ): IntroActions {
-  const texturesWaited = useTexturesWaited(view)
-  const mapShown = useMapShown(view, texturesWaited)
+  const mapShown = useMapShown(view)
   return useIntroState(scene, { mapShown, still })
 }
 

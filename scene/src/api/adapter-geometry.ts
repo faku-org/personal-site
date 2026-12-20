@@ -49,7 +49,8 @@ function mapBodyCircle(
   const m = s.mapApi.layoutFor(box.w, box.h)
   const body = m.layout.bodies.find((x) => x.id === b)
   if (!body) return null
-  return { x: box.left + body.x, y: box.top + body.y + m.panY, r: body.r }
+  // Projected layout already includes the 3D camera and the vertical pan.
+  return { x: box.left + body.x, y: box.top + body.y, r: body.r }
 }
 
 function estimateBodyCircle(

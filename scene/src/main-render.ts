@@ -31,7 +31,7 @@ function startLoop(s: MainState) {
     }
     if (s.pendingResize) {
       s.pendingResize = false
-      s.renderer!.resize(s.surface.size)
+      s.renderer!.resize(targetSize(s, s.R.render.dprCap))
     }
     s.renderer!.render(f, s.surface, st)
     s.afterFrame()
@@ -98,16 +98,32 @@ async function initGpu() {
   return { g, canTime, hints }
 }
 
+// Pixel size of the renderer's internal targets: CSS size * min(devicePixelRatio, quality cap).
+// The canvas surface is created once at `dpr: [1, 2]` and never disposed/recreated on config
+// changes (one live surface per canvas; disposing it invalidates the context under the loop).
+function targetSize(s: MainState, cap: number): readonly [number, number] {
+  const canvas = s.canvas
+  const w = canvas && canvas.clientWidth > 0 ? canvas.clientWidth : 1
+  const h = canvas && canvas.clientHeight > 0 ? canvas.clientHeight : 1
+  const rawDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1
+  const dpr = Math.min(rawDpr, cap)
+  return [Math.max(1, Math.round(w * dpr)), Math.max(1, Math.round(h * dpr))]
+}
+
 function makeSurface(s: MainState, cap: number) {
+  if (s.surface) return
+  s.surface = vgpu.surface(s.gpu, s.canvas, { dpr: [1, 2] })
   s.surfaceDprCap = cap
-  s.surface = vgpu.surface(s.gpu, s.canvas, { dpr: [1, cap] })
   s.surface.onResize(() => {
-    s.pendingResize = true
-    if (s.isReduced())
-      requestAnimationFrame(() => {
-        s.renderer?.resize(s.surface.size)
-        s.renderStillOnce()
-      })
+    if (!s.isReduced()) {
+      s.pendingResize = true
+      return
+    }
+    requestAnimationFrame(() => {
+      if (!s.renderer || !s.ready) return
+      s.renderer.resize(targetSize(s, s.R.render.dprCap))
+      s.renderStillOnce()
+    })
   })
 }
 
@@ -130,11 +146,12 @@ async function initRenderer(s: MainState) {
     }
     makeSurface(s, s.R.render.dprCap)
     s.renderer = createRenderer(vgpu, s.gpu, shaders, {
-      size: s.surface.size,
+      size: targetSize(s, s.R.render.dprCap),
       timer: s.gpuTimer,
       config: s.R.render,
     })
     await s.renderer.prewarm(s.surface)
+    s.renderer.resize(targetSize(s, s.R.render.dprCap))
     s.ready = true
     loadEarth(s).catch((e) => console.error('earth textures', e))
     s.syncButtons()
@@ -201,7 +218,6 @@ function applyStateInner(s: MainState) {
   }
   if (JSON.stringify(s.R.render) !== JSON.stringify(prev.render)) s.applyRenderConfig()
   syncMotionLoop(s, prev)
-  s.syncSky()
 }
 
 function applyState(s: MainState) {
@@ -210,17 +226,15 @@ function applyState(s: MainState) {
 }
 
 function applyRenderConfig(s: MainState) {
-  if (!s.renderer) return
-  if (s.R.render.dprCap !== s.surfaceDprCap) {
-    s.surface.dispose()
-    makeSurface(s, s.R.render.dprCap)
-    s.pendingResize = true
-  }
+  if (!s.renderer || !s.surface) return
+  const cap = s.R.render.dprCap
+  s.surfaceDprCap = cap
   if (s.loop) {
     s.pendingConfig = s.R.render
+    s.pendingResize = true
   } else {
     s.renderer.setConfig(s.R.render)
-    s.renderer.resize(s.surface.size)
+    s.renderer.resize(targetSize(s, cap))
     s.pendingResize = false
   }
 }

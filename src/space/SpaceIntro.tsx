@@ -1,10 +1,12 @@
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
 import { Link } from 'react-router-dom'
 import { siteConfig } from '../config'
+import type { L } from '../i18n/types'
 import { useLocale } from '../i18n/useLocale'
 import Starfield from '../ui/Starfield'
 import { ArrowRightIcon } from './icons'
-import { s } from './strings'
+import type { SceneLoading } from './scene-view'
+import { s, sd } from './strings'
 import { ICON_MD } from './icon'
 
 export type IntroMode = 'welcome' | 'boot'
@@ -12,11 +14,21 @@ export type IntroMode = 'welcome' | 'boot'
 interface SpaceIntroProps {
   /** null: closed (it fades out; it stays mounted so the fade can play). */
   mode: IntroMode | null
-  /** The live map is on screen behind the cover (first frame painted and its maps loaded). */
+  /** The live scene is on screen behind the cover (first frame painted). */
   sceneShown: boolean
   /** The scene cannot run here (no WebGPU, off, error): the still images take its place. */
   still: boolean
+  /** Boot progress while the first frame is not painted yet. */
+  loading: SceneLoading | null
   onEnter: () => void
+}
+
+// Each boot step has a localized message and a slice of the progress bar (0..1 overall).
+const STAGES: Record<SceneLoading['step'], { text: L; base: number; weight: number }> = {
+  engine: { text: sd.engine, base: 0, weight: 0.25 },
+  shaders: { text: sd.shaders, base: 0.25, weight: 0.35 },
+  'first-frame': { text: sd.firstFrame, base: 0.6, weight: 0.15 },
+  system: { text: sd.system, base: 0.75, weight: 0.25 },
 }
 
 function useCoarsePointer() {
@@ -51,20 +63,30 @@ function Step({ n, children }: { n: number; children: string }) {
   )
 }
 
+function bootPercent(loading: SceneLoading | null): number {
+  if (!loading) return 0
+  const stage = STAGES[loading.step]
+  const p = Math.max(0, Math.min(1, loading.progress))
+  return Math.round(Math.max(0, Math.min(1, stage.base + p * stage.weight)) * 100)
+}
+
 function WelcomeCard({
   sceneShown,
   still,
+  loading,
   enterRef,
   onEnter,
 }: {
   sceneShown: boolean
   still: boolean
+  loading: SceneLoading | null
   enterRef: RefObject<HTMLButtonElement | null>
   onEnter: () => void
 }) {
   const { t } = useLocale()
   const coarse = useCoarsePointer()
-  const status = still ? t(s.introStill) : sceneShown ? t(s.introReady) : t(s.introPreparing)
+  const preparing = loading ? t(STAGES[loading.step].text) : t(s.introPreparing)
+  const status = still ? t(s.introStill) : sceneShown ? t(s.introReady) : preparing
   return (
     <div className="intro__card">
       <p className="intro__kicker">{t(s.introKicker)}</p>
@@ -100,15 +122,29 @@ function WelcomeCard({
   )
 }
 
-function BootCard() {
+function BootCard({ loading }: { loading: SceneLoading | null }) {
   const { t } = useLocale()
+  const label = t(loading ? STAGES[loading.step].text : s.booting)
+  const pct = bootPercent(loading)
   return (
     <div className="intro__boot">
       <p className="intro__name">{siteConfig.name}</p>
-      <p className="intro__status">
+      <p className="intro__status" aria-live="polite">
         <span className="intro__dot" />
-        {t(s.booting)}
+        {label}
       </p>
+      <div
+        className="intro__progress"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pct}
+        aria-label={label}
+        data-indeterminate={!loading || undefined}
+      >
+        <span style={loading ? { width: `${Math.max(4, pct)}%` } : undefined} />
+      </div>
+      <p className="intro__hint">{t(sd.slow)}</p>
     </div>
   )
 }
@@ -118,10 +154,10 @@ function BootCard() {
  *
  * - `welcome`: the first visit (and the route's "How this site works" button). What the site is, how
  *   to move around it, one way in. The scene starts behind it: while the first frame is not on screen
- *   the cover is the night sky itself (a still starfield), so no blank canvas ever shows; once the map
- *   is painted the cover thins to a scrim and the system shows through.
- * - `boot`: a returning visitor whose scene is still starting: the name and one status line, lifted
- *   as soon as the first map frame is really on screen.
+ *   the cover is the night sky itself (a still starfield), so no blank canvas ever shows; once the
+ *   scene is painted the cover thins to a scrim and the Sun shows through.
+ * - `boot`: a returning visitor whose scene is still starting: the name, the current boot stage, a
+ *   slim progress bar and a slow-device hint, lifted as soon as the first frame is really on screen.
  */
 /** The content stays while the layer fades out; track the last non-null mode. */
 function useShownMode(mode: IntroMode | null): IntroMode {
@@ -150,7 +186,7 @@ function useWelcomeEscape(mode: IntroMode | null, onEnter: () => void) {
   }, [mode])
 }
 
-export default function SpaceIntro({ mode, sceneShown, still, onEnter }: SpaceIntroProps) {
+export default function SpaceIntro({ mode, sceneShown, still, loading, onEnter }: SpaceIntroProps) {
   const enterRef = useRef<HTMLButtonElement>(null)
   const shown = useShownMode(mode)
   const open = mode !== null
@@ -173,9 +209,15 @@ export default function SpaceIntro({ mode, sceneShown, still, onEnter }: SpaceIn
     >
       <IntroSky />
       {welcome ? (
-        <WelcomeCard sceneShown={sceneShown} still={still} enterRef={enterRef} onEnter={onEnter} />
+        <WelcomeCard
+          sceneShown={sceneShown}
+          still={still}
+          loading={loading}
+          enterRef={enterRef}
+          onEnter={onEnter}
+        />
       ) : (
-        <BootCard />
+        <BootCard loading={loading} />
       )}
     </div>
   )

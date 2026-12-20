@@ -11,6 +11,7 @@ import ftlSim from './shaders/ftlsim.wgsl'
 import ftlStars from './shaders/ftlstars.wgsl'
 import ftlBg from './shaders/ftlbg.wgsl'
 import map from './shaders/map.wgsl'
+import orbits from './shaders/orbits.wgsl'
 import ftlBlur from './shaders/ftlblur.wgsl'
 import haze from './shaders/haze.wgsl'
 import bloomDown from './shaders/bloomdown.wgsl'
@@ -32,6 +33,7 @@ export const shaders: Shaders = {
   ftlStars,
   ftlBg,
   map,
+  orbits,
   ftlBlur,
   haze,
   bloomDown,

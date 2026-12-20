@@ -1,6 +1,19 @@
-// System-map state of the scene controller: layout cache, vertical pan, moon reveal and hit tests.
+// System-map state of the scene controller: layout cache, 3D camera, vertical pan, moon reveal
+// and hit tests.
 import { clamp } from '../camera'
-import { layoutMap, mapHit, mapIndexOf, mapUniform } from '../map'
+import {
+  MAP_PITCH_MAX,
+  MAP_YAW_MAX,
+  MAP_ZOOM_MAX,
+  MAP_ZOOM_MIN,
+  layoutMap,
+  mapHit,
+  mapIndexOf,
+  mapUniform,
+  projectMap,
+  type MapCamera,
+} from '../map'
+import type { MapRenderState } from '../renderer'
 import type { BodyId } from './contract'
 import type { AdapterState, MapCache } from './adapter-state'
 
@@ -13,14 +26,11 @@ export interface MapApi {
   updatePan: (dt: number) => void
   reveal: (b: BodyId | null) => void
   layoutNow: () => MapCache
-  current: () => {
-    data: Float32Array<ArrayBuffer>
-    selected: number
-    highlight: number
-    moon: number
-  }
+  current: () => MapRenderState
   canvasBox: () => { left: number; top: number; w: number; h: number } | null
   hitAt: (x: number, y: number) => BodyId | null
+  zoomBy: (factor: number) => boolean
+  commitCamera: () => void
 }
 
 function mapMoonWanted(s: AdapterState) {
@@ -34,28 +44,84 @@ function updateMapMoon(s: AdapterState, dt: number) {
   if (Math.abs(s.mapMoon - target) < 0.004) s.mapMoon = target
 }
 
-function mapLayoutFor(s: AdapterState, w: number, h: number) {
-  if (!s.mapCache || s.mapCache.w !== w || s.mapCache.h !== h) {
-    const layout = layoutMap(w, h)
-    s.mapPanY = clamp(s.mapPanY, layout.panMin, 0)
-    s.mapCache = { w, h, panY: s.mapPanY, layout, data: mapUniform(layout, s.mapPanY) }
-  } else if (s.mapCache.panY !== s.mapPanY) {
-    s.mapCache = {
-      ...s.mapCache,
-      panY: s.mapPanY,
-      data: mapUniform(s.mapCache.layout, s.mapPanY),
-    }
+function camOf(s: AdapterState): MapCamera {
+  return {
+    yaw: clamp(s.mapYaw, -MAP_YAW_MAX, MAP_YAW_MAX),
+    pitch: clamp(s.mapPitch, -MAP_PITCH_MAX, MAP_PITCH_MAX),
+    zoom: clamp(s.mapZoom, MAP_ZOOM_MIN, MAP_ZOOM_MAX),
   }
-  return s.mapCache
+}
+
+function mapLayoutFor(s: AdapterState, w: number, h: number) {
+  const cam = camOf(s)
+  let c = s.mapCache
+  if (!c || c.w !== w || c.h !== h) {
+    const base = layoutMap(w, h)
+    s.mapPanY = clamp(s.mapPanY, base.panMin, 0)
+    const projected = projectMap(base, cam, s.mapPanY, w, h)
+    c = {
+      w,
+      h,
+      panY: s.mapPanY,
+      yaw: cam.yaw,
+      pitch: cam.pitch,
+      zoom: cam.zoom,
+      base,
+      projected,
+      layout: projected.layout,
+      data: mapUniform(projected.layout, 0),
+    }
+    s.mapCache = c
+    return c
+  }
+  if (c.panY !== s.mapPanY || c.yaw !== cam.yaw || c.pitch !== cam.pitch || c.zoom !== cam.zoom) {
+    s.mapPanY = clamp(s.mapPanY, c.base.panMin, 0)
+    const projected = projectMap(c.base, cam, s.mapPanY, w, h)
+    c = {
+      ...c,
+      panY: s.mapPanY,
+      yaw: cam.yaw,
+      pitch: cam.pitch,
+      zoom: cam.zoom,
+      projected,
+      layout: projected.layout,
+      data: mapUniform(projected.layout, 0),
+    }
+    s.mapCache = c
+  }
+  return c
+}
+
+function noteMapChange(s: AdapterState) {
+  s.emit({ type: 'map-pan', y: s.mapPanY })
+  if (!s.loop) s.tripApi.renderStillOnce()
 }
 
 /** Move the map world to vertical pan y (clamped). True when it moved. */
 function setMapPan(s: AdapterState, y: number): boolean {
-  const next = clamp(y, mapLayoutNow(s).layout.panMin, 0)
+  const next = clamp(y, mapLayoutNow(s).base.panMin, 0)
   if (Math.abs(next - s.mapPanY) < 0.01) return false
   s.mapPanY = next
-  s.emit({ type: 'map-pan', y: s.mapPanY })
-  if (!s.loop) s.tripApi.renderStillOnce()
+  noteMapChange(s)
+  return true
+}
+
+/** Clamp the map camera / pan (call after direct field edits) and notify listeners. */
+function commitMapCamera(s: AdapterState) {
+  s.mapYaw = clamp(s.mapYaw, -MAP_YAW_MAX, MAP_YAW_MAX)
+  s.mapPitch = clamp(s.mapPitch, -MAP_PITCH_MAX, MAP_PITCH_MAX)
+  s.mapZoom = clamp(s.mapZoom, MAP_ZOOM_MIN, MAP_ZOOM_MAX)
+  s.mapPanY = clamp(s.mapPanY, mapLayoutNow(s).base.panMin, 0)
+  noteMapChange(s)
+}
+
+/** Zoom the map view by `factor` (same convention as the orbit camera: factor < 1 zooms in). */
+function zoomMapBy(s: AdapterState, factor: number): boolean {
+  if (!Number.isFinite(factor) || factor <= 0) return false
+  const next = clamp(s.mapZoom / factor, MAP_ZOOM_MIN, MAP_ZOOM_MAX)
+  if (Math.abs(next - s.mapZoom) < 1e-4) return false
+  s.mapZoom = next
+  commitMapCamera(s)
   return true
 }
 
@@ -66,33 +132,71 @@ function mapPannable(s: AdapterState) {
     s.R.sceneEnabled &&
     !s.trip &&
     !s.disposed &&
-    mapLayoutNow(s).layout.panMin < 0
+    mapLayoutNow(s).base.panMin < 0
   )
 }
 
 function updateMapPan(s: AdapterState, dt: number) {
-  if (s.mapDrag || s.cameraMode !== 'map') return
-  if (Math.abs(s.mapPanVel) < 4) {
+  if (s.cameraMode !== 'map' || s.mapDrag || s.pointers.size > 0) return
+  if (s.R.motion === 'reduced') {
     s.mapPanVel = 0
+    s.mapVelYaw = 0
+    s.mapVelPitch = 0
     return
   }
-  const moved = setMapPan(s, s.mapPanY + s.mapPanVel * dt)
-  s.mapPanVel = moved ? s.mapPanVel * Math.exp(-dt * 3.2) : 0
+  const y0 = s.mapYaw
+  const p0 = s.mapPitch
+  const pan0 = s.mapPanY
+  if (Math.abs(s.mapVelYaw) > 1e-3 || Math.abs(s.mapVelPitch) > 1e-3) {
+    s.mapYaw = clamp(s.mapYaw + s.mapVelYaw * dt, -MAP_YAW_MAX, MAP_YAW_MAX)
+    s.mapPitch = clamp(s.mapPitch + s.mapVelPitch * dt, -MAP_PITCH_MAX, MAP_PITCH_MAX)
+    if (s.mapYaw === -MAP_YAW_MAX || s.mapYaw === MAP_YAW_MAX) s.mapVelYaw = 0
+    if (s.mapPitch === -MAP_PITCH_MAX || s.mapPitch === MAP_PITCH_MAX) s.mapVelPitch = 0
+    const decay = Math.exp(-dt * 3.6)
+    s.mapVelYaw *= decay
+    s.mapVelPitch *= decay
+    if (Math.abs(s.mapVelYaw) < 1e-3) s.mapVelYaw = 0
+    if (Math.abs(s.mapVelPitch) < 1e-3) s.mapVelPitch = 0
+  }
+  if (Math.abs(s.mapPanVel) >= 4) {
+    const min = mapLayoutNow(s).base.panMin
+    const next = clamp(s.mapPanY + s.mapPanVel * dt, min, 0)
+    if (Math.abs(next - s.mapPanY) > 0.01) {
+      s.mapPanY = next
+      s.mapPanVel *= Math.exp(-dt * 3.2)
+    } else {
+      s.mapPanVel = 0
+    }
+  }
+  if (s.mapYaw !== y0 || s.mapPitch !== p0 || Math.abs(s.mapPanY - pan0) > 0.01) {
+    s.emit({ type: 'map-pan', y: s.mapPanY })
+    if (!s.loop) s.tripApi.renderStillOnce()
+  }
 }
 
 /** Scroll the map so a body sits in the band between the top bar and the route strip. */
 function revealOnMap(s: AdapterState, b: BodyId | null) {
   if (!b) return
-  const L = mapLayoutNow(s).layout
-  if (L.panMin >= 0) return
-  const mb = L.bodies.find((x) => x.id === b)
+  const box = canvasBox(s)
+  const w = box?.w || s.cssW
+  const h = box?.h || s.cssH
+  const current = mapLayoutFor(s, w, h)
+  if (current.base.panMin >= 0) return
+  const mb = current.layout.bodies.find((x) => x.id === b)
   if (!mb) return
   const top = 96
-  const bottom = L.h - 240
-  const y = mb.y + s.mapPanY
-  if (y - mb.r >= top && y + mb.r <= bottom) return
+  const bottom = current.base.h - 240
+  if (mb.y - mb.r >= top && mb.y + mb.r <= bottom) return
   s.mapPanVel = 0
-  setMapPan(s, (top + bottom) / 2 - mb.y)
+  const cam = camOf(s)
+  const target = (top + bottom) / 2
+  // CSS px on screen per CSS px of world pan at the map centre (zoom * foreshortening).
+  const kY = Math.max(cam.zoom * Math.cos(cam.pitch), 0.25)
+  let pan = clamp(s.mapPanY + (target - mb.y) / kY, current.base.panMin, 0)
+  const proj = projectMap(current.base, cam, pan, w, h)
+  const mb2 = proj.layout.bodies.find((x) => x.id === b)
+  if (mb2) pan = clamp(pan + (target - mb2.y) / kY, current.base.panMin, 0)
+  setMapPan(s, pan)
 }
 
 function canvasBox(s: AdapterState) {
@@ -114,23 +218,29 @@ function mapLayoutNow(s: AdapterState) {
   return mapLayoutFor(s, box?.w || s.cssW, box?.h || s.cssH)
 }
 
-function currentMap(s: AdapterState) {
+function currentMap(s: AdapterState): MapRenderState {
   const sel = s.trip ? s.trip.toBody : s.body
+  const m = mapLayoutNow(s)
   return {
-    data: mapLayoutNow(s).data,
+    data: m.data,
     selected: mapIndexOf(sel),
     highlight: mapIndexOf(s.mapHighlight),
     moon: s.loop ? s.mapMoon : mapMoonWanted(s) ? 1 : 0,
+    w: m.w,
+    h: m.h,
+    bodies: m.projected.bodies,
+    orbits: m.projected.orbits,
+    cam: { ...m.projected.cam, time: s.simTime },
   }
 }
 
-// Map body under client coordinates (live map only, like the labels and the shader discs).
+// Map body under client coordinates (live map only, like the labels and the layer tiles).
 function mapHitAt(s: AdapterState, x: number, y: number): BodyId | null {
   const box = canvasBox(s)
   if (!box || box.w === 0 || box.h === 0 || s.trip || !s.ready || !s.R.sceneEnabled) return null
   const m = mapLayoutFor(s, box.w, box.h)
   const skip = mapMoonWanted(s) ? undefined : 'luna'
-  return mapHit(m.layout, x - box.left, y - box.top, m.panY, skip)?.id ?? null
+  return mapHit(m.layout, x - box.left, y - box.top, 0, skip)?.id ?? null
 }
 
 export function createMapApi(s: AdapterState): MapApi {
@@ -146,5 +256,7 @@ export function createMapApi(s: AdapterState): MapApi {
     current: () => currentMap(s),
     canvasBox: () => canvasBox(s),
     hitAt: (x, y) => mapHitAt(s, x, y),
+    zoomBy: (factor) => zoomMapBy(s, factor),
+    commitCamera: () => commitMapCamera(s),
   }
 }

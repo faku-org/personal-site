@@ -58,6 +58,7 @@ function setSunEffect(c: SunCtx) {
       camUp: [...cam.up, 0],
       camFwd: [...cam.fwd, 0],
       lens: [lx, ly, 0, 0],
+      layer: 0,
     },
   })
   s.sunLoops.set({
@@ -153,6 +154,7 @@ function setPulsarFx(c: PulsarCtx) {
       camUp: [...cam.up, 0],
       camFwd: [...cam.fwd, 0],
       lens: [lx, ly, 0, 0],
+      layer: 0,
     },
   })
 }
@@ -226,30 +228,64 @@ function updatePlanets(s: RendererState, st: RenderState, id: SceneId, aspect: n
       camFwd: [...cam.fwd, 0],
       quality: [s.cfg.atmoViewSteps, s.cfg.atmoLightSteps, 0, 0],
       lens: [lx, ly, 0, 0],
+      layer: 0,
     },
   })
 }
 
 function updateMap(s: RendererState, st: RenderState, aspect: number) {
+  const m = st.map
+  const cam = m?.cam
+  const w = m?.w ?? s.size[0]
+  const h = m?.h ?? s.size[1]
+  const panY = cam?.panY ?? 0
+  // Galaxy lens: a little wider than the body scenes' field (53 degrees vertical in landscape,
+  // they use 34-40), so the band reads at a distance behind the system; on a portrait screen the
+  // width keeps a field like that, so the stars do not swell on a phone.
+  const skyTan = Math.min(Math.max(0.5, 0.42 / aspect), 1)
   s.mapFx.set({
     params: {
       time: st.time,
       aspect,
-      selected: st.map?.selected ?? 0,
-      highlight: st.map?.highlight ?? -1,
-      moon: st.map?.moon ?? 1,
-      // Sky lens: a little wider than the body scenes' field (53 degrees vertical in landscape,
-      // they use 34-40), so the Milky Way reads at a distance behind the system; on a portrait
-      // screen the width keeps a field like that, so the stars do not swell on a phone.
-      pad0: Math.min(Math.max(0.5, 0.42 / aspect), 1),
-      pad1: 0,
-      pad2: 0,
+      selected: m?.selected ?? 0,
+      highlight: m?.highlight ?? -1,
+      moon: m?.moon ?? 1,
+      px: 2 / Math.max(h, 1),
+      skyTan,
+      panSky: -panY * (2 / Math.max(h, 1)) * 0.33,
+      camRight: [...(cam?.rowX ?? [1, 0, 0]), 0],
+      camUp: [...(cam?.rowY ?? [0, 1, 0]), 0],
+      camFwd: [...(cam?.rowZ ?? [0, 0, -1]), 0],
+      pad: [0, 0, 0, 0],
     },
   })
-  if (st.map && st.map.data !== s.mapData) {
-    s.mapBuf.write(st.map.data)
-    s.mapData = st.map.data
+  if (m && m.data !== s.mapData) {
+    s.mapBuf.write(m.data)
+    s.mapData = m.data
   }
+  if (m && m.orbits !== s.mapOrbitData) {
+    s.mapOrbitBuf.write(m.orbits)
+    s.mapOrbitData = m.orbits
+  }
+  s.mapOrbits.set({
+    params: {
+      time: st.time,
+      selected: m?.selected ?? 0,
+      highlight: m?.highlight ?? -1,
+      moon: m?.moon ?? 1,
+      ccx: cam?.cx ?? w / 2,
+      ccy: cam?.cy ?? h / 2,
+      dist: cam?.dist ?? 1,
+      focal: cam?.focal ?? 1,
+      panY,
+      w,
+      h,
+      pad0: 0,
+      rowX: [...(cam?.rowX ?? [1, 0, 0]), 0],
+      rowY: [...(cam?.rowY ?? [0, 1, 0]), 0],
+      rowZ: [...(cam?.rowZ ?? [0, 0, -1]), 0],
+    },
+  })
 }
 
 function updateEarth(s: RendererState, st: RenderState, aspect: number) {
@@ -274,6 +310,7 @@ function updateEarth(s: RendererState, st: RenderState, aspect: number) {
       prime: [...c.prime, 0],
       quality: [s.cfg.atmoViewSteps, s.cfg.atmoLightSteps, s.cfg.hazeStrength, 0],
       lens: [lx, ly, 0, 0],
+      layer: 0,
     },
   })
 }

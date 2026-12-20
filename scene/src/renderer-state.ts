@@ -47,6 +47,13 @@ export interface RendererState {
   mapBuf: V.StorageBuffer
   mapData: Float32Array<ArrayBuffer> | null
   mapFx: V.Effect
+  mapOrbitBuf: V.StorageBuffer
+  mapOrbitData: Float32Array<ArrayBuffer> | null
+  mapOrbits: V.Draw
+  sunMapFx: V.Effect
+  earthMapFx: V.Effect
+  planetsMapFx: V.Effect
+  pulsarMapFx: V.Effect
   ftlSim: V.Compute
   ftlStars: V.Draw
   ftlBg: V.Effect

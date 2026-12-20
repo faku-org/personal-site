@@ -2,7 +2,6 @@
 import type * as V from 'vgpu'
 import { PLANET_BODY } from './camera-scenes'
 import {
-  MAP_TEX_KEYS,
   PLANET_TEX_SRGB,
   type EarthImages,
   type PlanetImages,
@@ -38,7 +37,8 @@ export function setEarthImages(s: RendererState, img: EarthImages) {
   s.earthFx.set({ day: d, ocean: o })
   // Planets (Earth in the lunar sky) and the map sample the same textures.
   s.planetsFx.set({ dayTex: d, oceanTex: o })
-  s.mapFx.set({ dayTex: d, oceanTex: o })
+  s.earthMapFx.set({ day: d, ocean: o })
+  s.planetsMapFx.set({ dayTex: d, oceanTex: o })
   s.dayTex.destroy()
   s.oceanTex.destroy()
   s.dayTex = d
@@ -60,7 +60,8 @@ export function setEarthClouds(
   s.upload(c, im.r, im.width, im.height, 1, im.mips)
   s.earthFx.set({ clouds: c })
   s.planetsFx.set({ cloudsTex: c })
-  s.mapFx.set({ cloudsTex: c })
+  s.earthMapFx.set({ clouds: c })
+  s.planetsMapFx.set({ cloudsTex: c })
   s.cloudsTex.destroy()
   s.cloudsTex = c
 }
@@ -80,8 +81,7 @@ export function setPlanetImages(s: RendererState, img: PlanetImages) {
     })
     s.upload(tx, im.rgba, im.width, im.height, 4, im.mips)
     s.planetsFx.set({ [k]: tx } as any)
-    // The map only binds the body colour maps, not the height/moon ones.
-    if (MAP_TEX_KEYS.has(k)) s.mapFx.set({ [k]: tx } as any)
+    s.planetsMapFx.set({ [k]: tx } as any)
     s.planetTex[k].destroy()
     s.planetTex[k] = tx
   }
@@ -112,7 +112,10 @@ export function setSkyImage(s: RendererState, im: SkyImage | null) {
   s.pulsarFx.set({ skyTex: tx })
   s.earthFx.set({ skyTex: tx })
   s.planetsFx.set({ skyTex: tx })
-  s.mapFx.set({ skyTex: tx })
+  s.sunMapFx.set({ skyTex: tx })
+  s.pulsarMapFx.set({ skyTex: tx })
+  s.earthMapFx.set({ skyTex: tx })
+  s.planetsMapFx.set({ skyTex: tx })
   s.ftlBg.set({ skyTex: tx })
   old.destroy()
 }
@@ -147,7 +150,14 @@ function compileGroups(s: RendererState) {
     pulsar: () => [s.pulsarFx.compile(scene), s.pulsarLines.compile(scene)],
     tierra: () => [s.earthFx.compile(scene)],
     planets: () => [s.planetsFx.compile(scene)],
-    map: () => [s.mapFx.compile(scene)],
+    map: () => [
+      s.mapFx.compile(scene),
+      s.mapOrbits.compile(scene),
+      s.sunMapFx.compile(scene),
+      s.earthMapFx.compile(scene),
+      s.planetsMapFx.compile(scene),
+      s.pulsarMapFx.compile(scene),
+    ],
     ftl: () => [
       s.ftlSim.compile(),
       s.ftlStars.compile(scene),

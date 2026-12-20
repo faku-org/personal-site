@@ -2,7 +2,7 @@ import type { BodyId } from '@site/scene/api'
 import type { L } from '../i18n/types'
 import { w } from './wikiStrings'
 
-/** Poster used as the horizon planet and article photo (public/wiki/<file>.webp). */
+/** Poster file basename used for the horizon planet and article photo (public/wiki/<file>-<tier>.webp). */
 export const WIKI_POSTER: Record<BodyId, string> = {
   sol: 'sol',
   tierra: 'tierra',
@@ -13,6 +13,13 @@ export const WIKI_POSTER: Record<BodyId, string> = {
   neptuno: 'neptuno',
   salto: 'ftl',
   pulsar: 'pulsar',
+}
+
+export type WikiPhotoTier = 'low' | 'mid' | 'high'
+
+/** Responsive photo tiers: 640x360 (low), 1280x720 (mid), 1920x1080 (high). */
+export function wikiPosterUrl(id: BodyId, tier: WikiPhotoTier): string {
+  return `/wiki/${WIKI_POSTER[id]}-${tier}.webp`
 }
 
 export interface PlanetFact {

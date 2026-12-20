@@ -1,4 +1,4 @@
-// Pure crossfade scheduling for the radio bed (equal-power, 1.5 s by default).
+// Pure crossfade scheduling for the per-body pad bed (equal-power, 1.5 s by default).
 
 export const RADIO_CROSSFADE_MS = 1500
 
