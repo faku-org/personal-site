@@ -56,8 +56,8 @@ export function seo(): Plugin {
         emit('blog/index.html', applyPage(template, blogIndexPage(posts)))
         for (const post of posts)
           emit(`blog/${post.slug}/index.html`, applyPage(template, postPage(post)))
-        // `/wiki/` is the first stop's page (canonical points there), like the client route.
-        emit('wiki/index.html', applyPage(template, wikiPage(STOPS[START_STOP])))
+        // `/wiki/` is the wiki index (the client shows the first stop); own canonical and head.
+        emit('wiki/index.html', applyPage(template, wikiPage(STOPS[START_STOP], true)))
         for (const st of stops) emit(`wiki/${st.id}/index.html`, applyPage(template, wikiPage(st)))
         emit('audio/credits.html', audioCreditsHtml(root))
         emit('sitemap.xml', sitemap(posts))

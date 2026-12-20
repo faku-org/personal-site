@@ -1,20 +1,21 @@
-/* ─── Project dock: the timeline project opens in a right dock ─── */
+/* ─── Project dock: a project's story on the right, over the dimmed page ─── */
 
-.dock {
-  position: fixed;
-  inset: 0 0 0 auto;
-  width: min(500px, 100vw);
-  height: 100dvh;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-ink);
-  overflow: visible;
-  animation: dock-in var(--dur-panel) var(--ease-out);
-}
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 24px;
+    padding: 72px 16px 40px;
+  }
+
+  .tl__index {
+    position: static;
+  }
+
+  .tl__title {
+    font-size: 24px;
+    line-height: 30px;
+  }
+
+  .tl__menu {
+    flex-direction: row;
 
 /* The page recedes behind the dock: a flat dim over it. The dock itself paints nothing. */
 .dock::backdrop {
@@ -22,192 +23,98 @@
   animation: fade-in var(--dur-panel) var(--ease-out);
 }
 
-/* The dock's own edge scrim: the sky colour, solid under the column and easing off over 96 px beside
-   it, so nothing of the page reads through the dock's text. */
+/* The dock's own edge scrim (DESIGN.md section 5): the sky colour, solid under the column and easing
+   off over 96 px beside it, so nothing of the page reads through the dock's text. */
 .dock::before {
   content: '';
   position: absolute;
   inset: 0 0 0 -96px;
   z-index: var(--z-under);
   pointer-events: none;
-  background: var(--color-sky);
-  mask-image: var(--mask-solid), var(--fade-right);
-  mask-size:
-    calc(100% - 96px) 100%,
-    96px 100%;
-  mask-position: right, left;
-  mask-repeat: no-repeat;
+  background: linear-gradient(to right, transparent, var(--color-sky) 96px);
 }
-
-.dock__frame {
-  position: relative;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 20px 20px 20px 32px;
-}
-
-.dock__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-right: -4px;
-}
-
-.dock__meta {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  font-size: var(--text-caption);
-  color: var(--color-ink-2);
-}
-
-.dock__title {
-  font-size: 40px;
-  line-height: 44px;
-  font-weight: 420;
-  font-stretch: 118%;
-  letter-spacing: -0.01em;
-}
-
-.dock__lede {
-  max-width: 38ch;
-  font-size: var(--text-lead);
-  line-height: var(--text-lead--line-height);
-}
-
-.dock__tabs {
-  margin: 4px 0 0 -12px;
-}
-
-.dock__body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  display: grid;
-  align-content: start;
-  gap: 20px;
-  padding: 6px 8px 8px 0;
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-line) transparent;
-}
-
-.dock__facts {
-  display: grid;
-}
-
-.dock__facts > div {
-  display: grid;
-  grid-template-columns: 72px 1fr;
-  gap: 12px;
-  padding: 10px 0;
-  border-top: var(--stroke-hair) solid var(--color-line);
-}
-
-.dock__facts dt {
-  font-size: var(--text-caption);
-  color: var(--color-ink-3);
-}
-
-.dock__facts dd {
-  font-size: var(--text-ui);
-}
-
-.dock__tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.dock__prose {
-  display: grid;
-  gap: 14px;
-  color: var(--color-ink-2);
-  text-wrap: pretty;
-}
-
-.dock__milestones {
-  list-style: none;
-  padding: 0;
-  display: grid;
-}
-
-.dock__milestones li {
-  position: relative;
-  display: grid;
-  gap: 4px;
-  padding: 0 0 20px 24px;
-}
-
-/* The project's own route: a hairline with a mark per milestone. */
-.dock__milestones li::before {
-  content: '';
-  position: absolute;
-  left: 3.5px;
-  top: 8px;
-  bottom: -8px;
-  width: var(--stroke-hair);
-  background: var(--color-line);
-}
-
-.dock__milestones li:last-child::before {
-  display: none;
-}
-
-.dock__milestones li::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 5px;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-round);
-  border: 1.25px solid var(--color-ink-2);
-  background: var(--color-sky);
-}
-
-.dock__milestones li:last-child::after {
-  border-color: var(--color-ink);
-  background: var(--color-ink);
-}
-
-.dock__when {
-  font-size: var(--text-caption);
-  line-height: var(--text-caption--line-height);
-  color: var(--color-ink-3);
-}
-
-.dock__mtitle {
-  font-size: 16px;
-  font-weight: 620;
-}
-
-.dock__mdetail {
-  font-size: var(--text-ui);
-  line-height: var(--text-ui--line-height);
-  color: var(--color-ink-2);
-}
-
-.dock__foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 14px;
-  border-top: var(--stroke-hair) solid var(--color-line);
-}
-
-@keyframes dock-in {
-  from {
-    opacity: 0;
-    translate: 16px 0;
   }
-}
 
-@media (prefers-reduced-motion: reduce) {
-  .dock {
-    animation-name: fade-in;
+  .tl__group:last-child {
+    margin-top: 0;
+  }
+
+  .tl__group .menu-group {
+    display: none;
+  }
+
+  .tl__menu .menu-item {
+    flex: none;
+    width: auto;
+    min-height: 44px;
+    padding: 0 12px;
+  }
+
+  .tl__menu .menu-item::before {
+    left: 10px;
+    right: 10px;
+    top: auto;
+    bottom: -1px;
+    width: auto;
+    height: 0;
+  }
+
+  .tl__menu .menu-item[aria-selected='true']::before {
+    width: auto;
+    height: 2px;
+  }
+
+  .tl__item-meta {
+    display: none;
+  }
+
+  .tl__heading {
+    font-size: 34px;
+    line-height: 38px;
+  }
+
+  .tl__heading--big {
+    font-size: 44px;
+    line-height: 46px;
+  }
+
+  .tl__stats {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .tl-org {
+    grid-template-columns: 1fr auto;
+    gap: 4px 12px;
+  }
+
+  .tl-org__purpose {
+    grid-column: 1;
+  }
+
+  .tl-org > :last-child {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .tl-row {
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 4px 12px;
+  }
+
+  .tl-row__side {
+    grid-column: 2;
+    justify-items: start;
+    grid-auto-flow: column;
+    justify-content: start;
+    gap: 12px;
+  }
+
+  .tl-row__desc {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
   }
 }
 

@@ -244,14 +244,18 @@ function audioCreditsPage(): Page {
  * sitemap are real pages and not the home HTML. `/wiki/` shows the first stop, like the client, and
  * says so with its canonical.
  */
-export function wikiPage(stop: Stop): Page {
+export function wikiPage(stop: Stop, index = false): Page {
   const body = pick(stop.body, 'en')
   const what = pick(stop.title, 'en')
-  const title = `${body} — Wiki — ${SITE_NAME}`
-  const description = stop.travel
-    ? pick(stop.travel, 'en')[0]!
-    : `${body} · ${what} — ${pick(siteConfig.tagline, 'en')}. ${DEFAULT_DESCRIPTION.en}`
-  const canonical = `/wiki/${stop.id}`
+  const title = index ? `Portfolio wiki — ${SITE_NAME}` : `${body} — Wiki — ${SITE_NAME}`
+  const travel = stop.travel ? pick(stop.travel, 'en')[0]! : ''
+  const fallback = `${body} · ${what} — ${pick(siteConfig.tagline, 'en')}. Projects, notes and milestones from ${siteConfig.name}'s portfolio.`
+  const description = index
+    ? 'The portfolio as text: every stop, projects, stories and milestones. No WebGPU.'
+    : travel.length >= 50 && travel.length <= 165
+      ? travel
+      : fallback
+  const canonical = index ? '/wiki' : `/wiki/${stop.id}`
   const facts = PLANET_FACTS[stop.id]
     .map((f) => `<dt>${esc(pick(f.label, 'en'))}</dt><dd>${esc(pick(f.value, 'en'))}</dd>`)
     .join('')
@@ -289,8 +293,8 @@ export function wikiPage(stop: Stop): Page {
       },
       breadcrumbs([
         { name: 'Home', path: '/' },
-        { name: 'Wiki', path: `/wiki/${START_STOP}` },
-        ...(stop.id === START_STOP ? [] : [{ name: body, path: canonical }]),
+        { name: 'Wiki', path: '/wiki' },
+        ...(index || stop.id === START_STOP ? [] : [{ name: body, path: canonical }]),
       ]),
     ],
     body: `
