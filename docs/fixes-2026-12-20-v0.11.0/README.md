@@ -18,8 +18,6 @@ Faku after v0.10.0 reached production.
 
 ## Pendientes
 
-- [ ] [#39](https://github.com/faku-org/personal-site/issues/39) Pulsar as a bright point that leads to the star:
-      waits on Faku confirming the reading.
 - [ ] [#43](https://github.com/faku-org/personal-site/issues/43) Top-right panel borders: waits on Faku.
 - [ ] [#49](https://github.com/faku-org/personal-site/issues/49) Grey moon over Jupiter: not reproduced.
 - [ ] [#51](https://github.com/faku-org/personal-site/issues/51) Dotted line across Saturn's rings.

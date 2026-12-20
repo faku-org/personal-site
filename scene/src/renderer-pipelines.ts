@@ -10,7 +10,7 @@ const PREMUL_OVER = {
   color: { src: 'one', dst: 'one-minus-src-alpha' },
   alpha: { src: 'one', dst: 'one' },
 } as const
-export const ORBIT_SEGMENTS = 160
+export const ORBIT_SEGMENTS = 256
 const LOOPS = 46
 const MAX_SUN_PARTICLES =
   LOOPS * Math.ceil(BASE_ARC_PER_LOOP * MAX_PARTICLE_SCALE) +

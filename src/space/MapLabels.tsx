@@ -13,30 +13,81 @@ const nearEarth = (b: BodyId | null) => b === 'tierra' || b === 'luna'
 
 type LabelRefs = RefObject<Map<BodyId, HTMLSpanElement>>
 
-function placeLabels(scene: SceneController, refs: LabelRefs) {
-  for (const st of stops) {
-    const el = refs.current.get(st.id)
-    if (!el) continue
-    const c = scene.bodyScreenCircle(st.id)
-    if (!c) {
-      el.dataset.on = 'false'
-      continue
-    }
-    el.dataset.on = 'true'
-    const gap = c.r + ringClearance(c.r)
+interface Box {
+  l: number
+  t: number
+  r: number
+  b: number
+}
+const overlaps = (a: Box, b: Box) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t
+
+/**
+ * Where a label sits: under its body, or above it when that is taken (the inner planets sit a few
+ * pixels apart on the far map), clear of the labels already placed; null when neither side is free.
+ */
+function labelSpot(
+  c: { x: number; y: number; r: number },
+  el: HTMLSpanElement,
+  taken: Box[],
+  above: boolean,
+) {
+  const gap = c.r + ringClearance(c.r)
+  const w = el.offsetWidth
+  const h = el.offsetHeight
+  const off = c.x + c.r * 0.3 > window.innerWidth
+  const tries = above ? [true, false] : [false, true]
+  for (const up of tries) {
     let x = c.x
-    let y = c.y + gap
-    let shift = 'translate(-50%, 0)'
-    if (LABEL_ABOVE.has(st.id)) {
-      y = c.y - gap
-      shift = 'translate(-50%, -100%)'
-    } else if (c.x + c.r * 0.3 > window.innerWidth) {
+    let y = up ? c.y - gap : c.y + gap
+    let shift = up ? 'translate(-50%, -100%)' : 'translate(-50%, 0)'
+    if (off && !up) {
       // A body centred past the right edge (the giant Sun): label off its lower-left limb.
       x = c.x - gap * 0.72
       y = c.y + gap * 0.72
       shift = 'translate(-100%, 0)'
     }
-    el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) ${shift}`
+    const l = off && !up ? x - w : x - w / 2
+    const t = up ? y - h : y
+    const box = { l, t, r: l + w, b: t + h }
+    if (!taken.some((o) => overlaps(box, o))) return { x, y, shift, box }
+  }
+  return null
+}
+
+function placeLabels(scene: SceneController, refs: LabelRefs) {
+  const taken: Box[] = []
+  // The stop you are at (or hover) keeps its label; the rest give way in route order.
+  const rank = (el: HTMLSpanElement) =>
+    el.hasAttribute('data-current') || el.hasAttribute('data-hover') ? 0 : 1
+  const items = stops
+    .map((st) => ({ st, el: refs.current.get(st.id) }))
+    .filter((it): it is { st: Stop; el: HTMLSpanElement } => !!it.el)
+    .sort((x, y) => rank(x.el) - rank(y.el))
+  // Other bodies' discs are in the way too (a label never covers a neighbouring planet).
+  const discs = new Map<BodyId, Box>()
+  for (const { st } of items) {
+    const c = scene.bodyScreenCircle(st.id)
+    if (c)
+      discs.set(st.id, { l: c.x - c.r - 3, t: c.y - c.r - 3, r: c.x + c.r + 3, b: c.y + c.r + 3 })
+  }
+  for (const { st, el } of items) {
+    const c = scene.bodyScreenCircle(st.id)
+    if (!c) {
+      el.dataset.on = 'false'
+      continue
+    }
+    el.dataset.on = 'true' // measurable (display: none has no size)
+    const others = [...discs].filter(
+      ([id]) => id !== st.id && !(id === 'luna' && st.id === 'tierra'),
+    )
+    const spot = labelSpot(c, el, [...taken, ...others.map(([, d]) => d)], LABEL_ABOVE.has(st.id))
+    if (!spot) {
+      el.dataset.on = 'false'
+      continue
+    }
+    // Luna's label while hidden takes no room.
+    if (!el.hasAttribute('data-far')) taken.push(spot.box)
+    el.style.transform = `translate(${spot.x.toFixed(1)}px, ${spot.y.toFixed(1)}px) ${spot.shift}`
   }
 }
 

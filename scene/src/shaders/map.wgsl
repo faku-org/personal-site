@@ -58,6 +58,20 @@ fn probeCol(q: vec2f, t: f32) -> vec3f {
   return c + vec3(0.62, 0.74, 1.0) * trail * 0.4 * tw;
 }
 
+// Finder glow of a body too small to read as a disc (a starmap marker): a soft halo in the body's own
+// colour around its projected disc, gone once the disc is big enough to find itself. The Sun, the probe
+// and the pulsar carry their own light.
+fn markerTint(i: i32) -> vec3f {
+  switch (i) {
+    case 1: { return vec3f(0.55, 0.74, 1.0); }  // Tierra
+    case 2: { return vec3f(0.78, 0.8, 0.86); }  // Luna
+    case 3: { return vec3f(1.0, 0.55, 0.38); }  // Marte
+    case 4: { return vec3f(1.0, 0.84, 0.64); }  // Jupiter
+    case 5: { return vec3f(1.0, 0.9, 0.68); }   // Saturno
+    default: { return vec3f(0.5, 0.68, 1.0); }  // Neptuno
+  }
+}
+
 @fragment fn fs_main(@location(0) uv: vec2f, @builtin(position) frag: vec4f) -> @location(0) vec4f {
   let t = params.time;
   let px = params.px;
@@ -85,6 +99,23 @@ fn probeCol(q: vec2f, t: f32) -> vec3f {
     // A map marker, not a body: it leaves with the map chrome in another body's view (pc.w).
     let probeOn = select(params.pc.w, 1.0, sel == PROBE);
     col = col + probeCol(q, t) * (1.0 - smoothstep(r * 2.4, reach, d)) * probeOn;
+  }
+
+  // Finder glows.
+  for (var i = 1; i < N; i = i + 1) {
+    if (i == PROBE || i == N - 1 || (i == 2 && params.moon <= 0.5)) {
+      continue;
+    }
+    let B = bodies[i * 2];
+    let rpx = B.z / px;
+    let small = 1.0 - smoothstep(6.0, 26.0, rpx);
+    if (small <= 0.0) {
+      continue;
+    }
+    let reach = B.z + 10.0 * px;
+    let q = length(p - B.xy) / reach;
+    let halo = exp(-q * q * 2.2) * 0.42 + exp(-q * q * 14.0) * 0.5;
+    col = col + markerTint(i) * halo * small * params.pc.w;
   }
 
   // Selected (current stop) and hover rings, around every projected body.

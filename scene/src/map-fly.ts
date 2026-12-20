@@ -16,7 +16,7 @@ function smoothstep(a: number, b: number, v: number) {
 // How far out the map settles around the body it leaves: its second-nearest neighbour sits about a
 // third of a screen away. Bounded by fractions of the overview distance.
 const NEIGHBOUR_K = 3
-const VIEW_MIN_FRAC = 0.3
+const VIEW_MIN_FRAC = 0.12
 const VIEW_MAX_FRAC = 0.85
 
 /** Distance that shows `id` with its neighbourhood (Luna only counts next to Earth). */
@@ -52,8 +52,8 @@ export interface FlyPlan {
 }
 
 const FLY_MIN_S = 1.1
-const FLY_MAX_S = 3.2
-const FLY_PER_LOG_S = 0.45
+const FLY_MAX_S = 2.8
+const FLY_PER_LOG_S = 0.3
 
 /** Seconds for a move: grows with how many e-folds the distance changes. */
 export function flyDuration(from: MapCamera, to: MapCamera): number {

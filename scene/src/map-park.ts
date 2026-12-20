@@ -116,9 +116,12 @@ export function parkYawDefault(w: number, h: number): number {
   return overviewCamera(w, h).yaw
 }
 
+/** The bridge never gets nearer than this fraction of the overview's distance (pairs a few units apart). */
+const BRIDGE_MIN_FRAC = 0.04
+
 /**
  * The camera a body-to-body move passes through: centred between the two bodies on the ecliptic, at
- * the overview orientation, far enough to show both (and never nearer than the neighbourhood view).
+ * the overview orientation, far enough to show both (and never nearer than BRIDGE_MIN_FRAC).
  */
 export function mapBridgeCamera(a: BodyId, b: BodyId, overview: MapCamera): MapCamera {
   const pa = mapWorldOf(a).pos
@@ -127,7 +130,7 @@ export function mapBridgeCamera(a: BodyId, b: BodyId, overview: MapCamera): MapC
   return {
     yaw: overview.yaw,
     pitch: overview.pitch,
-    dist: Math.max(1.4 * gap, 0.3 * overview.dist),
+    dist: Math.max(1.4 * gap, BRIDGE_MIN_FRAC * overview.dist),
     target: [(pa[0] + pb[0]) / 2, 0, (pa[2] + pb[2]) / 2],
   }
 }

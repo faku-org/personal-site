@@ -5,6 +5,7 @@
 // plasma, the pulsar's field lines) and, when the camera is close, over the whole viewport.
 import type * as V from 'vgpu'
 import { PLANET_BODY } from './camera-scenes'
+import { clamp } from './camera'
 import { CLEAR, PULSAR_THETA_E } from './renderer-const'
 import { LOOK, PLANET_SPIN, PLANET_SPIN0, PLANET_TILT, mapLook } from './renderer-look'
 import { parkCameraDefault } from './map-park'
@@ -19,6 +20,9 @@ import {
   type SceneId,
 } from './renderer-types'
 import { spanOf } from './renderer-scene'
+
+/** Tile half-size in radii, past the farthest thing the shader draws: Saturn's rings, Jupiter's moons. */
+const PLANET_PAD: Partial<Record<string, number>> = { saturno: 2.7, jupiter: 4.0 }
 
 type TileKind = 'sun' | 'earth' | 'planet' | 'pulsar'
 
@@ -40,7 +44,7 @@ interface MapTile {
   /** Near-camera opacity (0..1). */
   opacity: number
   tanHalf: number
-  /** True distance from the map camera to the body, in body radii. */
+  /** Distance from the map camera to the body in body radii (true up to TILE_D_MAX). */
   dist: number
   /** Camera depth (world units): larger is farther; draw descending. */
   depth: number
@@ -49,8 +53,15 @@ interface MapTile {
   focus: number
 }
 
+// Farthest a tile's camera is placed, in body radii. The world puts far bodies thousands of radii
+// away; a ray test at that range loses its sphere to f32 cancellation (D^2 against a unit radius), and
+// at that range the view is the same pinhole anyway: the silhouette size is pinned to the screen
+// radius, so only the parallax of the moons inside the shader changes (sub-pixel there).
+const TILE_D_MAX = 90
+
 // Per-body tile padding (in projected radii) and camera distance. The edge fade
-// in the layer shaders hides the tile borders.
+// in the layer shaders hides the tile borders. A planet's pad covers its moons' orbits: they are
+// drawn by its shader and fade out with the tile's edge.
 function tileSpec(b: MapRenderBody): { kind: TileKind; pad: number; body: number } | null {
   switch (b.id) {
     case 'sol':
@@ -64,7 +75,7 @@ function tileSpec(b: MapRenderBody): { kind: TileKind; pad: number; body: number
     case 'neptuno': {
       const body = PLANET_BODY[b.id]
       if (body === undefined) return null
-      return { kind: 'planet', pad: b.id === 'saturno' ? 2.7 : 1.6, body }
+      return { kind: 'planet', pad: PLANET_PAD[b.id] ?? 1.6, body }
     }
     case 'pulsar':
       return { kind: 'pulsar', pad: 9, body: -1 }
@@ -110,10 +121,11 @@ export function mapTiles(st: RenderState, TW: number, TH: number): MapTile[] {
     // Radial fade outer radius in the tile's isotropic NDC units (centred on the body).
     const lensZ = full ? 0 : (spec.pad * rT) / (vh / 2)
     // True distance from the map camera to the body, in body radii: an exact perspective render.
-    const D = Math.max(
+    const D = clamp(
       Math.hypot(b.world[0] - cam.pos[0], b.world[1] - cam.pos[1], b.world[2] - cam.pos[2]) /
         Math.max(b.radius, 1e-6),
       1.05,
+      TILE_D_MAX,
     )
     // Exact pinhole scale so the unit sphere's silhouette radius is rT pixels:
     // tan(asin(1/dist)) = 1 / sqrt(dist^2 - 1).

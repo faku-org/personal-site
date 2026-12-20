@@ -11,17 +11,23 @@ export const MAP_BODIES: readonly BodyId[] = BODY_IDS
 /** Floats per body in the shader buffer: (x, y, r, index) and (orbit, rx, ry, 0; the Sun: pan). */
 export const MAP_STRIDE = 8
 
-export const MAP_SCALE_EXP = 1 / 3
+// Sizes and distances are compressed with separate exponents (Faku #56: "una escala mucho mas real
+// de distancias y tamaños"). Sizes keep the planets readable discs (the Sun 7x Earth, not 109x);
+// distances are far less compressed (sqrt), so the focused body owns the frame and Mars is a dot
+// from Earth. A moon's size is its real ratio to its parent; its orbit follows the distance law.
+export const MAP_SIZE_EXP = 0.42
+export const MAP_DIST_EXP = 0.5
 const EARTH_KM = 6371
-const toU = (km: number) => (km / EARTH_KM) ** MAP_SCALE_EXP
+const toR = (km: number) => (km / EARTH_KM) ** MAP_SIZE_EXP
+const toD = (km: number) => (km / EARTH_KM) ** MAP_DIST_EXP
 const DEG = Math.PI / 180
 
 export const MAP_FOV_Y = 38 * DEG
 export const MAP_PITCH_MIN = 6 * DEG
 export const MAP_PITCH_MAX = 88 * DEG
-export const MAP_DIST_MIN = 3
+export const MAP_DIST_MIN = 1.2
 const MAP_DIST_MAX_FACTOR = 2.2
-const MAP_TARGET_MAX = 320
+const MAP_TARGET_MAX = 3200
 
 export interface MapWorldBody {
   id: BodyId
@@ -38,6 +44,12 @@ export interface MapWorldBody {
   pos: [number, number, number]
 }
 
+const SALTO_KM = 7.375e9
+const PULSAR_AT: [number, number, number] = (() => {
+  const k = toD(SALTO_KM) / 105
+  return [-128 * k, 30 * k, -22 * k]
+})()
+
 interface WorldSpec {
   id: BodyId
   radius: number
@@ -48,19 +60,28 @@ interface WorldSpec {
   fixed?: [number, number, number]
 }
 
-// Real radii/distances (km), compressed by (km / EARTH_KM)^(1/3). Salto and Pulsar are symbols.
+// Real radii (km, by MAP_SIZE_EXP) and orbit distances (km, by MAP_DIST_EXP). Luna's size is its real
+// ratio to Earth. Salto and Pulsar are symbols.
 const WORLD_SPECS: readonly WorldSpec[] = [
-  { id: 'sol', radius: toU(696000), orbit: 0 },
-  { id: 'tierra', radius: toU(6371), orbit: 1, orbitKm: 149.6e6, phaseDeg: 215 },
-  { id: 'luna', radius: toU(1737), orbit: 2, center: 'tierra', orbitKm: 384400, phaseDeg: 250 },
-  { id: 'marte', radius: toU(3390), orbit: 1, orbitKm: 228.0e6, phaseDeg: 250 },
-  { id: 'jupiter', radius: toU(69911), orbit: 1, orbitKm: 778.5e6, phaseDeg: 200 },
-  { id: 'saturno', radius: toU(58232), orbit: 1, orbitKm: 1.4267e9, phaseDeg: 232 },
-  { id: 'neptuno', radius: toU(24622), orbit: 1, orbitKm: 4.4951e9, phaseDeg: 196 },
+  { id: 'sol', radius: toR(696000), orbit: 0 },
+  { id: 'tierra', radius: toR(6371), orbit: 1, orbitKm: 149.6e6, phaseDeg: 215 },
+  {
+    id: 'luna',
+    radius: toR(6371) * (1737 / 6371),
+    orbit: 2,
+    center: 'tierra',
+    orbitKm: 384400,
+    phaseDeg: 250,
+  },
+  { id: 'marte', radius: toR(3390), orbit: 1, orbitKm: 228.0e6, phaseDeg: 250 },
+  { id: 'jupiter', radius: toR(69911), orbit: 1, orbitKm: 778.5e6, phaseDeg: 200 },
+  { id: 'saturno', radius: toR(58232), orbit: 1, orbitKm: 1.4267e9, phaseDeg: 232 },
+  { id: 'neptuno', radius: toR(24622), orbit: 1, orbitKm: 4.4951e9, phaseDeg: 196 },
   // Salto: a probe at the Kuiper belt's outer edge (~49 AU), past Neptune.
-  { id: 'salto', radius: 0.8, orbit: 1, orbitKm: 7.375e9, phaseDeg: 218 },
-  // Pulsar: not in the system; a fixed point just past the probe and above the plane.
-  { id: 'pulsar', radius: 1.2, orbit: 0, fixed: [-128, 30, -22] },
+  { id: 'salto', radius: 0.8, orbit: 1, orbitKm: SALTO_KM, phaseDeg: 218 },
+  // Pulsar: not in the system; a fixed point just past the probe and above the plane (the point of
+  // the v0.9 map, (-128, 30, -22) beside Salto at 105 u, scaled with Salto's distance).
+  { id: 'pulsar', radius: 1.2, orbit: 0, fixed: PULSAR_AT },
 ]
 
 function buildWorld(): MapWorldBody[] {
@@ -74,7 +95,7 @@ function buildWorld(): MapWorldBody[] {
     if (s.fixed) {
       pos = [s.fixed[0], s.fixed[1], s.fixed[2]]
     } else if (s.orbitKm !== undefined && s.phaseDeg !== undefined) {
-      orbitDist = toU(s.orbitKm)
+      orbitDist = toD(s.orbitKm)
       phase = s.phaseDeg * DEG
       if (s.center === 'tierra') {
         const earth = byId.get('tierra')!
@@ -297,12 +318,14 @@ export function projectMapPoint(
   return projectWithView(mapView(cam, w, h, pc), p)
 }
 
+// Smallest drawn disc (CSS px): the system is mostly empty space, so a body far away stays a findable
+// dot (map.wgsl adds a soft glow under it) and its label.
 const MIN_PX: Partial<Record<BodyId, number>> = {
-  sol: 9,
-  jupiter: 4.5,
-  saturno: 4.5,
-  pulsar: 6,
-  salto: 6,
+  sol: 10,
+  jupiter: 5.5,
+  saturno: 5.5,
+  pulsar: 7,
+  salto: 7,
 }
 
 // Bodies between the camera and what it looks at fade out instead of filling the screen
@@ -317,7 +340,7 @@ function nearFade(zv: number, dist: number): number {
 }
 
 function displayRadius(id: BodyId, rPx: number): number {
-  return Math.max(rPx, MIN_PX[id] ?? 3.5)
+  return Math.max(rPx, MIN_PX[id] ?? 4.5)
 }
 
 // Label extent used when fitting the overview (matches MapLabels' approximate layout).
@@ -365,8 +388,8 @@ export function overviewCamera(w: number, h: number): MapCamera {
   }
   const target: [number, number, number] = [(minX + maxX) * 0.5, 0, (minZ + maxZ) * 0.5]
   let lo = 10
-  let hi = 5000
-  for (let i = 0; i < 40; i++) {
+  let hi = 60000
+  for (let i = 0; i < 50; i++) {
     const mid = (lo + hi) * 0.5
     if (fitsOverview({ yaw, pitch, dist: mid, target }, W, H)) hi = mid
     else lo = mid
