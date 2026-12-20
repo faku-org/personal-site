@@ -1,0 +1,290 @@
+/* ─── Fields ─── */
+
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.field__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.field__label {
+  padding: 0;
+  font-size: 16px;
+  font-weight: 580;
+  color: var(--color-ink);
+}
+
+.field__help {
+  max-width: 56ch;
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  color: var(--color-ink-2);
+}
+
+.field__value {
+  font-size: var(--text-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-2);
+}
+
+.field__tag {
+  font-size: var(--text-caption);
+  color: var(--color-ink-3);
+}
+
+.field__reset {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: var(--text-caption);
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-thickness: var(--stroke-hair);
+  text-underline-offset: 4px;
+  text-decoration-color: var(--color-line-strong);
+}
+
+.field__reset:hover {
+  text-decoration-color: var(--color-ink);
+}
+
+@media (pointer: coarse) {
+  .field__reset {
+    min-height: 44px;
+  }
+}
+
+/* Toggle: an outlined track; the thumb is a ring when off and solid ink when on. */
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--hit);
+  color: var(--color-ink-2);
+}
+
+.switch__track {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: 11px;
+  border: var(--stroke-glass) solid var(--color-line-strong);
+  transition: border-color var(--dur-press) var(--ease-out);
+}
+
+.switch__thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 13.5px;
+  height: 13.5px;
+  border-radius: var(--round);
+  border: 1.5px solid var(--color-ink-2);
+  transition:
+    translate var(--dur-panel) var(--ease-out),
+    background-color var(--dur-press) var(--ease-out),
+    border-color var(--dur-press) var(--ease-out);
+}
+
+.switch[aria-checked='true'] {
+  color: var(--color-ink);
+}
+
+.switch[aria-checked='true'] .switch__track {
+  border-color: var(--color-ink);
+}
+
+.switch[aria-checked='true'] .switch__thumb {
+  translate: 18px 0;
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+}
+
+.switch__text {
+  min-width: 64px;
+  font-size: var(--text-caption);
+  text-align: left;
+}
+
+/* Slider: a hairline rail, the chosen part in ink, a ring for the thumb. --fill is set on the control. */
+.slider__control {
+  position: relative;
+}
+
+.slider__rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 1px;
+  background: var(--color-line-strong);
+  pointer-events: none;
+}
+
+.slider__fill {
+  display: block;
+  width: var(--fill, 50%);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-ink);
+}
+
+.slider {
+  --fill: 50%;
+  position: relative;
+  z-index: var(--z-content);
+  width: 100%;
+  height: var(--hit);
+  margin: 0;
+  appearance: none;
+  background: transparent;
+}
+
+.slider:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.slider::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 1px;
+  background: transparent;
+}
+
+.slider::-moz-range-track {
+  height: 2px;
+  background: transparent;
+}
+
+.slider::-moz-range-progress {
+  height: 2px;
+  background: transparent;
+}
+
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -8px;
+  border-radius: var(--round);
+  border: 1.5px solid var(--color-ink);
+  background: var(--color-sky);
+}
+
+.slider::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: var(--round);
+  border: 1.5px solid var(--color-ink);
+  background: var(--color-sky);
+}
+
+.slider:focus-visible {
+  outline: none;
+}
+
+.slider:focus-visible::-webkit-slider-thumb {
+  outline: var(--stroke-focus) solid var(--color-ink);
+  outline-offset: 3px;
+}
+
+.slider:focus-visible::-moz-range-thumb {
+  outline: var(--stroke-focus) solid var(--color-ink);
+  outline-offset: 3px;
+}
+
+/* Choice: outlined options; the chosen one gets the bright glass stroke and full ink. */
+/* Joined options: one outline around the group, shared dividers, outer corners rounded. */
+.radios__list {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0;
+  margin-top: 4px;
+  border-radius: var(--radius-control);
+  --glass: 0.32;
+}
+
+.radio {
+  --r: var(--radius-control);
+  --glass: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--hit);
+  padding: 0 10px;
+  border-radius: 0;
+  font-size: var(--text-ui);
+  font-weight: 520;
+  white-space: nowrap;
+  color: var(--color-ink-2);
+  cursor: pointer;
+  transition: color var(--dur-press) var(--ease-out);
+}
+
+.radio + .radio {
+  border-left: var(--stroke-hair) solid var(--color-line);
+}
+
+.radios__list > .radio:first-child {
+  border-radius: calc(var(--radius-control) - var(--stroke-hair)) 0 0
+    calc(var(--radius-control) - var(--stroke-hair));
+}
+
+.radios__list > .radio:last-child {
+  border-radius: 0 calc(var(--radius-control) - var(--stroke-hair))
+    calc(var(--radius-control) - var(--stroke-hair)) 0;
+}
+
+.radios__list > .radio:only-child {
+  border-radius: calc(var(--radius-control) - var(--stroke-hair));
+}
+
+.radio input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.radio:hover {
+  color: var(--color-ink);
+  --glass: 0.45;
+}
+
+.radio:has(input:checked) {
+  --glass: 0.9;
+  color: var(--color-ink);
+  font-weight: 640;
+}
+
+.radio:has(input:focus-visible) {
+  outline: var(--stroke-focus) solid var(--color-ink);
+  outline-offset: 3px;
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.985;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    animation-name: fade-in;
+  }
+}

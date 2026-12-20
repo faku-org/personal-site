@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useLocale } from '../i18n/useLocale'
-import { loadScene, useScene, useSceneView } from './scene'
+import { loadScene, useScene } from './scene'
+import { useSceneView } from './scene-view'
 import { stopById } from './stops'
 
 /**
@@ -31,15 +32,20 @@ export default function SceneStage({ active }: { active: boolean }) {
     else scene.pause()
   }, [scene, active])
 
+  // Pointer picking on the canvas: the route legend is the keyboard way to travel.
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const onClick = (e: MouseEvent) => scene?.pick(e.clientX, e.clientY)
+    canvas.addEventListener('click', onClick)
+    return () => canvas.removeEventListener('click', onClick)
+  }, [scene])
+
   const poster = scene && view.fallback ? scene.posterUrl(view.body) : ''
 
   return (
     <div className="scene-stage" hidden={!active} aria-hidden={!poster}>
-      <canvas
-        ref={canvasRef}
-        className="scene-stage__canvas"
-        onClick={(e) => scene?.pick(e.clientX, e.clientY)}
-      />
+      <canvas ref={canvasRef} className="scene-stage__canvas" />
       {poster && (
         <img
           key={poster}

@@ -25,83 +25,107 @@ export interface AutosaveStorage extends BackingStorage {
 
 export const SAVE_DEBOUNCE_MS = 500
 
-export function createAutosaveStorage(
-  backing: BackingStorage | null,
-  opts: {
-    debounceMs?: number
-    setTimer?: (fn: () => void, ms: number) => unknown
-    clearTimer?: (id: unknown) => void
-    now?: () => number
-  } = {},
-): AutosaveStorage {
-  const debounceMs = opts.debounceMs ?? SAVE_DEBOUNCE_MS
-  const setTimer = opts.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
-  const clearTimer = opts.clearTimer ?? ((id) => clearTimeout(id as ReturnType<typeof setTimeout>))
-  const now = opts.now ?? (() => Date.now())
+interface Timer {
+  setTimer?: (fn: () => void, ms: number) => unknown
+  clearTimer?: (id: unknown) => void
+  now?: () => number
+}
 
-  const queue = new Map<string, string | null>() // null = remove
-  const memory = new Map<string, string>()
-  let state: SaveStatus = { kind: 'idle' }
-  let timer: unknown
-  const listeners = new Set<() => void>()
+interface Options extends Timer {
+  debounceMs?: number
+}
 
-  const set = (next: SaveStatus) => {
-    state = next
-    for (const l of [...listeners]) l()
+class AutosaveStore implements AutosaveStorage {
+  private readonly queue = new Map<string, string | null>()
+  private readonly memory = new Map<string, string>()
+  private readonly listeners = new Set<() => void>()
+  private readonly setTimer: (fn: () => void, ms: number) => unknown
+  private readonly clearTimer: (id: unknown) => void
+  private readonly now: () => number
+  private readonly debounceMs: number
+  private state: SaveStatus = { kind: 'idle' }
+  private timer: unknown
+  private readonly backing: BackingStorage | null
+
+  constructor(backing: BackingStorage | null, opts: Options) {
+    this.backing = backing
+    this.debounceMs = opts.debounceMs ?? SAVE_DEBOUNCE_MS
+    this.setTimer = opts.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
+    this.clearTimer = opts.clearTimer ?? ((id) => clearTimeout(id as ReturnType<typeof setTimeout>))
+    this.now = opts.now ?? (() => Date.now())
   }
 
-  function flush() {
-    if (timer !== undefined) clearTimer(timer)
-    timer = undefined
-    if (queue.size === 0) return
-    if (!backing) {
-      set({ kind: 'error', message: 'storage-unavailable' })
+  getItem(key: string): string | null {
+    if (this.queue.has(key)) return this.queue.get(key) ?? null
+    try {
+      return this.backing?.getItem(key) ?? this.memory.get(key) ?? null
+    } catch {
+      return this.memory.get(key) ?? null
+    }
+  }
+
+  setItem(key: string, value: string): void {
+    this.memory.set(key, value)
+    this.queue.set(key, value)
+    this.schedule()
+  }
+
+  removeItem(key: string): void {
+    this.memory.delete(key)
+    this.queue.set(key, null)
+    this.schedule()
+  }
+
+  status(): SaveStatus {
+    return this.state
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => void this.listeners.delete(listener)
+  }
+
+  flush(): void {
+    if (this.timer !== undefined) this.clearTimer(this.timer)
+    this.timer = undefined
+    if (this.queue.size === 0) return
+    if (!this.backing) {
+      this.set({ kind: 'error', message: 'storage-unavailable' })
       return
     }
+    this.writeQueue()
+  }
+
+  private set(next: SaveStatus): void {
+    this.state = next
+    for (const listener of [...this.listeners]) listener()
+  }
+
+  private writeQueue(): void {
     try {
-      for (const [key, value] of queue) {
-        if (value === null) backing.removeItem(key)
-        else backing.setItem(key, value)
-        queue.delete(key)
+      for (const [key, value] of this.queue) {
+        if (value === null) this.backing?.removeItem(key)
+        else this.backing?.setItem(key, value)
+        this.queue.delete(key)
       }
-      set({ kind: 'saved', at: now() })
+      this.set({ kind: 'saved', at: this.now() })
     } catch (err) {
-      set({ kind: 'error', message: (err as Error)?.name ?? 'write-failed' })
+      this.set({ kind: 'error', message: (err as Error)?.name ?? 'write-failed' })
     }
   }
 
-  function schedule() {
-    if (timer !== undefined) clearTimer(timer)
-    timer = setTimer(flush, debounceMs)
-    if (state.kind !== 'saving') set({ kind: 'saving' })
+  private schedule(): void {
+    if (this.timer !== undefined) this.clearTimer(this.timer)
+    this.timer = this.setTimer(() => this.flush(), this.debounceMs)
+    if (this.state.kind !== 'saving') this.set({ kind: 'saving' })
   }
+}
 
-  return {
-    getItem(key) {
-      if (queue.has(key)) return queue.get(key) ?? null
-      try {
-        return backing?.getItem(key) ?? memory.get(key) ?? null
-      } catch {
-        return memory.get(key) ?? null
-      }
-    },
-    setItem(key, value) {
-      memory.set(key, value)
-      queue.set(key, value)
-      schedule()
-    },
-    removeItem(key) {
-      memory.delete(key)
-      queue.set(key, null)
-      schedule()
-    },
-    status: () => state,
-    subscribe(l) {
-      listeners.add(l)
-      return () => void listeners.delete(l)
-    },
-    flush,
-  }
+export function createAutosaveStorage(
+  backing: BackingStorage | null,
+  opts: Timer & { debounceMs?: number } = {},
+): AutosaveStorage {
+  return new AutosaveStore(backing, opts)
 }
 
 export function browserStorage(): BackingStorage | null {

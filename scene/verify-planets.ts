@@ -1,53 +1,21 @@
 // Temporary v3 verification: pulsar (motion, tilts, disk) + planets + GPU per scene.
-import { chromium } from 'playwright'
 import { mkdirSync } from 'node:fs'
+import { VIEWPORT, launchBrowser, makePreset, openScenePage, sequence } from './tools/verify-kit'
 
-const url = process.env.URL ?? 'http://localhost:4173/'
 const dir = 'shots/v3'
 mkdirSync(dir, { recursive: true })
-const args = [
-  '--enable-unsafe-webgpu',
-  '--enable-features=Vulkan',
-  '--ignore-gpu-blocklist',
-  '--enable-webgpu-developer-features',
-]
-const browser = await chromium.launch({ channel: 'msedge', headless: false, args })
+const browser = await launchBrowser()
 
-const preset = (pulsarPatch: Record<string, unknown> = {}) => ({
-  v: 1,
-  quality: 'alta',
-  effects: { glow: null, haze: null, particles: null },
-  motion: { mode: 'system', skipTravel: false },
-  pulsar: {
-    tempK: 54000,
-    axisTiltX: 20,
-    axisTiltY: 18,
-    spinPeriod: 1.25,
-    disk: true,
-    diskIntensity: 40,
-    ...pulsarPatch,
-  },
-  sound: { enabled: false, volume: 60 },
-  scene3d: true,
-})
-
-async function open(pulsarPatch: Record<string, unknown> = {}, w = 1280, h = 720) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 })
-  await ctx.addInitScript(
-    (p) => localStorage.setItem('sun-ftl:settings:v1', JSON.stringify(p)),
-    preset(pulsarPatch),
-  )
-  const page = await ctx.newPage()
-  const logs: string[] = []
-  page.on('console', (m) => m.type() === 'error' && logs.push(m.text()))
-  page.on('pageerror', (e) => logs.push(e.message))
-  await page.goto(url)
-  await page.waitForFunction(
-    () => (window as any).__spike?.ready === true && (window as any).__spike.stats().earthReady,
-    undefined,
-    { timeout: 60000 },
-  )
-  return { ctx, page, logs }
+async function open(
+  pulsarPatch: Record<string, unknown> = {},
+  w = VIEWPORT.width,
+  h = VIEWPORT.height,
+) {
+  return openScenePage(browser, {
+    preset: makePreset({ pulsar: pulsarPatch }),
+    viewport: { width: w, height: h },
+    dsf: 1,
+  })
 }
 
 const click = async (page: any, label: string) => {
@@ -70,18 +38,21 @@ const shotAt = async (page: any, t: number, name: string) => {
   await ctx.close()
   console.log('pulsar default errors:', logs.slice(0, 3))
 }
-for (const [name, patch] of [
-  ['pulsar-tiltx90', { axisTiltX: 90 }],
-  ['pulsar-tilty90', { axisTiltY: 90 }],
-  ['pulsar-disk-off', { disk: false }],
-  ['pulsar-dorado', { tempK: 5800 }],
-] as const) {
-  const { ctx, page, logs } = await open(patch)
-  await click(page, 'Púlsar')
-  await shotAt(page, 3.4, name)
-  if (logs.length) console.log(name, 'errors:', logs.slice(0, 3))
-  await ctx.close()
-}
+await sequence(
+  [
+    ['pulsar-tiltx90', { axisTiltX: 90 }],
+    ['pulsar-tilty90', { axisTiltY: 90 }],
+    ['pulsar-disk-off', { disk: false }],
+    ['pulsar-dorado', { tempK: 5800 }],
+  ] as const,
+  async ([name, patch]) => {
+    const { ctx, page, logs } = await open(patch)
+    await click(page, 'Púlsar')
+    await shotAt(page, 3.4, name)
+    if (logs.length) console.log(name, 'errors:', logs.slice(0, 3))
+    await ctx.close()
+  },
+)
 
 // --- Planets at 1280x720 ---
 const planets: [string, string][] = [
@@ -93,10 +64,10 @@ const planets: [string, string][] = [
 ]
 {
   const { ctx, page, logs } = await open({}, 1280, 720)
-  for (const [label, id] of planets) {
+  await sequence(planets, async ([label, id]) => {
     await click(page, label)
     await shotAt(page, 4, `planet-${id}-1280`)
-  }
+  })
   if (logs.length) console.log('planet errors:', logs.slice(0, 3))
   await ctx.close()
 }
@@ -119,7 +90,7 @@ const planets: [string, string][] = [
     ['Neptuno', 'neptuno'],
     ['Salto FTL', 'ftl'],
   ]
-  for (const [label, id] of scenes) {
+  await sequence(scenes, async ([label, id]) => {
     await click(page, label)
     if (id === 'sol') await page.evaluate(() => (window as any).__spike.setTime(9))
     if (id === 'ftl') await page.evaluate(() => (window as any).__spike.setVelocity(0.85))
@@ -129,7 +100,7 @@ const planets: [string, string][] = [
       `GPU ${id}: ${s.gpuMs.toFixed(2)} ms (canvas ${s.size.join('x')}, fps ${s.fps.toFixed(0)})`,
     )
     if (id === 'ftl') await page.evaluate(() => (window as any).__spike.setVelocity(0))
-  }
+  })
   if (logs.length) console.log('1080p errors:', logs.slice(0, 3))
   await ctx.close()
 }

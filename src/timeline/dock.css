@@ -1,0 +1,231 @@
+/* ─── Project dock: the timeline project opens in a right dock ─── */
+
+.dock {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(500px, 100vw);
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  overflow: visible;
+  animation: dock-in var(--dur-panel) var(--ease-out);
+}
+
+/* The page recedes behind the dock: a flat dim over it. The dock itself paints nothing. */
+.dock::backdrop {
+  background: color-mix(in srgb, var(--color-sky) 72%, transparent);
+  animation: fade-in var(--dur-panel) var(--ease-out);
+}
+
+/* The dock's own edge scrim: the sky colour, solid under the column and easing off over 96 px beside
+   it, so nothing of the page reads through the dock's text. */
+.dock::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 -96px;
+  z-index: var(--z-under);
+  pointer-events: none;
+  background: var(--color-sky);
+  mask-image: var(--mask-solid), var(--fade-right);
+  mask-size:
+    calc(100% - 96px) 100%,
+    96px 100%;
+  mask-position: right, left;
+  mask-repeat: no-repeat;
+}
+
+.dock__frame {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 20px 20px 32px;
+}
+
+.dock__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-right: -4px;
+}
+
+.dock__meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: var(--text-caption);
+  color: var(--color-ink-2);
+}
+
+.dock__title {
+  font-size: 40px;
+  line-height: 44px;
+  font-weight: 420;
+  font-stretch: 118%;
+  letter-spacing: -0.01em;
+}
+
+.dock__lede {
+  max-width: 38ch;
+  font-size: var(--text-lead);
+  line-height: var(--text-lead--line-height);
+}
+
+.dock__tabs {
+  margin: 4px 0 0 -12px;
+}
+
+.dock__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  padding: 6px 8px 8px 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
+}
+
+.dock__facts {
+  display: grid;
+}
+
+.dock__facts > div {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: var(--stroke-hair) solid var(--color-line);
+}
+
+.dock__facts dt {
+  font-size: var(--text-caption);
+  color: var(--color-ink-3);
+}
+
+.dock__facts dd {
+  font-size: var(--text-ui);
+}
+
+.dock__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dock__prose {
+  display: grid;
+  gap: 14px;
+  color: var(--color-ink-2);
+  text-wrap: pretty;
+}
+
+.dock__milestones {
+  list-style: none;
+  padding: 0;
+  display: grid;
+}
+
+.dock__milestones li {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 0 0 20px 24px;
+}
+
+/* The project's own route: a hairline with a mark per milestone. */
+.dock__milestones li::before {
+  content: '';
+  position: absolute;
+  left: 3.5px;
+  top: 8px;
+  bottom: -8px;
+  width: var(--stroke-hair);
+  background: var(--color-line);
+}
+
+.dock__milestones li:last-child::before {
+  display: none;
+}
+
+.dock__milestones li::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-round);
+  border: 1.25px solid var(--color-ink-2);
+  background: var(--color-sky);
+}
+
+.dock__milestones li:last-child::after {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+}
+
+.dock__when {
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  color: var(--color-ink-3);
+}
+
+.dock__mtitle {
+  font-size: 16px;
+  font-weight: 620;
+}
+
+.dock__mdetail {
+  font-size: var(--text-ui);
+  line-height: var(--text-ui--line-height);
+  color: var(--color-ink-2);
+}
+
+.dock__foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: var(--stroke-hair) solid var(--color-line);
+}
+
+@keyframes dock-in {
+  from {
+    opacity: 0;
+    translate: 16px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock {
+    animation-name: fade-in;
+  }
+}
+
+@media (max-width: 760px) {
+  .dock {
+    width: 100vw;
+  }
+
+  .dock::backdrop {
+    background: color-mix(in srgb, var(--color-sky) 97%, transparent);
+  }
+
+  .dock__frame {
+    padding: 12px 12px 16px 16px;
+  }
+
+  .dock__title {
+    font-size: 32px;
+    line-height: 36px;
+  }
+}

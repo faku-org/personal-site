@@ -1,0 +1,170 @@
+/* ─── Route legend: the route as one hairline with a mark per stop ─── */
+
+.route {
+  position: absolute;
+  left: 24px;
+  bottom: 24px;
+  width: 300px;
+  z-index: var(--z-scrim);
+  --pad-x: 12px;
+  --pad-y: 8px;
+  /* Light: the route's hairline only needs the streaks behind it softened (batch 5: less blur). */
+  --card-blur: blur(5px) saturate(1.1);
+  --card-feather: 28px;
+}
+
+/* The route's own card, only while travelling: its hairline and small text read over the bright streaks. */
+.route::before {
+  opacity: 0;
+  transition: opacity var(--dur-layout) var(--ease-out);
+}
+
+.space[data-trip='on'] .route::before {
+  opacity: 1;
+}
+
+.route[hidden] {
+  display: none;
+}
+
+.route__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-left: 0;
+}
+
+.route__title {
+  font-size: var(--text-ui);
+  font-weight: 620;
+  font-stretch: 118%;
+  letter-spacing: 0.01em;
+  color: var(--color-ink);
+}
+
+.route__hint {
+  margin-top: 4px;
+  max-width: 34ch;
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  color: var(--color-ink-2);
+}
+
+.route__list {
+  margin-top: 10px;
+  list-style: none;
+  padding: 0;
+}
+
+.route__item {
+  position: relative;
+}
+
+/* Each stop draws its piece of the route, so the line runs through every mark. */
+.route__item::before {
+  content: '';
+  position: absolute;
+  left: 10.5px;
+  top: 0;
+  bottom: 0;
+  width: var(--stroke-hair);
+  background: var(--color-line);
+}
+
+.route__item:first-child::before {
+  top: 50%;
+}
+
+.route__item:last-child::before {
+  bottom: 50%;
+}
+
+.route__stop {
+  position: relative;
+  width: 100%;
+  min-height: var(--hit);
+  display: grid;
+  grid-template-columns: 22px auto 1fr auto;
+  align-items: center;
+  column-gap: 10px;
+  padding-right: 6px;
+  border-radius: var(--radius-control);
+  text-align: left;
+  color: var(--color-ink-2);
+  transition: color var(--dur-press) var(--ease-out);
+}
+
+.route__stop:hover {
+  color: var(--color-ink);
+}
+
+.route__mark {
+  justify-self: center;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--round);
+  border: 1.25px solid var(--color-ink-3);
+  background: var(--color-sky);
+  transition:
+    border-color var(--dur-press) var(--ease-out),
+    background-color var(--dur-press) var(--ease-out);
+}
+
+.route__stop:hover .route__mark {
+  border-color: var(--color-ink);
+}
+
+/* You are here: a solid mark inside a small glass ring (the halo, in miniature). */
+.route__stop[data-here] {
+  color: var(--color-ink);
+}
+
+.route__stop[data-here] .route__mark {
+  width: 7px;
+  height: 7px;
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  box-shadow:
+    0 0 0 3.5px var(--color-sky),
+    0 0 0 4.75px color-mix(in srgb, var(--color-ink) 60%, transparent);
+}
+
+.route__body {
+  font-size: var(--text-ui);
+  font-weight: 560;
+}
+
+.route__stop[data-here] .route__body {
+  font-weight: 680;
+}
+
+.route__what {
+  min-width: 0;
+  font-size: var(--text-caption);
+  color: var(--color-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.route__stop:hover .route__what,
+.route__stop[data-here] .route__what {
+  color: var(--color-ink-2);
+}
+
+.route__start {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-caption);
+  font-weight: 640;
+  color: var(--color-ink);
+}
+
+.route__start::before {
+  content: '';
+  width: 14px;
+  height: var(--stroke-hair);
+  background: var(--color-ink);
+}

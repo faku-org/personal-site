@@ -15,7 +15,7 @@
 
 import { perlin3d } from "@vgpu/wgsl-std/noise/perlin";
 import { hash1 } from "@vgpu/wgsl-std/hash";
-import { starfield, spaceColor, blackbodyWB, fbm3, limbRefract, sunDisc } from "./common.wgsl";
+import { galaxySky, blackbodyWB, fbm3, limbRefract, sunDisc } from "./common.wgsl";
 
 struct Params {
   time: f32,
@@ -35,6 +35,7 @@ struct Params {
   prime: vec4f,
   quality: vec4f, // x = atmosphere view steps, y = sun steps per view step, z = limb refraction strength (cfg.hazeStrength)
   lens: vec4f, // xy = principal-point offset (NDC), full viewport covered
+  layer: f32, // 1 = system-map layer tile (transparent over black, premultiplied output)
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var day: texture_2d<f32>;
@@ -302,6 +303,7 @@ fn sphereCover(ro: vec3f, rd: vec3f, rad: f32, pixAng: f32) -> vec2f {
     fgCol = colG;
   }
 
+  let layer = params.layer > 0.5;
   var bgCol = vec3f(0.0);
   var bgHaze = 0.0;
   if (cov < 0.999) {
@@ -309,9 +311,12 @@ fn sphereCover(ro: vec3f, rd: vec3f, rad: f32, pixAng: f32) -> vec2f {
     // Per-ray: the sky behind the limb is sampled along the refracted direction,
     // so the setting Sun is flattened (bottom lifted more than top) and stars
     // near the limb are displaced; scintillation is tangential to the limb.
-    let rdS = limbRefract(ro, rd, REFR_K, H_R, params.quality.z, params.time);
-    var colS = spaceColor + starfield(rdS, 1.0, pixAng, skyTex, skySamp) * params.starGain;
-    colS = colS + sunDisc(rdS, L, 0.012, pixAng, 1.0) * 0.5;
+    var colS = vec3f(0.0);
+    if (!layer) {
+      let rdS = limbRefract(ro, rd, REFR_K, H_R, params.quality.z, params.time);
+      colS = galaxySky(rdS, params.time, pixAng, 1.0) * max(params.starGain, 0.05) * 1.6;
+      colS = colS + sunDisc(rdS, L, 0.012, pixAng, 1.0) * 0.5;
+    }
     // Atmosphere through the limb air (full shell chord for the miss path).
     if (hitA.x < 1e8) {
       let tA = max(hitA.x, 0.0);
@@ -349,6 +354,19 @@ fn sphereCover(ro: vec3f, rd: vec3f, rad: f32, pixAng: f32) -> vec2f {
   } else if (cov > 0.0) {
     col = mix(bgCol, fgCol, cov);
     haze = mix(bgHaze, fgHaze, cov);
+  }
+  if (layer) {
+    var fade = 1.0;
+    if (params.lens.z > 0.0) {
+      let ndcIso = vec2f(ndc.x * params.aspect, ndc.y);
+      let d = length(ndcIso);
+      fade = 1.0 - smoothstep(0.72 * params.lens.z, params.lens.z, d);
+    } else {
+      fade = smoothstep(0.0, 0.06, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+    }
+    // lens.w: near-camera opacity of the map tile (0 = unset, fully opaque).
+    fade = fade * select(1.0, params.lens.w, params.lens.w > 0.0);
+    return vec4f(col * fade, cov * fade);
   }
   return vec4f(col, haze);
 }

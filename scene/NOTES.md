@@ -145,3 +145,76 @@ after 60 s. A 1.5 s settle window follows every change, and an upgrade that gets
 - Posters: `PLANET_T` = 30 s (phase angle ~63 deg); Saturno 116 s (camera above the ring plane, lit face).
   Env: LUNA_T, MARTE_T, JUPITER_T, SATURNO_T, NEPTUNO_T, EARTH_T; CAM_T freezes camera + spin to isolate the flow.
   Jupiter has a spin phase `PLANET_SPIN0` so the GRS faces the camera at 30 s; Saturn camera distance 7.2.
+
+## v0.5.0: system map, plasma loops, Earth from Luna, calm approach
+
+- **System map** (`map.wgsl` + `scene/src/map.ts`): screen-space map rendered in the `map` scene. `layoutMap(w,h)`
+  places the Sun on the right and the stops in route order toward the left on a gentle wave (portrait: diagonal);
+  each body is packed into an 18 x vec4f storage buffer (position/radius/index, orbit/rx/ry/0) in isotropic NDC.
+  Orbit arcs are ellipses through each body centered on the Sun (Luna an ellipse around Earth), so the layout
+  drives shader discs, orbit lines, selection rings, hit-testing (`pick` in `map` mode, reach max(r*1.18, 20 px))
+  and the DOM labels (`MapLabels.tsx` reading `bodyScreenCircle`). Bodies shade with the live planet/Earth/moon/Ring
+  textures; Salto is a twinkling probe diamond and Pulsar a pulsing additive core with beams. Map mode blocks
+  orbit input and the arrival approach; leaving the map for a stop switches to `focus`.
+- **Calm arrival** (`camera.ts` `ORBIT_PATH`): short side approach (max ~32 deg azimuth, distance 2.45 -> 1) instead
+  of a full swing around the body. `PLANET_DIST[0]` = 4.8 so Earth fits in Luna's framing.
+- **Plasma loops** (`sunloops.wgsl`): one camera-facing ribbon per loop x 3 twisted strands (84 segments), closed
+  form slerp curve + `h * sin(pi s)^0.9`, smooth cross-ribbon profile, continuous noise/flow bands, hot footpoint
+  ribbons, sphere occlusion and flare bend/expansion. The particle buffer now only carries the CME
+  (`loopParticles = 0`, `count = cmeCount`).
+- **Earth from the Moon** (`planets.wgsl` `earthFromMoon`, body 0): texture-lit sphere (day/ocean/clouds) anchored
+  to the camera basis (`EARTH_CAM` = upper right of the lunar framing) so it stays fully visible while the camera
+  orbits; distance 25, radius 1.1. `planetsFx` and `mapFx` now rebind `dayTex`/`oceanTex`/`cloudsTex` (and map
+  planet textures/sky) whenever those placeholder textures are replaced.
+- **Moons** (Jupiter): faster Galilean orbits (`MOON_SPD` x~1.6) and limb darkening on moon shading for a clearer
+  terminator and more frequent transits from the default view.
+- **Wiki / light route** (`src/wiki/*`): static `/wiki/<stop>` pages sharing the stops, projects and orgs data;
+  planet photos in `public/wiki/`.
+
+## v0.5.x: system map in 3D (light, scale, depth)
+
+- **View model** (`map.wgsl`): the map is a view looking down on the ecliptic at the elevation the orbit
+  ellipses imply (`sin e = ry / rx`; landscape `k` 0.3 ~ 17 deg, portrait 0.8 ~ 53 deg). Every planet is lit from
+  the Sun's real 3D direction for its orbit phase (`sunLight`): far half of the orbit (above the Sun's centre on
+  screen) shows the day side, near half is backlit. Night side ambient 0.012; atmosphere rims only on the lit limb;
+  light falls off gently with orbit size. Poles tip toward the viewer by `e` + axial tilt (`poleRoll`), Saturn's
+  equator is its ring plane, ring opening `e + 0.2` (landscape) / `e - 0.45` (portrait, its season), and Saturn and
+  its ring shadow each other (ray vs sphere / ring plane).
+- **Scale** (`map.ts`): the Sun is a giant past the right edge (landscape r = 0.34 H, portrait 0.95 W);
+  Jupiter = Sun / 9.96 and Saturn = 0.83 Jupiter (true); Neptune, Earth, Mars, Luna compressed as
+  `(R / R_J)^0.4`, min 5 px. Salto and the pulsar are symbols sized from the canvas.
+- **Depth**: orbit arcs' near halves are drawn over the Sun's disc, far halves hidden behind it; Luna's orbit
+  crosses in front of Earth. Orbit lines are a faint ring plus a trail behind each body.
+- **Buffer**: per body (x, y, r, index), (orbit, rx, ry, 0); the Sun's last float is the pan. The body lies on
+  its ellipse by construction.
+- **Cost**: the layout and its buffer are cached per canvas size (uploaded on resize only); labels are placed on
+  resize, not per frame; Saturn's ring is sampled only inside its bounding circle. Map pass ~0.44 ms at
+  1440 x 900 on the dev GPU (same as before the 3D lighting). `hitTest` / `setHighlight` drive the hover ring
+  (pointer over a body or a route stop hovered / keyboard-focused).
+- **Portrait pan**: the portrait world is 1.65 x the canvas height (`TALL_WORLD`); the visitor drags it
+  vertically (pointer drag with inertia, wheel), the sky follows at a third of the speed (parallax) and the labels
+  follow on `map-pan` events. A drag never picks; a tap does. Entering the map or focusing a route stop scrolls
+  that body into the band between the top bar and the route strip (`revealOnMap`). Landscape does not pan.
+- **Luna near Earth only**: Luna's disc, orbit, ring, label and hit target show only when Earth or Luna is
+  hovered / focused or is the current stop (`params.moon`, eased in the loop; `data-far` on the label).
+
+## v0.6.0: first load, map scale, zoom-out to map
+
+- **First load**: `prewarm(out, first)` waits only for the core passes plus the scenes in `first` (the framed
+  scene, and FTL + the destination when an arrival is pending); every other pipeline (now including `mapFx` and
+  `sunLoops`, which were never prewarmed) compiles in the background. Texture decode, packing and mip chains run
+  in a worker (`api/textures.worker.ts`, pure helpers in `texpack.ts`) and come back as transferable levels; Earth
+  and the map's planets go first, then `loaded:textures`. The adapter emits `loaded:frame` after the first painted
+  frame; the shell keeps the intro's opaque sky until then. Measured (prod build, headless Edge, cold): FCP
+  0.45 to 0.7 s, map ready behind the intro 2.5 to 3.9 s, no long task over 100 ms.
+- **First-visit arrival** ends on the map (FTL crossfades into `map`), not on the Sun scene with a hard cut.
+- **Camera crossfade** (`CAM_FADE_S` 0.6 s): map ⇄ focus switches crossfade both framings; off under reduced motion.
+- **Zoom out to map**: wheel/pinch past the far zoom limit accumulates `ln(factor)`; over `ZOOM_OUT_TO_MAP` (0.45,
+  about 12 wheel notches from a planet's rest distance) the camera returns to the map. The push resets after
+  700 ms idle.
+- **Map sky lens**: the map's starfield ray uses `params.pad0` as the tangent of the half-height (0.5 to 1 from
+  the aspect) and the true pixel footprint, so the Milky Way reads at the scenes' scale and picks the right mip.
+- **Map scale** (`map.ts`): the Sun and Jupiter each have their own size in `SunSpec` (Sun about 5.3 Jupiters).
+  Landscape scales by `min(H, W / 1.55)` so a 4:3 or square screen shrinks the system instead of crowding it, and
+  the stops are spaced so Saturn's ring keeps clear of Neptune and Jupiter (edge gap at 1024 x 768: 83 px, was 59;
+  at 900 x 900: 78 px, was 37).

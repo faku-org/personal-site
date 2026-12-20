@@ -13,6 +13,16 @@ import {
 } from '../settings/schema'
 import type { Resolved } from '../settings/apply'
 import type { SettingsStore } from '../settings/store'
+import {
+  checkbox,
+  h,
+  MOTION_OPTIONS,
+  nid,
+  QUALITY_OPTIONS,
+  radioGroup,
+  range,
+  type RangeControl,
+} from './settings-fields'
 
 export interface DebugControls {
   getExposureEv(): number
@@ -28,112 +38,67 @@ export interface PanelOptions {
   debug?: DebugControls
 }
 
-type Attrs = Record<string, string | number | boolean | undefined>
-function h<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  attrs: Attrs = {},
-  ...kids: (Node | string)[]
-): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag)
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === undefined || v === false) continue
-    if (k === 'text') el.textContent = String(v)
-    else el.setAttribute(k, v === true ? '' : String(v))
-  }
-  el.append(...kids)
-  return el
+interface QualityControls {
+  inputs: Map<QualityChoice, HTMLInputElement>
 }
 
-let uid = 0
-const nid = (p: string) => `${p}-${++uid}`
-
-const QUALITY_OPTIONS: { value: QualityChoice; label: string }[] = [
-  { value: 'auto', label: 'Automática' },
-  { value: 'baja', label: 'Baja' },
-  { value: 'media', label: 'Media' },
-  { value: 'alta', label: 'Alta' },
-  { value: 'ultra', label: 'Ultra' },
-]
-const MOTION_OPTIONS: { value: MotionMode; label: string }[] = [
-  { value: 'system', label: 'Sistema' },
-  { value: 'full', label: 'Completo' },
-  { value: 'reduced', label: 'Reducido' },
-]
-
-function radioGroup<T extends string>(
-  name: string,
-  legend: string,
-  options: { value: T; label: string }[],
-  onPick: (v: T) => void,
-) {
-  const set = h('fieldset', { class: 'group' }, h('legend', { text: legend }))
-  const inputs = new Map<T, HTMLInputElement>()
-  const list = h('div', { class: 'choices', role: 'presentation' })
-  for (const o of options) {
-    const input = h('input', { type: 'radio', name, value: o.value })
-    input.addEventListener('change', () => input.checked && onPick(o.value))
-    inputs.set(o.value, input)
-    list.append(h('label', { class: 'choice' }, input, h('span', { text: o.label })))
-  }
-  set.append(list)
-  return { el: set, inputs, list }
+interface MotionControls {
+  inputs: Map<MotionMode, HTMLInputElement>
+  note: HTMLElement
+  skip: ReturnType<typeof checkbox>
 }
 
-function checkbox(label: string, onChange: (v: boolean) => void) {
-  const input = h('input', { type: 'checkbox' })
-  input.addEventListener('change', () => onChange(input.checked))
-  return { input, el: h('label', { class: 'choice' }, input, h('span', { text: label })) }
+interface EffectControls {
+  glow: RangeControl
+  haze: ReturnType<typeof checkbox>
+  particles: ReturnType<typeof checkbox>
 }
 
-function range(
-  label: string,
-  o: { min: number; max: number; step: number },
-  fmt: (v: number) => string,
-  spoken: (v: number) => string,
-  onInput: (v: number) => void,
-) {
-  const id = nid('rng')
-  const input = h('input', { type: 'range', id, min: o.min, max: o.max, step: o.step })
-  const out = h('output', { for: id, class: 'value' })
-  const show = (v: number) => {
-    out.value = fmt(v)
-    input.setAttribute('aria-valuetext', spoken(v))
-  }
-  input.addEventListener('input', () => {
-    const v = Number(input.value)
-    show(v)
-    onInput(v)
-  })
-  const el = h(
-    'div',
-    { class: 'field' },
-    h('label', { for: id, text: label }),
-    h('div', { class: 'rangeline' }, input, out),
-  )
-  return {
-    el,
-    input,
-    out,
-    set(v: number) {
-      if (document.activeElement !== input || Number(input.value) !== v) input.value = String(v)
-      show(v)
-    },
-  }
+interface SoundControls {
+  on: ReturnType<typeof checkbox>
+  volume: RangeControl
 }
 
-export function createSettingsPanel(opts: PanelOptions) {
-  const { store, opener, host, inertTargets, debug } = opts
-  const settingsNow = (): Settings => store.get()
-  let open = false
+interface SceneControls {
+  inputs: Map<'on' | 'off', HTMLInputElement>
+  note: HTMLElement
+}
 
-  // --- Calidad ---
-  const quality = radioGroup<QualityChoice>('quality', 'Calidad', QUALITY_OPTIONS, (v) =>
+interface PulsarControls {
+  temp: RangeControl
+  tiltX: RangeControl
+  tiltY: RangeControl
+  period: RangeControl
+  disk: ReturnType<typeof checkbox>
+  diskI: RangeControl
+}
+
+interface PanelRefs {
+  store: SettingsStore
+  resolved: () => Resolved
+  debug?: DebugControls
+  quality: QualityControls
+  qualityNote: HTMLElement
+  effects: EffectControls
+  motion: MotionControls
+  sound: SoundControls
+  scene: SceneControls
+  pulsar: PulsarControls
+  exp?: RangeControl
+  dialog: HTMLElement
+  root: HTMLElement
+}
+
+function buildQuality(store: SettingsStore) {
+  const group = radioGroup<QualityChoice>('quality', 'Calidad', QUALITY_OPTIONS, (v) =>
     store.update({ quality: v }),
   )
-  const qualityNote = h('p', { class: 'note', id: 'quality-note', 'aria-live': 'polite' })
-  quality.el.append(qualityNote)
+  const note = h('p', { class: 'note', id: 'quality-note', 'aria-live': 'polite' })
+  group.el.append(note)
+  return { el: group.el, inputs: group.inputs, note }
+}
 
-  // --- Efectos ---
+function buildEffects(store: SettingsStore) {
   const effects = h('fieldset', { class: 'group' }, h('legend', { text: 'Efectos' }))
   const glow = range(
     'Resplandor',
@@ -145,18 +110,22 @@ export function createSettingsPanel(opts: PanelOptions) {
   const haze = checkbox('Distorsión de calor', (v) => store.update({ effects: { haze: v } }))
   const particles = checkbox('Partículas', (v) => store.update({ effects: { particles: v } }))
   effects.append(glow.el, haze.el, particles.el)
+  return { el: effects, glow, haze, particles }
+}
 
-  // --- Movimiento ---
-  const motion = radioGroup<MotionMode>('motion', 'Movimiento', MOTION_OPTIONS, (v) =>
+function buildMotion(store: SettingsStore) {
+  const group = radioGroup<MotionMode>('motion', 'Movimiento', MOTION_OPTIONS, (v) =>
     store.update({ motion: { mode: v } }),
   )
-  const motionNote = h('p', { class: 'note', id: 'motion-note', 'aria-live': 'polite' })
+  const note = h('p', { class: 'note', id: 'motion-note', 'aria-live': 'polite' })
   const skip = checkbox('Saltar los viajes', (v) => store.update({ motion: { skipTravel: v } }))
-  motion.el.append(motionNote, skip.el)
+  group.el.append(note, skip.el)
+  return { el: group.el, inputs: group.inputs, note, skip }
+}
 
-  // --- Sonido ---
+function buildSound(store: SettingsStore) {
   const sound = h('fieldset', { class: 'group' }, h('legend', { text: 'Sonido' }))
-  const soundOn = checkbox('Encendido', (v) => store.update({ sound: { enabled: v } }))
+  const on = checkbox('Encendido', (v) => store.update({ sound: { enabled: v } }))
   const volume = range(
     'Volumen',
     { min: 0, max: 100, step: 5 },
@@ -165,13 +134,15 @@ export function createSettingsPanel(opts: PanelOptions) {
     (v) => store.update({ sound: { volume: v } }),
   )
   sound.append(
-    soundOn.el,
+    on.el,
     volume.el,
     h('p', { class: 'note', text: 'Todavía no hay sonido: solo se guarda la preferencia.' }),
   )
+  return { el: sound, on, volume }
+}
 
-  // --- Escena 3D ---
-  const scene = radioGroup<'on' | 'off'>(
+function buildScene(store: SettingsStore) {
+  const group = radioGroup<'on' | 'off'>(
     'scene3d',
     'Escena 3D',
     [
@@ -180,93 +151,103 @@ export function createSettingsPanel(opts: PanelOptions) {
     ],
     (v) => store.update({ scene3d: v === 'on' }),
   )
-  const sceneNote = h('p', { class: 'note', id: 'scene-note' })
-  scene.el.append(sceneNote)
-  scene.el.setAttribute('aria-describedby', 'scene-note')
-  quality.el.setAttribute('aria-describedby', 'quality-note')
-  motion.el.setAttribute('aria-describedby', 'motion-note')
+  const note = h('p', { class: 'note', id: 'scene-note' })
+  group.el.append(note)
+  group.el.setAttribute('aria-describedby', 'scene-note')
+  return { el: group.el, inputs: group.inputs, note }
+}
 
-  // --- Púlsar ---
+function presetButton(label: string, k: number, store: SettingsStore, temp: RangeControl) {
+  const b = h('button', { type: 'button', text: label })
+  b.addEventListener('click', () => {
+    store.update({ pulsar: { tempK: k } })
+    temp.set(k)
+  })
+  return b
+}
+
+function buildPulsar(store: SettingsStore) {
   const pulsar = h(
     'fieldset',
     { class: 'group', id: 'pulsar-group' },
     h('legend', { text: 'Púlsar' }),
   )
-  const pTemp = range(
+  const temp = range(
     'Temperatura',
     { min: 3000, max: 60000, step: 500 },
     (v) => `${Math.round(v)} K`,
     (v) => `${Math.round(v)} kelvin`,
     (v) => store.update({ pulsar: { tempK: Math.round(v) } }),
   )
-  const presetBtn = (label: string, k: number) => {
-    const b = h('button', { type: 'button', text: label })
-    b.addEventListener('click', () => {
-      store.update({ pulsar: { tempK: k } })
-      pTemp.set(k)
-    })
-    return b
-  }
   const presets = h(
     'div',
     { class: 'choices' },
-    presetBtn('Azul', 54000),
-    presetBtn('Blanco', 10000),
-    presetBtn('Dorado', 5800),
-    presetBtn('Rojo', 3200),
+    presetButton('Azul', 54000, store, temp),
+    presetButton('Blanco', 10000, store, temp),
+    presetButton('Dorado', 5800, store, temp),
+    presetButton('Rojo', 3200, store, temp),
   )
-  const pTiltX = range(
+  const tiltX = range(
     'Eje X',
     { min: -90, max: 90, step: 1 },
     (v) => `${Math.round(v)}°`,
     (v) => `${Math.round(v)} grados`,
     (v) => store.update({ pulsar: { axisTiltX: v } }),
   )
-  const pTiltY = range(
+  const tiltY = range(
     'Eje Y',
     { min: -90, max: 90, step: 1 },
     (v) => `${Math.round(v)}°`,
     (v) => `${Math.round(v)} grados`,
     (v) => store.update({ pulsar: { axisTiltY: v } }),
   )
-  const pPeriod = range(
+  const period = range(
     'Periodo de rotación',
     { min: 0.2, max: 4, step: 0.05 },
     (v) => `${v.toFixed(2)} s`,
     (v) => `${v.toFixed(2)} segundos por vuelta`,
     (v) => store.update({ pulsar: { spinPeriod: v } }),
   )
-  const pDisk = checkbox('Disco de acreción', (v) => store.update({ pulsar: { disk: v } }))
-  const pDiskI = range(
+  const disk = checkbox('Disco de acreción', (v) => store.update({ pulsar: { disk: v } }))
+  const diskI = range(
     'Intensidad del disco',
     { min: 0, max: 100, step: 5 },
     (v) => `${v} %`,
     (v) => `${v} por ciento`,
     (v) => store.update({ pulsar: { diskIntensity: v } }),
   )
-  pulsar.append(pTemp.el, presets, pTiltX.el, pTiltY.el, pPeriod.el, pDisk.el, pDiskI.el)
+  pulsar.append(temp.el, presets, tiltX.el, tiltY.el, period.el, disk.el, diskI.el)
+  return { el: pulsar, temp, tiltX, tiltY, period, disk, diskI }
+}
 
-  // --- Debug ---
-  let debugEl: HTMLElement | undefined
-  let exp: ReturnType<typeof range> | undefined
-  if (debug) {
-    exp = range(
-      'Exposición',
-      { min: -2, max: 2, step: 0.25 },
-      (v) => `${v > 0 ? '+' : ''}${v.toFixed(2)} EV`,
-      (v) => `${v.toFixed(2)} pasos de exposición`,
-      (v) => debug.setExposureEv(v),
-    )
-    debugEl = h(
-      'fieldset',
-      { class: 'group', id: 'debug-group' },
-      h('legend', { text: 'Debug' }),
-      exp.el,
-    )
-    exp.set(debug.getExposureEv())
-  }
+function buildDebug(debug?: DebugControls) {
+  if (!debug) return {}
+  const exp = range(
+    'Exposición',
+    { min: -2, max: 2, step: 0.25 },
+    (v) => `${v > 0 ? '+' : ''}${v.toFixed(2)} EV`,
+    (v) => `${v.toFixed(2)} pasos de exposición`,
+    (v) => debug.setExposureEv(v),
+  )
+  const el = h(
+    'fieldset',
+    { class: 'group', id: 'debug-group' },
+    h('legend', { text: 'Debug' }),
+    exp.el,
+  )
+  exp.set(debug.getExposureEv())
+  return { el, exp }
+}
 
-  // --- Frame ---
+function buildFrame(sections: {
+  quality: HTMLElement
+  effects: HTMLElement
+  motion: HTMLElement
+  pulsar: HTMLElement
+  sound: HTMLElement
+  scene: HTMLElement
+  debugEl?: HTMLElement
+}) {
   const titleId = nid('settings-title')
   const closeBtn = h('button', {
     type: 'button',
@@ -289,129 +270,229 @@ export function createSettingsPanel(opts: PanelOptions) {
     h(
       'div',
       { class: 'body' },
-      quality.el,
-      effects,
-      motion.el,
-      pulsar,
-      sound,
-      scene.el,
-      ...(debugEl ? [debugEl] : []),
+      sections.quality,
+      sections.effects,
+      sections.motion,
+      sections.pulsar,
+      sections.sound,
+      sections.scene,
+      ...(sections.debugEl ? [sections.debugEl] : []),
     ),
     h('footer', {}, resetBtn, doneBtn),
   )
-  const root = h('div', { id: 'settings-root', hidden: true }, h('div', { class: 'scrim' }), dialog)
-  host.append(root)
+  const scrim = h('div', { class: 'scrim' })
+  const root = h('div', { id: 'settings-root', hidden: true }, scrim, dialog)
+  return { closeBtn, resetBtn, doneBtn, dialog, root, scrim }
+}
 
-  const focusables = () =>
-    [
-      ...dialog.querySelectorAll<HTMLElement>(
-        "button, input, [href], [tabindex]:not([tabindex='-1'])",
-      ),
-    ].filter((e) => !(e as HTMLInputElement).disabled && e.offsetParent !== null)
+function syncQuality(refs: PanelRefs, s: Settings, r: Resolved) {
+  for (const [v, el] of refs.quality.inputs) el.checked = s.quality === v
+  refs.qualityNote.textContent =
+    s.quality === 'auto'
+      ? `En uso: ${TIER_TABLE[r.tier].label} (la calidad se ajusta sola según el rendimiento).`
+      : ''
+}
 
-  function refresh() {
-    const s = settingsNow()
-    const r = opts.resolved()
-    for (const [v, el] of quality.inputs) el.checked = s.quality === v
-    qualityNote.textContent =
-      s.quality === 'auto'
-        ? `En uso: ${TIER_TABLE[r.tier].label} (la calidad se ajusta sola según el rendimiento).`
-        : ''
-    glow.set(r.effects.glow)
-    haze.input.checked = r.effects.haze
-    particles.input.checked = r.effects.particles
-    for (const [v, el] of motion.inputs) el.checked = s.motion.mode === v
-    motionNote.textContent =
-      s.motion.mode === 'system'
-        ? `Sigue la preferencia del sistema (ahora: ${r.motion === 'reduced' ? 'reducido' : 'completo'}).`
-        : ''
-    skip.input.checked = s.motion.skipTravel || r.motion === 'reduced'
-    skip.input.disabled = r.motion === 'reduced'
-    soundOn.input.checked = s.sound.enabled
-    volume.set(s.sound.volume)
-    volume.input.disabled = !s.sound.enabled
-    const blocked = r.sceneBlockedReason !== null
-    scene.inputs.get('on')!.checked = r.sceneEnabled
-    scene.inputs.get('off')!.checked = !r.sceneEnabled
-    for (const el of scene.inputs.values()) el.disabled = blocked
-    sceneNote.textContent = blocked
-      ? 'Tu navegador no tiene WebGPU, así que se muestra una imagen fija de cada escena.'
-      : r.sceneEnabled
-        ? ''
-        : 'Se muestra una imagen fija de la escena actual y se detiene el dibujo.'
-    pTemp.set(s.pulsar.tempK)
-    pTiltX.set(s.pulsar.axisTiltX)
-    pTiltY.set(s.pulsar.axisTiltY)
-    pPeriod.set(s.pulsar.spinPeriod)
-    pDisk.input.checked = s.pulsar.disk
-    pDiskI.set(s.pulsar.diskIntensity)
-    pDiskI.input.disabled = !s.pulsar.disk
-    if (debug && exp) {
-      exp.set(debug.getExposureEv())
-    }
+function syncEffects(refs: PanelRefs, r: Resolved) {
+  refs.effects.glow.set(r.effects.glow)
+  refs.effects.haze.input.checked = r.effects.haze
+  refs.effects.particles.input.checked = r.effects.particles
+}
+
+function syncMotion(refs: PanelRefs, s: Settings, r: Resolved) {
+  for (const [v, el] of refs.motion.inputs) el.checked = s.motion.mode === v
+  refs.motion.note.textContent =
+    s.motion.mode === 'system'
+      ? `Sigue la preferencia del sistema (ahora: ${r.motion === 'reduced' ? 'reducido' : 'completo'}).`
+      : ''
+  refs.motion.skip.input.checked = s.motion.skipTravel || r.motion === 'reduced'
+  refs.motion.skip.input.disabled = r.motion === 'reduced'
+}
+
+function syncSound(refs: PanelRefs, s: Settings) {
+  refs.sound.on.input.checked = s.sound.enabled
+  refs.sound.volume.set(s.sound.volume)
+  refs.sound.volume.input.disabled = !s.sound.enabled
+}
+
+function syncScene(refs: PanelRefs, r: Resolved) {
+  const blocked = r.sceneBlockedReason !== null
+  refs.scene.inputs.get('on')!.checked = r.sceneEnabled
+  refs.scene.inputs.get('off')!.checked = !r.sceneEnabled
+  for (const el of refs.scene.inputs.values()) el.disabled = blocked
+  refs.scene.note.textContent = blocked
+    ? 'Tu navegador no tiene WebGPU, así que se muestra una imagen fija de cada escena.'
+    : r.sceneEnabled
+      ? ''
+      : 'Se muestra una imagen fija de la escena actual y se detiene el dibujo.'
+}
+
+function syncPulsar(refs: PanelRefs, s: Settings) {
+  refs.pulsar.temp.set(s.pulsar.tempK)
+  refs.pulsar.tiltX.set(s.pulsar.axisTiltX)
+  refs.pulsar.tiltY.set(s.pulsar.axisTiltY)
+  refs.pulsar.period.set(s.pulsar.spinPeriod)
+  refs.pulsar.disk.input.checked = s.pulsar.disk
+  refs.pulsar.diskI.set(s.pulsar.diskIntensity)
+  refs.pulsar.diskI.input.disabled = !s.pulsar.disk
+}
+
+function refreshControls(refs: PanelRefs) {
+  const s = refs.store.get()
+  const r = refs.resolved()
+  syncQuality(refs, s, r)
+  syncEffects(refs, r)
+  syncMotion(refs, s, r)
+  syncSound(refs, s)
+  syncScene(refs, r)
+  syncPulsar(refs, s)
+  if (refs.debug && refs.exp) refs.exp.set(refs.debug.getExposureEv())
+}
+
+function focusables(dialog: HTMLElement) {
+  return [
+    ...dialog.querySelectorAll<HTMLElement>(
+      "button, input, [href], [tabindex]:not([tabindex='-1'])",
+    ),
+  ].filter((e) => !(e as HTMLInputElement).disabled && e.offsetParent !== null)
+}
+
+function trapTab(e: KeyboardEvent, dialog: HTMLElement) {
+  const f = focusables(dialog)
+  if (f.length === 0) return
+  const first = f[0]!
+  const last = f[f.length - 1]!
+  const active = document.activeElement
+  if (e.shiftKey && (active === first || active === dialog)) {
+    e.preventDefault()
+    last.focus()
+  } else if (!e.shiftKey && active === last) {
+    e.preventDefault()
+    first.focus()
+  } else if (!dialog.contains(active)) {
+    e.preventDefault()
+    first.focus()
   }
+}
 
-  function onKey(e: KeyboardEvent) {
-    if (!open) return
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      close()
-      return
-    }
-    if (e.key !== 'Tab') return
-    const f = focusables()
-    if (f.length === 0) return
-    const first = f[0]!
-    const last = f[f.length - 1]!
-    const active = document.activeElement
-    if (e.shiftKey && (active === first || active === dialog)) {
-      e.preventDefault()
-      last.focus()
-    } else if (!e.shiftKey && active === last) {
-      e.preventDefault()
-      first.focus()
-    } else if (!dialog.contains(active)) {
-      e.preventDefault()
-      first.focus()
-    }
+interface PanelSession {
+  refs: PanelRefs
+  open: boolean
+  opener: HTMLElement
+  inertTargets: HTMLElement[]
+  closeBtn: HTMLElement
+  resetBtn: HTMLElement
+  doneBtn: HTMLElement
+  scrim: HTMLElement
+}
+
+function panelKey(session: PanelSession, e: KeyboardEvent) {
+  if (!session.open) return
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    closePanel(session)
+    return
   }
+  if (e.key === 'Tab') trapTab(e, session.refs.dialog)
+}
 
-  function openPanel() {
-    if (open) return
-    open = true
-    refresh()
-    root.hidden = false
-    for (const t of inertTargets) t.inert = true
-    opener.setAttribute('aria-expanded', 'true')
-    // First control in the dialog; the dialog itself is the fallback.
-    ;(focusables()[0] ?? dialog).focus()
-  }
+function openPanel(session: PanelSession) {
+  if (session.open) return
+  session.open = true
+  refreshControls(session.refs)
+  session.refs.root.hidden = false
+  for (const t of session.inertTargets) t.inert = true
+  session.opener.setAttribute('aria-expanded', 'true')
+  // First control in the dialog; the dialog itself is the fallback.
+  ;(focusables(session.refs.dialog)[0] ?? session.refs.dialog).focus()
+}
 
-  function close() {
-    if (!open) return
-    open = false
-    root.hidden = true
-    for (const t of inertTargets) t.inert = false
-    opener.setAttribute('aria-expanded', 'false')
-    opener.focus()
-  }
+function closePanel(session: PanelSession) {
+  if (!session.open) return
+  session.open = false
+  session.refs.root.hidden = true
+  for (const t of session.inertTargets) t.inert = false
+  session.opener.setAttribute('aria-expanded', 'false')
+  session.opener.focus()
+}
 
-  closeBtn.addEventListener('click', close)
-  doneBtn.addEventListener('click', close)
-  root.querySelector('.scrim')!.addEventListener('click', close)
-  resetBtn.addEventListener('click', () => {
-    store.reset()
-    refresh()
+function wirePanel(session: PanelSession) {
+  session.closeBtn.addEventListener('click', () => closePanel(session))
+  session.doneBtn.addEventListener('click', () => closePanel(session))
+  session.scrim.addEventListener('click', () => closePanel(session))
+  session.resetBtn.addEventListener('click', () => {
+    session.refs.store.reset()
+    refreshControls(session.refs)
   })
-  document.addEventListener('keydown', onKey, true)
-  opener.addEventListener('click', openPanel)
-  opener.setAttribute('aria-haspopup', 'dialog')
-  opener.setAttribute('aria-expanded', 'false')
-  // The host calls refresh() after it has applied a change (it owns the resolved state).
-  refresh()
+  document.addEventListener('keydown', (e) => panelKey(session, e), true)
+  session.opener.addEventListener('click', () => openPanel(session))
+  session.opener.setAttribute('aria-haspopup', 'dialog')
+  session.opener.setAttribute('aria-expanded', 'false')
+}
 
-  return { open: openPanel, close, refresh, isOpen: () => open, el: dialog }
+export function createSettingsPanel(opts: PanelOptions) {
+  const { store, opener, host, inertTargets, debug } = opts
+  const quality = buildQuality(store)
+  const effects = buildEffects(store)
+  const motion = buildMotion(store)
+  const sound = buildSound(store)
+  const scene = buildScene(store)
+  const pulsar = buildPulsar(store)
+  const dbg = buildDebug(debug)
+  const frame = buildFrame({
+    quality: quality.el,
+    effects: effects.el,
+    motion: motion.el,
+    pulsar: pulsar.el,
+    sound: sound.el,
+    scene: scene.el,
+    debugEl: dbg.el,
+  })
+  const { closeBtn, resetBtn, doneBtn, dialog, root, scrim } = frame
+  host.append(root)
+  const refs: PanelRefs = {
+    store,
+    resolved: opts.resolved,
+    debug,
+    quality: { inputs: quality.inputs },
+    qualityNote: quality.note,
+    effects: { glow: effects.glow, haze: effects.haze, particles: effects.particles },
+    motion: { inputs: motion.inputs, note: motion.note, skip: motion.skip },
+    sound: { on: sound.on, volume: sound.volume },
+    scene: { inputs: scene.inputs, note: scene.note },
+    pulsar: {
+      temp: pulsar.temp,
+      tiltX: pulsar.tiltX,
+      tiltY: pulsar.tiltY,
+      period: pulsar.period,
+      disk: pulsar.disk,
+      diskI: pulsar.diskI,
+    },
+    exp: dbg.exp,
+    dialog,
+    root,
+  }
+  const session: PanelSession = {
+    refs,
+    open: false,
+    opener,
+    inertTargets,
+    closeBtn,
+    resetBtn,
+    doneBtn,
+    scrim,
+  }
+  wirePanel(session)
+  // The host calls refresh() after it has applied a change (it owns the resolved state).
+  refreshControls(refs)
+  return {
+    open: () => openPanel(session),
+    close: () => closePanel(session),
+    refresh: () => refreshControls(refs),
+    isOpen: () => session.open,
+    el: dialog,
+  }
 }
 
 export type SettingsPanel = ReturnType<typeof createSettingsPanel>

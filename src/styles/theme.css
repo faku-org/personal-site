@@ -1,10 +1,13 @@
 /* ─── Night glass: the site's visual language ───────────────────────────
    Tokens and shared recipes for every route. Spec: DESIGN.md (root).
    The UI lives on the sky: type, spacing and hairline glass strokes. No
-   filled backgrounds on controls, panels or modals; no blur; no glow.
+   filled backgrounds on controls, panels or modals; no glow. Blur only frosts
+   what sits behind a button (--btn-blur) and the soft travel/route cards.
+   The controls (buttons, links, menu, status, tags) are in controls.css.
    ───────────────────────────────────────────────────────────────────────── */
 
 @import 'tailwindcss';
+@import './controls.css';
 
 @font-face {
   font-family: 'Archivo';
@@ -76,6 +79,7 @@
   /* Radius ladder: concentric (panel 20 − padding 12 = control 8). */
   --radius-control: 8px;
   --radius-panel: 20px;
+  --radius-round: 999px;
 
   /* Motion */
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
@@ -86,6 +90,7 @@
   /* Strokes */
   --stroke-hair: 1px;
   --stroke-glass: 1.25px;
+  --btn-blur: 10px;
   --stroke-focus: 2px;
 
   /* Durations (house: 120 press, 180 panel, 240 layout, 200 section) */
@@ -99,9 +104,15 @@
   /* The scene's light comes from the upper right on every framed body (Sun to the right of the camera). */
   --light-angle: 50deg;
 
-  /* Named layers */
+  /* Named layers. Map: scene, scrims, halo, UI, panel, overlay, dialog. Reading pages: the
+     starfield is the scene, the article sits one step up, the top veil is a scrim and the
+     chrome (top bar, back-to-top, fixed indexes) sits above it. --z-under puts a decoration
+     behind its own element's content, inside an isolated stack. */
+  --z-under: -1;
   --z-scene: 0;
+  --z-content: 1;
   --z-scrim: 2;
+  --z-chrome: 3;
   --z-halo: 5;
   --z-ui: 10;
   --z-panel: 20;
@@ -109,6 +120,45 @@
   --z-dialog: 40;
 
   --hit: 36px;
+
+  /* Frost recipes: buttons blur the scene (DESIGN.md section 1); the reading veil steps its blur
+     toward the top. Kept as tokens so blur strength is named once. */
+  --btn-frost: blur(var(--btn-blur)) saturate(120%);
+  --veil-frost-1: blur(1.5px);
+  --veil-frost-2: blur(3px);
+  --veil-frost-3: blur(6px);
+  --veil-frost-4: blur(12px);
+
+  /* Solid mask layer and the horizontal fade used by the dock and the phone tab strip. */
+  --mask-solid: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%23000'/%3E%3C/svg%3E");
+  --fade-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23000' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+
+  /* Edge line fades (panel, dock) and the reading pages' veil, horizon and shade. */
+  --edge-line-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='0.14' stop-color='%23fff' stop-opacity='0.62'/%3E%3Cstop offset='0.46' stop-color='%23fff' stop-opacity='0.22'/%3E%3Cstop offset='0.8' stop-color='%23fff' stop-opacity='0.14'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --edge-line-dark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='0'/%3E%3Cstop offset='0.14' stop-color='%23000' stop-opacity='0.45'/%3E%3Cstop offset='0.8' stop-color='%23000' stop-opacity='0.2'/%3E%3Cstop offset='1' stop-color='%23000' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --veil-sky: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2303050b' stop-opacity='0.84'/%3E%3Cstop offset='0.45' stop-color='%2303050b' stop-opacity='0.6'/%3E%3Cstop offset='0.78' stop-color='%2303050b' stop-opacity='0.22'/%3E%3Cstop offset='1' stop-color='%2303050b' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --veil-sky-phone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2303050b' stop-opacity='0.92'/%3E%3Cstop offset='0.76' stop-color='%2303050b' stop-opacity='0.9'/%3E%3Cstop offset='0.9' stop-color='%2303050b' stop-opacity='0.4'/%3E%3Cstop offset='1' stop-color='%2303050b' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --veil-mask-1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.5' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23000' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --veil-mask-2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.34' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.72' stop-color='%23000' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --veil-mask-3: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.18' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.48' stop-color='%23000' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --veil-mask-4: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.26' stop-color='%23000' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --veil-mask-phone-1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.78' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23000' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --veil-mask-phone-2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.64' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.9' stop-color='%23000' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --veil-mask-phone-3: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.5' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.78' stop-color='%23000' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --wiki-ground: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='1' x2='0' y2='0'%3E%3Cstop offset='0' stop-color='%2303050b' stop-opacity='1'/%3E%3Cstop offset='0.12' stop-color='%2303050b' stop-opacity='1'/%3E%3Cstop offset='0.42' stop-color='%2303050b' stop-opacity='0.92'/%3E%3Cstop offset='0.74' stop-color='%2303050b' stop-opacity='0.55'/%3E%3Cstop offset='1' stop-color='%2303050b' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --wiki-shade-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%2303050b' stop-opacity='0.94'/%3E%3Cstop offset='0.5' stop-color='%2303050b' stop-opacity='0.88'/%3E%3Cstop offset='0.76' stop-color='%2303050b' stop-opacity='0.62'/%3E%3Cstop offset='1' stop-color='%2303050b' stop-opacity='0.1'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --wiki-shade-y: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2303050b' stop-opacity='0.9'/%3E%3Cstop offset='0.2' stop-color='%2303050b' stop-opacity='0'/%3E%3Cstop offset='0.72' stop-color='%2303050b' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%2303050b' stop-opacity='0.86'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --wiki-shade-phone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2303050b' stop-opacity='0.92'/%3E%3Cstop offset='0.22' stop-color='%2303050b' stop-opacity='0.8'/%3E%3Cstop offset='1' stop-color='%2303050b' stop-opacity='0.78'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+
+  /* Photo placeholder on the wiki while the poster loads. */
+  --photo-ground: #05070f;
+
+  /* The reading pages' still starfield (Starfield.tsx): a faint galaxy band and three star tints. */
+  --starfield-sky: var(--color-sky);
+  --starfield-band: #7884aa;
+  --starfield-star: var(--color-ink);
+  --starfield-warm: #ffe2c4;
+  --starfield-cool: #c8d6ff;
 
   color-scheme: dark;
   background: var(--color-sky);
@@ -205,8 +255,8 @@
       )
       border-box;
     mask:
-      linear-gradient(#000 0 0) content-box exclude,
-      linear-gradient(#000 0 0);
+      var(--mask-solid) center / 100% 100% no-repeat content-box exclude,
+      var(--mask-solid) center / 100% 100% no-repeat;
     transition: opacity var(--dur-press) var(--ease-out);
   }
 
@@ -218,183 +268,10 @@
     opacity: min(1, calc(var(--glass) * 2));
   }
 
-  /* Controls: text and an outline, never a fill. */
-  .btn {
-    --r: var(--radius-control);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-height: var(--hit);
-    padding: 0 14px;
-    border-radius: var(--radius-control);
-    color: var(--color-ink);
-    font-size: var(--text-ui);
-    line-height: 1;
-    font-weight: 560;
-    font-stretch: 104%;
-    letter-spacing: 0.005em;
-    white-space: nowrap;
-    transition:
-      color var(--dur-press) var(--ease-out),
-      transform var(--dur-press) var(--ease-out);
-  }
-
-  .btn:active:not(:disabled) {
-    transform: scale(var(--press));
-  }
-
-  .btn:disabled {
-    cursor: not-allowed;
-    color: var(--color-ink-3);
-  }
-
-  .btn.glass {
-    --glass: 0.42;
-  }
-  .btn.glass:hover:not(:disabled),
-  .btn.glass[aria-pressed='true'] {
-    --glass: 0.68;
-  }
-
-  /* Primary: the brighter stroke and the heavier weight. One per area. */
-  .btn--primary.glass {
-    --glass: 0.72;
-    font-weight: 660;
-  }
-  .btn--primary.glass:hover {
-    --glass: 0.95;
-  }
-
-  /* Quiet: no stroke at rest; the stroke appears on hover and focus. */
-  .btn--quiet {
-    color: var(--color-ink-2);
-  }
-  .btn--quiet.glass {
-    --glass: 0;
-  }
-  .btn--quiet:hover:not(:disabled),
-  .btn--quiet[aria-pressed='true'],
-  .btn--quiet[aria-current='page'] {
-    color: var(--color-ink);
-  }
-  .btn--quiet.glass:hover:not(:disabled),
-  .btn--quiet.glass[aria-pressed='true'] {
-    --glass: 0.4;
-  }
-
-  .btn--danger {
-    color: var(--color-danger);
-  }
-
-  .btn--small {
-    min-height: 32px;
-    padding: 0 10px;
-    font-size: var(--text-caption);
-  }
-
-  .btn--icon {
-    width: var(--hit);
-    padding: 0;
-  }
-
-  @media (pointer: coarse) {
-    .btn--small {
-      min-height: 44px;
-    }
-  }
-
-  /* Link: text with a hairline underline that brightens. */
-  .link {
-    color: var(--color-ink);
-    text-decoration: underline;
-    text-decoration-thickness: var(--stroke-hair);
-    text-underline-offset: 4px;
-    text-decoration-color: var(--color-line-strong);
-    transition: text-decoration-color var(--dur-press) var(--ease-out);
-  }
-  .link:hover {
-    text-decoration-color: var(--color-ink);
-  }
-
-  /* Menu item: a row of the left index. The current one gets the ink line and full ink. */
-  .menu-item {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    min-height: var(--hit);
-    padding: 0 12px 0 16px;
-    color: var(--color-ink-2);
-    font-size: var(--text-ui);
-    font-weight: 500;
-    text-align: left;
-    transition: color var(--dur-press) var(--ease-out);
-  }
-  .menu-item::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 8px;
-    bottom: 8px;
-    width: var(--stroke-hair);
-    background: var(--color-line);
-    transition:
-      background-color var(--dur-press) var(--ease-out),
-      width var(--dur-press) var(--ease-out);
-  }
-  .menu-item:hover {
-    color: var(--color-ink);
-  }
-  .menu-item[aria-selected='true'],
-  .menu-item[aria-current]:not([aria-current='false']) {
-    color: var(--color-ink);
-    font-weight: 620;
-  }
-  .menu-item[aria-selected='true']::before,
-  .menu-item[aria-current]:not([aria-current='false'])::before {
-    width: 2px;
-    background: var(--color-ink);
-  }
-
-  .menu-group {
-    padding: 16px 0 6px 16px;
-    color: var(--color-ink-3);
-    font-size: var(--text-caption);
-    font-weight: 520;
-  }
-
-  /* The same index laid out as a row of tabs (phone, short tab sets): the ink line moves under the label. */
-  .tabs-row {
-    display: flex;
-    gap: 2px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    border-bottom: var(--stroke-hair) solid var(--color-line);
-  }
-  .tabs-row .menu-item {
-    flex: none;
-    width: auto;
-    min-height: 40px;
-    padding: 0 12px;
-  }
-  .tabs-row .menu-item::before {
-    left: 10px;
-    right: 10px;
-    top: auto;
-    bottom: -1px;
-    width: auto;
-    height: 0;
-  }
-  .tabs-row .menu-item[aria-selected='true']::before {
-    width: auto;
-    height: 2px;
-  }
-  @media (pointer: coarse) {
-    .tabs-row .menu-item {
-      min-height: 44px;
-    }
+  /* A button's glass edge is one uniform hairline (no specular arc: on a small control the arc read
+     as an uneven border). --glass still sets its strength per state. The rest of .btn is in controls.css. */
+  .btn.glass::before {
+    background: rgb(255 255 255 / calc(var(--glass) * 0.8)) border-box;
   }
 
   /* Edge line: the one glass line that bounds a panel or dock on its open side. */
@@ -409,90 +286,12 @@
   .edge-line::before {
     left: 0;
     width: var(--stroke-hair);
-    background: linear-gradient(
-      to bottom,
-      transparent,
-      rgb(255 255 255 / 0.62) 14%,
-      rgb(255 255 255 / 0.22) 46%,
-      rgb(255 255 255 / 0.14) 80%,
-      transparent
-    );
+    background: var(--edge-line-light) center / 100% 100% no-repeat;
   }
   .edge-line::after {
     left: var(--stroke-hair);
     width: var(--stroke-hair);
-    background: linear-gradient(
-      to bottom,
-      transparent,
-      var(--color-shade) 14%,
-      rgb(0 0 0 / 0.2) 80%,
-      transparent
-    );
-  }
-
-  /* Status: a ring in the status colour plus its word (never colour alone). */
-  .status {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: var(--text-caption);
-    line-height: 1;
-    font-weight: 540;
-    color: var(--color-ink-2);
-    white-space: nowrap;
-  }
-  .status::before {
-    content: '';
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    border: 1.5px solid currentColor;
-  }
-  .status[data-status='live'] {
-    color: var(--color-live);
-  }
-  .status[data-status='live']::before {
-    background: currentColor;
-  }
-  .status[data-status='building'] {
-    color: var(--color-building);
-  }
-  .status[data-status='paused'],
-  .status[data-status='archived'],
-  .status[data-status='concept'] {
-    color: var(--color-ink-3);
-  }
-
-  /* Tag: a word with a hairline box (6 px radius, not a pill). */
-  .tag {
-    display: inline-flex;
-    align-items: center;
-    min-height: 24px;
-    padding: 0 8px;
-    border: var(--stroke-hair) solid var(--color-line);
-    border-radius: 6px;
-    color: var(--color-ink-2);
-    font-size: var(--text-caption);
-    line-height: 1;
-    transition:
-      color var(--dur-press) var(--ease-out),
-      border-color var(--dur-press) var(--ease-out);
-  }
-  button.tag {
-    min-height: 32px;
-  }
-  @media (pointer: coarse) {
-    button.tag {
-      min-height: 44px;
-    }
-  }
-  button.tag:hover {
-    color: var(--color-ink);
-    border-color: var(--color-line-strong);
-  }
-  .tag[aria-pressed='true'] {
-    color: var(--color-ink);
-    border-color: var(--color-ink);
+    background: var(--edge-line-dark) center / 100% 100% no-repeat;
   }
 
   /* Section change: a fade, never an instant swap. */

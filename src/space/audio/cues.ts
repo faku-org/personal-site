@@ -1,30 +1,8 @@
 // Pure mapping from scene events to sound cues. No DOM, no Web Audio: tested in Bun.
-import type { BodyId, CameraMode, SceneEvent, TravelMode } from '@site/scene/api'
+import type { BodyId, CameraMode, SceneEvent } from '@site/scene/api'
+import type { AudioCue, AudioMapResult, AudioSceneState, TickVariant } from './cue-types'
 
-export type AudioPhase = 'idle' | 'spooling' | 'cruising'
-export type TickVariant = 'route' | 'panel'
-
-export interface AudioSceneState {
-  body: BodyId
-  camera: CameraMode
-  /** Idle, or an FTL trip spooling up / cruising. */
-  phase: AudioPhase
-  traveling: boolean
-  approach: boolean
-  tripMode: TravelMode | null
-}
-
-export type AudioCue =
-  | { kind: 'spool'; durationMs: number }
-  | { kind: 'cruise'; on: boolean }
-  | { kind: 'release' }
-  | { kind: 'radio'; body: BodyId | null }
-  | { kind: 'tick'; variant: TickVariant }
-
-export interface AudioMapResult {
-  state: AudioSceneState
-  cues: AudioCue[]
-}
+export type * from './cue-types'
 
 export function createAudioState(
   body: BodyId = 'sol',

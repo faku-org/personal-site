@@ -1,51 +1,82 @@
 /**
  * /admin/src/styles/tokens.css
- * Design system tokens — dark theme admin dashboard.
+ * Role tokens of the admin editor: the only file that writes raw values.
+ * Components read roles (var(--ink), var(--surface)), never hex or rgb.
+ * Fonts are loaded once, from index.html.
  */
 
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;1,100;1,200;1,300;1,400;1,500;1,600;1,700&family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap');
-
-.jetbrains-mono {
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-}
-
-.plus-jakarta-sans {
-  font-family:
-    'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-}
-
-.ibm-plex-serif {
-  font-family: 'IBM Plex Serif', 'Georgia', serif;
-}
-
 :root {
-  /* Backgrounds */
-  --bg-color: #001c30;
-  --bg-deep: #001c30;
+  /* ─── Surfaces ─── */
+  --canvas: #001c30; /* the night behind everything */
+  --surface: #082236; /* opaque lift: editor frame, dialog (3% starlight over canvas) */
+  --wash: rgb(255 255 255 / 0.02); /* gutter, status strip */
+  --wash-2: rgb(255 255 255 / 0.03); /* field fill, resting hover */
+  --wash-3: rgb(255 255 255 / 0.05); /* control hover, inline code */
 
-  /* Brand */
+  /* ─── Text ─── */
+  --ink: #e8f4f8;
+  --ink-2: rgb(232 244 248 / 0.65); /* resting controls, quotes */
+  --muted: rgb(232 244 248 / 0.55); /* labels, meta (5.5:1 on canvas) */
+  --faint: rgb(232 244 248 / 0.3); /* counters, empty preview */
+  --placeholder: rgb(232 244 248 / 0.25);
+  --ghost: rgb(232 244 248 / 0.2); /* line numbers */
+
+  /* ─── Lines ─── */
+  --line: rgb(255 255 255 / 0.07);
+  --line-soft: rgb(255 255 255 / 0.05);
+  --line-strong: rgb(255 255 255 / 0.1);
+  --line-hover: rgb(255 255 255 / 0.2);
+
+  /* ─── Accent ─── */
   --accent: #0ea5e9;
-  --accent-hover: #0284c7;
-  --primary: #0ea5e9;
+  --accent-fill: #0369a1; /* filled primary action (5.9:1 with on-accent) */
+  --accent-ink: #38bdf8; /* accent text on canvas */
+  --accent-wash: rgb(14 165 233 / 0.08);
+  --accent-soft: rgb(14 165 233 / 0.12);
+  --accent-tint: rgb(14 165 233 / 0.2);
+  --accent-line: rgb(14 165 233 / 0.3);
+  --accent-edge: rgb(14 165 233 / 0.5);
+  --on-accent: #fff;
+  --focus-ring: var(--accent-ink);
 
-  /* Text */
-  --text-dark: #e8f4f8;
-  --text-muted: rgba(232, 244, 248, 0.45);
+  /* ─── Status ─── */
+  --live: #4ade80;
+  --live-soft: rgb(34 197 94 / 0.12);
+  --live-line: rgb(34 197 94 / 0.25);
+  --warning: #fbbf24;
+  --danger: #fb7185;
+  --danger-strong: #e11d48;
+  --danger-wash: rgb(251 113 133 / 0.08);
+  --danger-soft: rgb(251 113 133 / 0.12);
+  --danger-line: rgb(251 113 133 / 0.2);
 
-  /* Shadows & glass */
-  --card-shadow: rgba(0, 0, 0, 0.3);
-  --glass-bg: rgba(255, 255, 255, 0.03);
-  --glass-border: rgba(255, 255, 255, 0.07);
-  --glass-blur: 8px;
-  --glass-highlight: rgba(255, 255, 255, 0.04);
+  /* ─── Scrims and float ─── */
+  --scrim: rgb(0 14 24 / 0.7); /* behind a dialog */
+  --scrim-soft: rgb(0 28 48 / 0.6); /* behind the mobile drawer */
+  --shadow-float: 0 16px 48px rgb(0 0 0 / 0.5);
+  --shadow-drawer: 4px 0 24px rgb(0 0 0 / 0.4);
 
-  /* Grid dot pattern */
-  --grid-color: rgba(255, 255, 255, 0.04);
-  --grid-size: 24px;
+  /* ─── Layers ─── */
+  --layer-toolbar: 10;
+  --layer-header: 100;
+  --layer-drawer-scrim: 199;
+  --layer-drawer: 200;
 
-  /* Layout */
+  /* ─── Line height ─── */
+  --leading-tight: 1.25;
+  --leading-snug: 1.5;
+  --leading-normal: 1.6;
+  --leading-code: 1.7;
+  --leading-prose: 1.75;
+
+  /* ─── Type ─── */
   --font-stack:
     'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-serif: 'IBM Plex Serif', 'Georgia', serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+
+  /* ─── Layout ─── */
+  --sidebar-width: 260px;
+  --panel-width: 400px;
+  --toolbar-height: 48px;
 }

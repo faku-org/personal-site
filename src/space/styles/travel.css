@@ -1,0 +1,132 @@
+/* ─── Travel overlay ─── */
+
+.travel {
+  position: absolute;
+  left: 50%;
+  bottom: 56px;
+  translate: -50% 0;
+  width: min(600px, calc(100vw - 32px));
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  text-align: center;
+  z-index: var(--z-chrome);
+  /* Soft blur behind the text, feathered in both axes by one radial mask: no rectangle edge. */
+  /* Faint on purpose (batch 5: "reducir blur"): the stars stay visible through the card; the text
+     shadow carries a little more of the legibility. */
+  --card-blur: blur(3.5px) saturate(1.05);
+  --card-feather: 64px;
+  /* Tight: only separates the glyph edge from what is behind it. */
+  text-shadow: 0 1px 3px color-mix(in srgb, var(--color-sky) 45%, transparent);
+}
+
+/* The card recipe: a pseudo-element behind the content that blurs (and nothing else) what is
+   behind it. No fill, no tint, and one elliptical mask with a long fade so no box ever reads. */
+.travel__label,
+.travel__story {
+  position: relative;
+}
+
+.travel__label::before,
+.travel__story::before,
+.route::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--pad-y) * -1 - var(--card-feather) * 0.75)
+    calc(var(--pad-x) * -1 - var(--card-feather));
+  z-index: var(--z-under);
+  pointer-events: none;
+  backdrop-filter: var(--card-blur);
+  mask-image: var(--card-mask);
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+}
+
+@supports not (backdrop-filter: brightness(1)) {
+  .travel__label::before,
+  .travel__story::before,
+  .route::before {
+    backdrop-filter: none;
+    background: color-mix(in srgb, var(--color-sky) 22%, transparent);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .travel__label::before,
+  .travel__story::before,
+  .route::before {
+    backdrop-filter: none;
+    background: color-mix(in srgb, var(--color-sky) 22%, transparent);
+  }
+}
+
+.travel__where {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 100%;
+  font-size: var(--text-caption);
+  font-weight: 600;
+  font-stretch: 112%;
+  color: var(--color-ink);
+}
+
+.travel__where::before,
+.travel__where::after {
+  content: '';
+  flex: 0 1 112px;
+  height: var(--stroke-hair);
+  background: var(--color-line-strong);
+}
+
+.travel__label {
+  --pad-x: 12px;
+  --pad-y: 4px;
+  white-space: nowrap;
+}
+
+.travel__what {
+  color: var(--color-ink-2);
+  font-weight: 460;
+}
+
+.travel__story {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  --pad-x: 20px;
+  --pad-y: 10px;
+}
+
+/* The card fades with the text, but it is its own layer: a faded parent would cut its backdrop. */
+.travel__story::before {
+  animation: fade-in var(--dur-section) var(--ease-out);
+}
+
+.travel__story > * {
+  animation: section-in 320ms var(--ease-out);
+}
+
+.travel__source {
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-2);
+}
+
+.travel__title {
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+  font-weight: 440;
+  font-stretch: 116%;
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+}
+
+.travel__text {
+  max-width: 50ch;
+  font-size: 16px;
+  line-height: 25px;
+  color: var(--color-ink-2);
+  text-wrap: pretty;
+}

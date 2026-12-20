@@ -7,17 +7,56 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt" />
+    <link rel="alternate" type="text/plain" href="/llms.txt" />
     <!-- Title, description, canonical, Open Graph, Twitter and JSON-LD are
          generated per route by vite-plugins/seo.ts. -->
     <!--seo:head-->
     <!--/seo:head-->
     <meta name="color-scheme" content="dark" />
+    <!-- First paint is the night sky with a quiet boot wordmark, not unstyled fallback copy:
+         the prerendered body is for crawlers and stays hidden until the app module has rendered. -->
+    <style>
+      html {
+        background: #03050b; /* quality-ignore: tokens/ad-hoc-color first-paint fallback mirrors --color-sky before theme CSS loads */
+      }
+      html:not(.app-ready) #root > :not(#boot) {
+        display: none;
+      }
+      #boot {
+        position: fixed;
+        inset: 0;
+        display: none;
+        place-items: center;
+        background: #03050b; /* quality-ignore: tokens/ad-hoc-color first-paint fallback mirrors --color-sky before theme CSS loads */
+        color: #f4f1ea; /* quality-ignore: tokens/ad-hoc-color first-paint fallback mirrors --color-ink before theme CSS loads */
+        font-family: Archivo, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font-size: 15px;
+        font-weight: 600;
+        font-stretch: 125%;
+        letter-spacing: 0.02em;
+      }
+      html:not(.app-ready) #boot {
+        display: grid;
+      }
+    </style>
+    <noscript>
+      <style>
+        #root > main[data-prerender] {
+          display: block !important;
+        }
+        #boot {
+          display: none !important;
+        }
+      </style>
+    </noscript>
     <link rel="preload" href="/fonts/Archivo-wdth.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body>
     <!-- Static fallback for crawlers that do not run JS; React replaces it on mount. -->
-    <div id="root"><!--seo:body--><!--/seo:body--></div>
+    <div id="root">
+      <div id="boot" aria-hidden="true">Facundo Presa</div>
+      <!--seo:body--><!--/seo:body-->
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

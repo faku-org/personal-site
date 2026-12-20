@@ -30,7 +30,7 @@ async function load(name: string) {
   return prepareShader(resolved, entry)
 }
 
-async function rgba(file: string) {
+async function decodePixels(file: string) {
   const { data, info } = await sharp(here(file))
     .toColourspace('srgb')
     .ensureAlpha()
@@ -48,6 +48,7 @@ const names = {
   sun: 'sun',
   sunSim: 'sunsim',
   sunParticles: 'sunparticles',
+  sunLoops: 'sunloops',
   pulsar: 'pulsar',
   pulsarLines: 'pulsarlines',
   earth: 'earth',
@@ -55,6 +56,8 @@ const names = {
   ftlSim: 'ftlsim',
   ftlStars: 'ftlstars',
   ftlBg: 'ftlbg',
+  map: 'map',
+  orbits: 'orbits',
   ftlBlur: 'ftlblur',
   haze: 'haze',
   bloomDown: 'bloomdown',
@@ -64,7 +67,10 @@ const names = {
   fxaa: 'fxaa',
 } as const
 const shaders = {} as Shaders
-for (const [k, n] of Object.entries(names)) (shaders as any)[k] = await load(n)
+const prepared = await Promise.all(
+  Object.entries(names).map(async ([k, n]) => [k, await load(n)] as const),
+)
+for (const [k, s] of prepared) (shaders as any)[k] = s
 console.log(`shaders resolved+prepared: ${(performance.now() - t0).toFixed(0)} ms`)
 
 const tInit = performance.now()
@@ -97,17 +103,17 @@ console.log(`renderer+pipelines compiled: ${(performance.now() - tR).toFixed(0)}
 
 const tTex = performance.now()
 const [day, night, ocean] = await Promise.all([
-  rgba('./assets/earth/day.jpg'),
-  rgba('./assets/earth/night.jpg'),
-  rgba('./assets/earth/ocean.png'),
+  decodePixels('./assets/earth/day.jpg'),
+  decodePixels('./assets/earth/night.jpg'),
+  decodePixels('./assets/earth/ocean.png'),
 ])
 r.setEarthImages(packEarth(day.data, night.data, day.w, day.h, ocean.data, ocean.w, ocean.h))
-const clouds = await rgba('./assets/planets/tierra_clouds.jpg')
+const clouds = await decodePixels('./assets/planets/tierra_clouds.jpg')
 r.setEarthClouds(packGrey(clouds.data, clouds.w, clouds.h))
 const missing: string[] = []
 for (const k of Object.keys(PLANET_FILES) as PlanetTexKey[]) {
   try {
-    const im = await rgba(`./assets/planets/${PLANET_FILES[k]}`)
+    const im = await decodePixels(`./assets/planets/${PLANET_FILES[k]}`)
     r.setPlanetImages({ [k]: { width: im.w, height: im.h, rgba: im.data } } as PlanetImages)
   } catch {
     missing.push(PLANET_FILES[k])
@@ -198,38 +204,50 @@ const jobs0: { file: string; state: RenderState }[] = [
     },
   },
 ]
-const jobs = only ? jobs0.filter((j) => only.includes(j.file)) : jobs0
+const onlySet = process.env.ONLY ? new Set(process.env.ONLY.split(',')) : undefined
+const jobs = onlySet ? jobs0.filter((j) => onlySet.has(j.file)) : jobs0
 const tag = process.env.TAG ?? ''
 
-mkdirSync(here('./posters/'), { recursive: true })
-for (const job of jobs) {
-  // Render twice: first call includes lazy resource creation, second is steady state.
-  for (const pass of ['cold', 'warm']) {
-    const t = performance.now()
-    const f = vgpu.frame(gpu, (fr) => r.render(fr, out, job.state))
-    await f.done
-    const px = await out.color.read({ mipLevel: 0, region: 'all' })
-    const ms = performance.now() - t
-    await gpu.settled()
-    console.log(
-      `${job.file} ${pass}: ${ms.toFixed(0)} ms (render+readback)${lastGpu >= 0 ? `, GPU ${lastGpu.toFixed(2)} ms` : ''}`,
-    )
-    if (pass === 'warm') {
-      const img = sharp(Buffer.from(px.buffer, px.byteOffset, px.byteLength), {
-        raw: { width: W, height: H, channels: 4 },
-      }).removeAlpha()
-      const tE = performance.now()
-      const webp = await img.clone().webp({ quality: 90, effort: 5 }).toBuffer()
-      const png = await img
-        .clone()
-        .png({ compressionLevel: 9, adaptiveFiltering: true, effort: 10 })
-        .toBuffer()
-      writeFileSync(here(`./posters/${job.file}${tag}.webp`), webp)
-      writeFileSync(here(`./posters/${job.file}${tag}.png`), png)
-      console.log(
-        `  wrote ${job.file}.webp ${(webp.length / 1024).toFixed(0)} KB, ${job.file}.png ${(png.length / 1024).toFixed(0)} KB (encode ${(performance.now() - tE).toFixed(0)} ms)`,
-      )
-    }
-  }
+interface BakeJob {
+  file: string
+  state: RenderState
 }
+
+async function writePoster(file: string, px: Uint8Array) {
+  const img = sharp(Buffer.from(px.buffer, px.byteOffset, px.byteLength), {
+    raw: { width: W, height: H, channels: 4 },
+  }).removeAlpha()
+  const tE = performance.now()
+  const [webp, png] = await Promise.all([
+    img.clone().webp({ quality: 90, effort: 5 }).toBuffer(),
+    img.clone().png({ compressionLevel: 9, adaptiveFiltering: true, effort: 10 }).toBuffer(),
+  ])
+  writeFileSync(here(`./posters/${file}${tag}.webp`), webp)
+  writeFileSync(here(`./posters/${file}${tag}.png`), png)
+  console.log(
+    `  wrote ${file}.webp ${(webp.length / 1024).toFixed(0)} KB, ${file}.png ${(png.length / 1024).toFixed(0)} KB (encode ${(performance.now() - tE).toFixed(0)} ms)`,
+  )
+}
+
+async function renderPass(job: BakeJob, pass: 'cold' | 'warm') {
+  const t = performance.now()
+  const f = vgpu.frame(gpu, (fr) => r.render(fr, out, job.state))
+  await f.done
+  const px = await out.color.read({ mipLevel: 0, region: 'all' })
+  const ms = performance.now() - t
+  await gpu.settled()
+  console.log(
+    `${job.file} ${pass}: ${ms.toFixed(0)} ms (render+readback)${lastGpu >= 0 ? `, GPU ${lastGpu.toFixed(2)} ms` : ''}`,
+  )
+  if (pass === 'warm') await writePoster(job.file, px)
+}
+
+// Render twice: first call includes lazy resource creation, second is steady state.
+async function bakeJob(job: BakeJob) {
+  await renderPass(job, 'cold')
+  await renderPass(job, 'warm')
+}
+
+mkdirSync(here('./posters/'), { recursive: true })
+await jobs.reduce((chain, job) => chain.then(() => bakeJob(job)), Promise.resolve())
 gpu.dispose()

@@ -1,5 +1,5 @@
 // Live audio engine: one AudioContext created on the first user gesture, master gain from
-// settings, ship layer cues from scene events, and lazily loaded radio beds that crossfade.
+// settings, ship layer cues from scene events, and lazily synthesized pad beds that crossfade.
 import type { BodyId, SceneController, SceneEvent } from '@site/scene/api'
 import {
   createAudioState,
@@ -12,6 +12,7 @@ import {
 } from './cues'
 import { equalPowerCurves, planCrossfade, RADIO_CROSSFADE_MS, scaleCurve } from './crossfade'
 import { audioGate, FADE_MS, type SoundSettings } from './gate'
+import { RADIO_SEEDS } from './seeds'
 import {
   createMasterChain,
   createRadioVoice,
@@ -27,17 +28,7 @@ import {
   type RunningVoice,
 } from './synth'
 
-const SEEDS: Record<BodyId, number> = {
-  sol: 17,
-  tierra: 18,
-  luna: 19,
-  marte: 20,
-  jupiter: 21,
-  saturno: 22,
-  neptuno: 23,
-  salto: 24,
-  pulsar: 25,
-}
+const SEEDS: Record<BodyId, number> = RADIO_SEEDS
 
 interface ActiveRadio {
   body: BodyId
@@ -58,14 +49,11 @@ export class AudioEngine {
   private hum: RunningVoice | null = null
   private cruise: RunningVoice | null = null
   private activeRadio: ActiveRadio | null = null
-  private readonly radioCache = new Map<BodyId, AudioBuffer>()
-  private readonly loading = new Map<BodyId, Promise<AudioBuffer>>()
 
   private pendingRadio: BodyId | null = null
   private radioTimer: ReturnType<typeof setTimeout> | null = null
   private radioGen = 0
   private suspendTimer: ReturnType<typeof setTimeout> | null = null
-  private audioExt: 'ogg' | 'm4a' | null = null
 
   constructor(scene: SceneController) {
     this.scene = scene
@@ -92,26 +80,31 @@ export class AudioEngine {
   applySettings(sound: SoundSettings): void {
     const wasEnabled = this.sound.enabled
     this.sound = { enabled: sound.enabled, volume: sound.volume }
-    const gate = this.gate()
     if (!this.unlocked || this.disposed) return
-    if (gate.active) {
-      this.clearSuspendTimer()
-      if (!this.ctx) this.ensureContext()
-      if (!this.ctx || !this.chain) return
-      if (this.ctx.state === 'suspended' && !this.hidden) void this.ctx.resume()
-      this.rampMaster(gate.targetGain)
-      if (!wasEnabled || !this.activeRadio) this.sync()
-    } else if (this.ctx) {
-      this.rampMaster(0)
-      this.clearSuspendTimer()
-      this.suspendTimer = setTimeout(() => {
-        this.suspendTimer = null
-        if (!this.gate().active && this.ctx) {
-          this.stopRadioNow()
-          if (!this.hidden) void this.ctx.suspend().catch(() => {})
-        }
-      }, FADE_MS + 60)
-    }
+    if (this.gate().active) this.activateOutput(wasEnabled)
+    else if (this.ctx) this.fadeOutOutput()
+  }
+
+  private activateOutput(wasEnabled: boolean): void {
+    this.clearSuspendTimer()
+    if (!this.ctx) this.ensureContext()
+    if (!this.ctx || !this.chain) return
+    if (this.ctx.state === 'suspended' && !this.hidden) void this.ctx.resume()
+    this.rampMaster(this.gate().targetGain)
+    if (!wasEnabled || !this.activeRadio) this.sync()
+  }
+
+  private fadeOutOutput(): void {
+    this.rampMaster(0)
+    this.clearSuspendTimer()
+    this.suspendTimer = setTimeout(() => this.finishSuspend(), FADE_MS + 60)
+  }
+
+  private finishSuspend(): void {
+    this.suspendTimer = null
+    if (this.gate().active || !this.ctx) return
+    this.stopRadioNow()
+    if (!this.hidden) void this.ctx.suspend().catch(() => {})
   }
 
   handleEvent(event: SceneEvent): void {
@@ -258,15 +251,14 @@ export class AudioEngine {
     }, 0)
   }
 
+  private canPlayRadio(): boolean {
+    return !this.disposed && !this.hidden && this.gate().active
+  }
+
   private async applyRadio(target: BodyId | null): Promise<void> {
     const ctx = this.ctx
     const radioBus = this.radioBus
-    if (!ctx || !radioBus || this.disposed || this.hidden || !this.gate().active) return
-    if (target === this.pendingRadio) {
-      // ok: this is the latest target
-    } else {
-      return
-    }
+    if (!ctx || !radioBus || !this.canPlayRadio() || target !== this.pendingRadio) return
     const current = this.activeRadio?.body ?? null
     const plan = planCrossfade({ from: current, to: target, durationMs: RADIO_CROSSFADE_MS })
     if (plan.kind === 'none') return
@@ -274,30 +266,51 @@ export class AudioEngine {
     const now = ctx.currentTime
     const fadeSec = plan.durationMs / 1000
     const curves = equalPowerCurves(64)
-
-    const old = this.activeRadio
-    if (old && plan.fadeOut) {
-      const g = old.voice.gain.gain
-      const startGain = Math.max(0.0001, g.value)
-      g.cancelScheduledValues(now)
-      g.setValueAtTime(startGain, now)
-      g.setValueCurveAtTime(scaleCurve(curves.out, startGain), now, fadeSec)
-      old.voice.stop(now + fadeSec + 0.08)
-      this.activeRadio = null
-    }
+    if (plan.fadeOut) this.fadeOutRadio(now, fadeSec, curves)
     if (!plan.fadeIn || !target) return
+    // Let a coalesced follow-up event cancel this voice before it is synthesized.
+    await Promise.resolve()
+    if (!this.radioStillWanted(gen, target)) return
+    this.startRadio(radioBus, target, curves, fadeSec)
+  }
 
-    let buffer: AudioBuffer
-    try {
-      buffer = await this.loadBuffer(target)
-    } catch {
-      return
-    }
-    if (this.disposed || gen !== this.radioGen || !this.ctx || target !== this.pendingRadio) return
-    if (this.hidden || !this.gate().active) return
-    if (this.activeRadio?.body === target) return
-    const voice = createRadioVoice(this.ctx, radioBus, buffer, SEEDS[target])
-    const t = this.ctx.currentTime
+  private fadeOutRadio(
+    now: number,
+    fadeSec: number,
+    curves: ReturnType<typeof equalPowerCurves>,
+  ): void {
+    const old = this.activeRadio
+    if (!old) return
+    const g = old.voice.gain.gain
+    const startGain = Math.max(0.0001, g.value)
+    g.cancelScheduledValues(now)
+    g.setValueAtTime(startGain, now)
+    g.setValueCurveAtTime(scaleCurve(curves.out, startGain), now, fadeSec)
+    old.voice.stop(now + fadeSec + 0.08)
+    this.activeRadio = null
+  }
+
+  private radioStillWanted(gen: number, target: BodyId): boolean {
+    return (
+      !this.disposed &&
+      gen === this.radioGen &&
+      target === this.pendingRadio &&
+      !this.hidden &&
+      this.gate().active &&
+      this.activeRadio?.body !== target
+    )
+  }
+
+  private startRadio(
+    radioBus: GainNode,
+    target: BodyId,
+    curves: ReturnType<typeof equalPowerCurves>,
+    fadeSec: number,
+  ): void {
+    const ctx = this.ctx
+    if (!ctx) return
+    const voice = createRadioVoice(ctx, radioBus, SEEDS[target])
+    const t = ctx.currentTime
     const g = voice.gain.gain
     g.cancelScheduledValues(t)
     g.setValueAtTime(0, t)
@@ -321,41 +334,5 @@ export class AudioEngine {
     g.cancelScheduledValues(now)
     g.setValueAtTime(0, now)
     old.voice.stop(now + 0.02)
-  }
-
-  private chooseExt(): 'ogg' | 'm4a' {
-    if (this.audioExt) return this.audioExt
-    let canOgg = ''
-    try {
-      const probe = new Audio()
-      canOgg = probe.canPlayType('audio/ogg; codecs="opus"')
-    } catch {
-      canOgg = ''
-    }
-    this.audioExt = canOgg ? 'ogg' : 'm4a'
-    return this.audioExt
-  }
-
-  private loadBuffer(body: BodyId): Promise<AudioBuffer> {
-    const cached = this.radioCache.get(body)
-    if (cached) return Promise.resolve(cached)
-    const inflight = this.loading.get(body)
-    if (inflight) return inflight
-    const ctx = this.ctx
-    if (!ctx) return Promise.reject(new Error('no audio context'))
-    const base = import.meta.env.BASE_URL || '/'
-    const url = `${base}audio/${body}.${this.chooseExt()}`
-    const p = (async () => {
-      const res = await fetch(url)
-      if (!res.ok) throw new Error(`radio ${body}: HTTP ${res.status}`)
-      const data = await res.arrayBuffer()
-      const buffer = await ctx.decodeAudioData(data)
-      this.radioCache.set(body, buffer)
-      return buffer
-    })().finally(() => {
-      this.loading.delete(body)
-    })
-    this.loading.set(body, p)
-    return p
   }
 }

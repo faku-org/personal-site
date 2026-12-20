@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, relative } from 'node:path'
 import { chromium } from '../scene/node_modules/playwright/index.mjs'
+import { RADIO_SEEDS } from '../src/space/audio/seeds'
 
 const repo = join(import.meta.dir, '..')
 const outDir = 'E:/Proyectos/_scratch/audio-renders'
@@ -92,11 +93,7 @@ window.__audioRender = async (spec) => {
     radioBus.gain.value = RADIO_BUS_LEVEL
     radioBus.connect(chain.input)
     if (spec.kind === 'mix') startHum(ctx, chain.input, pre)
-    const bin = atob(spec.audioBase64)
-    const bytes = new Uint8Array(bin.length)
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-    const decoded = await ctx.decodeAudioData(bytes.buffer)
-    const voice = createRadioVoice(ctx, radioBus, decoded, spec.seed || 7)
+    const voice = createRadioVoice(ctx, radioBus, spec.seed || 7)
     voice.gain.gain.value = 1
     voice.start(pre)
   }
@@ -139,28 +136,8 @@ async function render(name: string, spec: Record<string, unknown>) {
   console.log('rendered', path)
 }
 
-const bodies = [
-  'sol',
-  'tierra',
-  'luna',
-  'marte',
-  'jupiter',
-  'saturno',
-  'neptuno',
-  'salto',
-  'pulsar',
-]
-const seeds: Record<string, number> = {
-  sol: 17,
-  tierra: 18,
-  luna: 19,
-  marte: 20,
-  jupiter: 21,
-  saturno: 22,
-  neptuno: 23,
-  salto: 24,
-  pulsar: 25,
-}
+const bodies = Object.keys(RADIO_SEEDS) as (keyof typeof RADIO_SEEDS)[]
+const seeds: Record<string, number> = RADIO_SEEDS
 
 await render('hum-10s.wav', { kind: 'hum', seconds: 10, preRoll: false })
 await render('spool.wav', { kind: 'spool', seconds: 4, durationMs: 4000, preRoll: true })
@@ -168,15 +145,10 @@ await render('cruise-5s.wav', { kind: 'cruise', seconds: 5, preRoll: true })
 await render('release.wav', { kind: 'release', seconds: 1.6, preRoll: true })
 await render('tick.wav', { kind: 'tick', seconds: 0.15, variant: 'route', preRoll: true })
 
-let saturnB64 = ''
 for (const body of bodies) {
-  const bytes = await Bun.file(join(repo, 'public/audio', `${body}.ogg`)).arrayBuffer()
-  const b64 = Buffer.from(bytes).toString('base64')
-  if (body === 'saturno') saturnB64 = b64
   await render(`radio-${body}.wav`, {
     kind: 'radio',
     seconds: 20,
-    audioBase64: b64,
     seed: seeds[body],
     preRoll: true,
   })
@@ -186,7 +158,6 @@ for (const body of bodies) {
 await render('mix-100.wav', {
   kind: 'mix',
   seconds: 20,
-  audioBase64: saturnB64,
   seed: seeds.saturno,
   gain: 1,
   preRoll: true,
@@ -197,7 +168,6 @@ const defaultGain = (await page.evaluate(() =>
 await render('mix-default-60.wav', {
   kind: 'mix',
   seconds: 20,
-  audioBase64: saturnB64,
   seed: seeds.saturno,
   gain: defaultGain,
   preRoll: true,

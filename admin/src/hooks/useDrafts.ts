@@ -70,3 +70,5 @@ export function useDrafts() {
     publishDraft,
   }
 }
+
+export type DraftsState = ReturnType<typeof useDrafts>

@@ -1,45 +1,65 @@
 /**
  * /admin/src/components/UI/Modal.tsx
- * Portal-based modal with backdrop click and Escape key support.
+ * Native modal <dialog>: named by its title, Escape and backdrop click close it,
+ * focus is trapped by the browser and returns to the opener on close.
+ * A child marked data-autofocus takes focus when the dialog opens.
  *
- * Dependencies: react, react-dom
+ * Dependencies: react
  */
 
-import { useEffect, useCallback } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 import './Modal.css'
 
 interface ModalProps {
   open: boolean
   onClose: () => void
-  title?: string
+  title: string
   children: ReactNode
 }
 
 export default function Modal({ open, onClose, title, children }: ModalProps) {
-  const handleKeyDown = useCallback(
-    (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    },
-    [onClose],
-  )
+  const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
 
   useEffect(() => {
-    if (!open) return
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [open, handleKeyDown])
+    const dialog = ref.current
+    if (!dialog) return
+    if (open && !dialog.open) {
+      dialog.showModal()
+      dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus()
+    }
+    if (!open && dialog.open) dialog.close()
+  }, [open])
 
-  if (!open) return null
+  // The dialog has no padding, so a click whose target is the dialog itself landed on the ::backdrop.
+  // Pointer-only shortcut: the keyboard closes the dialog with Escape (onCancel).
+  useEffect(() => {
+    const dialog = ref.current
+    if (!dialog) return
+    const handleBackdrop = (event: MouseEvent) => {
+      if (event.target === dialog) onClose()
+    }
+    dialog.addEventListener('click', handleBackdrop)
+    return () => dialog.removeEventListener('click', handleBackdrop)
+  }, [onClose])
 
-  return createPortal(
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-        {title && <h2 className="modal__title">{title}</h2>}
-        <div className="modal__body">{children}</div>
+  return (
+    <dialog
+      ref={ref}
+      className="modal"
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault()
+        onClose()
+      }}
+    >
+      <div className="modal__inner">
+        <h2 id={titleId} className="modal__title">
+          {title}
+        </h2>
+        <div className="modal__body">{open && children}</div>
       </div>
-    </div>,
-    document.body,
+    </dialog>
   )
 }

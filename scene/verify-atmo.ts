@@ -6,57 +6,23 @@
 //   pulsar-t30, pulsar-crop2x                            full frame + 2x crop next to the star
 //   tierra-t30, tierra-limb-crop2x, tierra-seq-N         Earth limb crop + 3 s sequence (0.5 s apart)
 //   sunset-<body> (+ -crop2x)                            Sun right behind the limb (after only)
-import { chromium } from 'playwright'
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { VIEWPORT, launchBrowser, makePreset, openScenePage, sequence } from './tools/verify-kit'
 
-const url = process.env.URL ?? 'http://localhost:4173/'
 const dir = process.argv[2] ?? 'E:/Proyectos/_scratch/scene-v3-shots/after'
 const MODE = process.env.MODE ?? 'after'
 mkdirSync(dir, { recursive: true })
-const args = [
-  '--enable-unsafe-webgpu',
-  '--enable-features=Vulkan',
-  '--ignore-gpu-blocklist',
-  '--enable-webgpu-developer-features',
-]
-const browser = await chromium.launch({ channel: 'msedge', headless: false, args })
-
-const preset = {
-  v: 1,
-  quality: 'alta',
-  effects: { glow: null, haze: null, particles: null },
-  motion: { mode: 'system', skipTravel: false },
-  pulsar: {
-    tempK: 54000,
-    axisTiltX: 20,
-    axisTiltY: 18,
-    spinPeriod: 1.25,
-    disk: true,
-    diskIntensity: 40,
-  },
-  sound: { enabled: false, volume: 60 },
-  scene3d: true,
-}
+const browser = await launchBrowser()
+const preset = makePreset()
 
 async function open(dsf: number, hideHud: boolean) {
-  const ctx = await browser.newContext({
-    viewport: { width: 1280, height: 720 },
-    deviceScaleFactor: dsf,
-  })
-  await ctx.addInitScript(
-    (p) => localStorage.setItem('sun-ftl:settings:v1', JSON.stringify(p)),
+  const { page } = await openScenePage(browser, {
     preset,
-  )
-  const page = await ctx.newPage()
-  page.on('console', (m) => m.type() === 'error' && logs.push(m.text()))
-  page.on('pageerror', (e) => logs.push(e.message))
-  await page.goto(url)
-  await page.waitForFunction(
-    () => (window as any).__spike?.ready === true && (window as any).__spike.stats().earthReady,
-    undefined,
-    { timeout: 60000 },
-  )
-  if (hideHud) await page.addStyleTag({ content: '#hud{display:none !important}' })
+    viewport: VIEWPORT,
+    dsf,
+    hideHud,
+    logs,
+  })
   return page
 }
 const logs: string[] = []
@@ -89,11 +55,11 @@ async function shot(
   let gpu = -1
   if (opts.gpu) {
     const samples: number[] = []
-    for (let i = 0; i < 5; i++) {
+    await sequence([0, 1, 2, 3, 4], async () => {
       await page.waitForTimeout(700)
       const s = await page.evaluate(() => (window as any).__spike.stats())
       if (s.gpuMs >= 0) samples.push(s.gpuMs)
-    }
+    })
     gpu = samples.length ? median(samples) : -1
     gpuTable[`${id}@${t}`] = gpu
     console.log(`GPU ${id} @t=${t}: ${gpu.toFixed(2)} ms`)
@@ -115,8 +81,9 @@ await shot(p1, 'jupiter', 30, 'jupiter-t30', { gpu: true })
 await shot(p1, 'saturno', 116, 'saturno-t116', { gpu: true })
 await shot(p1, 'neptuno', 30, 'neptuno-t30', { gpu: true })
 await shot(p1, 'ftl', 30, 'ftl-t30', { gpu: true })
-for (const b of ['marte', 'jupiter', 'saturno', 'neptuno'])
-  await shot(p1, b, SUN_BEHIND_T, `${b}-sunbehind`)
+await sequence(['marte', 'jupiter', 'saturno', 'neptuno'], (b) =>
+  shot(p1, b, SUN_BEHIND_T, `${b}-sunbehind`),
+)
 await p1.context().close()
 
 // --- DSF 2: crops, Earth sequence, sunsets -------------------------------------
@@ -129,14 +96,14 @@ await shot(p2, 'pulsar', 30, 'pulsar-crop2x', {
 const earthClip: Clip = { x: 640, y: 120, width: 240, height: 300 }
 await setup(p2, 'tierra', 30)
 await p2.screenshot({ path: `${dir}/tierra-limb-crop2x.png`, clip: earthClip })
-for (let i = 0; i < 7; i++) {
+await sequence([0, 1, 2, 3, 4, 5, 6], async (i) => {
   await p2.screenshot({ path: `${dir}/tierra-seq-${i}.png`, clip: earthClip })
   await p2.waitForTimeout(500)
-}
+})
 console.log('shot tierra-seq-0..6')
 
 if (MODE !== 'before') {
-  for (const b of ['tierra', 'marte', 'jupiter', 'saturno', 'neptuno']) {
+  await sequence(['tierra', 'marte', 'jupiter', 'saturno', 'neptuno'], async (b) => {
     await p2.evaluate((s: string) => (window as any).__spike.setScene(s), b)
     await p2.waitForTimeout(1800)
     await p2.evaluate((s: string) => (window as any).__spike.sunset(s), b)
@@ -145,13 +112,13 @@ if (MODE !== 'before') {
     console.log('shot sunset-' + b)
     if (b === 'tierra') {
       // Scintillation sequence on the setting Sun, 3 s.
-      for (let i = 0; i < 7; i++) {
+      await sequence([0, 1, 2, 3, 4, 5, 6], async (i) => {
         await p2.screenshot({ path: `${dir}/sunset-tierra-seq-${i}.png` })
         await p2.waitForTimeout(500)
-      }
+      })
     }
     await p2.evaluate(() => (window as any).__spike.sunset(null))
-  }
+  })
 }
 await p2.context().close()
 

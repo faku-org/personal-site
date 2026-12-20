@@ -7,7 +7,7 @@
   height: 100%;
   overflow-y: auto;
   padding: 1.5rem;
-  background: #001c30;
+  background: var(--canvas);
 }
 
 .preview--empty {
@@ -17,7 +17,7 @@
 }
 
 .preview__placeholder {
-  color: rgba(232, 244, 248, 0.3);
+  color: var(--faint);
   font-size: 0.95rem;
 }
 
@@ -28,8 +28,8 @@
   margin: 0 auto;
   font-family: var(--font-serif);
   font-size: 1.02rem;
-  line-height: 1.75;
-  color: #e8f4f8;
+  line-height: var(--leading-prose);
+  color: var(--ink);
 }
 
 .prose h1,
@@ -38,12 +38,12 @@
 .prose h4,
 .prose h5,
 .prose h6 {
-  color: #e8f4f8;
+  color: var(--ink);
   font-weight: 700;
   letter-spacing: -0.01em;
   margin-top: 2em;
   margin-bottom: 0.5em;
-  line-height: 1.25;
+  line-height: var(--leading-tight);
 }
 
 .prose h1 {
@@ -64,7 +64,7 @@
 }
 
 .prose a {
-  color: #38bdf8;
+  color: var(--accent-ink);
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
@@ -72,7 +72,7 @@
 
 .prose strong {
   font-weight: 600;
-  color: #e8f4f8;
+  color: var(--ink);
 }
 .prose em {
   font-style: italic;
@@ -83,34 +83,34 @@
   font-size: 0.88em;
   padding: 0.15em 0.4em;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.05);
-  color: #38bdf8;
+  background: var(--wash-3);
+  color: var(--accent-ink);
 }
 
 .prose pre {
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--wash-2);
   border-radius: 12px;
   padding: 1.25rem 1.5rem;
   overflow-x: auto;
   margin: 1.5em 0;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--line);
 }
 
 .prose pre code {
   padding: 0;
   background: transparent;
   font-size: 0.85rem;
-  line-height: 1.6;
+  line-height: var(--leading-normal);
 }
 
+/* A quote is set apart by indent, italic and a quieter ink: no painted edge. */
 .prose blockquote {
-  border-left: 4px solid #0ea5e9;
   padding: 0.75rem 1.25rem;
   margin: 1.5em 0;
-  background: rgba(14, 165, 233, 0.06);
-  border-radius: 0 8px 8px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   font-style: italic;
-  color: rgba(232, 244, 248, 0.7);
+  color: var(--ink-2);
 }
 
 .prose blockquote p:last-child {
@@ -127,12 +127,12 @@
   margin-bottom: 0.35em;
 }
 .prose li::marker {
-  color: #0ea5e9;
+  color: var(--accent);
 }
 
 .prose hr {
   border: none;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid var(--line);
   margin: 2.5em 0;
 }
 
@@ -154,10 +154,10 @@
 .prose td {
   padding: 0.6rem 1rem;
   text-align: left;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 1px solid var(--line);
 }
 
 .prose th {
   font-weight: 600;
-  background: rgba(14, 165, 233, 0.06);
+  background: var(--accent-wash);
 }

@@ -1,7 +1,9 @@
 // Dipole field lines r = L sin^2(theta) as thin camera-facing ribbons (one
 // instance per line, 6 vertices per segment). Smooth, co-rotating with the
-// star, faintly emissive, with sparse charge packets travelling along them.
-// Points behind the star are bent into their primary lensed image.
+// star, gently twisted into a swept magnetosphere, faintly emissive with a
+// soft halo and sparse charge packets travelling along them. Points behind
+// the star are bent into their primary lensed image and the star occludes
+// the far side with analytic limb coverage.
 
 import { rotAxis, bodyFrame, blackbodyWB } from "./common.wgsl";
 import { hash1, hash2 } from "@vgpu/wgsl-std/hash";
@@ -27,7 +29,7 @@ struct Params {
 }
 @group(0) @binding(0) var<uniform> params: Params;
 
-const SEGMENTS: u32 = 128u;
+const SEGMENTS: u32 = 160u;
 const MERIDIANS: u32 = 7u;
 const PI: f32 = 3.14159265;
 
@@ -64,12 +66,13 @@ fn project(P: vec3f) -> vec3f {
   let scale = min(tan(thi) / max(ts, 1e-4), 6.0);
   ndc = ndc * mix(1.0, scale, w) + params.lens.xy;
 
-  // Occlusion by the star for the unlensed (front) part.
+  // Occlusion by the apparent star disc (radius ~1.31) for the unlensed
+  // (front) part.
   var vis = 1.0;
   let len = length(rel);
   let dn = rel / len;
   let bq = dot(cam, dn);
-  let disc = bq * bq - (dot(cam, cam) - 1.3);
+  let disc = bq * bq - (dot(cam, cam) - 1.72);
   if (disc > 0.0) {
     let th = -bq - sqrt(disc);
     if (th > 0.0 && th < len - 0.01) {
@@ -88,8 +91,16 @@ fn linePoint(line: u32, s: f32) -> vec3f {
   let th0 = asin(1.0 / sqrt(L));
   let theta = th0 + s * (PI - 2.0 * th0);
   let r = L * pow(sin(theta), 2.0);
-  let phi = (f32(k) + 0.5 * f32(shell)) / f32(MERIDIANS) * 2.0 * PI;
-  let body = frame.p1 * (r * sin(theta) * cos(phi)) + frame.p2 * (r * sin(theta) * sin(phi)) + frame.m * (r * cos(theta));
+  let base = (f32(k) + 0.5 * f32(shell)) / f32(MERIDIANS) * 2.0 * PI;
+  // Swept-back helical twist: strong near the apex, footpoints stay rooted,
+  // outer shell twists the other way so the cages braid in depth.
+  let sApex = sin(PI * s);
+  let tw = select(0.50, -0.32, shell > 0u) * sApex * sApex;
+  let breathe = 0.05 * sin(params.time * 0.45 + f32(k) * 1.7 + s * 3.0);
+  let phi = base + tw + breathe;
+  let body = frame.p1 * (r * sin(theta) * cos(phi))
+           + frame.p2 * (r * sin(theta) * sin(phi))
+           + frame.m * (r * cos(theta));
   return rotAxis(body, omega, params.phase);
 }
 
@@ -109,7 +120,8 @@ fn linePoint(line: u32, s: f32) -> vec3f {
   let dl = max(length(da), 1e-6);
   let tdir = da / dl;
   let nrm = vec2f(-tdir.y, tdir.x);
-  let wpx = params.widthPx * (1.0 + 0.6 * sin(PI * sc));
+  // Slight taper toward the footpoints and a fuller apex.
+  let wpx = params.widthPx * (0.62 + 0.58 * sin(PI * sc));
   let offNdc = nrm * sd[c] * wpx * 2.0 / params.resolution.y * vec2f(1.0 / params.aspect, 1.0);
 
   var out: VOut;
@@ -123,23 +135,28 @@ fn linePoint(line: u32, s: f32) -> vec3f {
 }
 
 @fragment fn fs_main(in: VOut) -> @location(0) vec4f {
-  let prof = exp(-in.across * in.across * 2.5);
+  // Crisp core with a soft outer halo, both contained inside the quad.
+  let a2 = in.across * in.across;
+  let prof = 0.74 * exp(-a2 * 3.8) + 0.26 * exp(-a2 * 1.5);
   let h = hash2(vec2f(in.id, 17.0));
-  let base = blackbodyWB(25000.0, 6500.0);
+  let base = blackbodyWB(28000.0, 6500.0);
   // Brighter near the footpoints (stronger field), faint along the arc.
   let foot = 1.0 - sin(PI * in.along);
-  var col = base * (0.016 + 0.07 * foot * foot);
+  let arc = sin(PI * in.along);
+  var col = base * (0.022 + 0.095 * foot * foot + 0.018 * arc);
 
-  // Sparse packets: one per line per cycle, only on some cycles.
-  let speed = 0.16 + 0.10 * h.y;
+  // Sparse packets: one per line per cycle, only on some cycles, with a
+  // short trailing wake.
+  let speed = 0.14 + 0.09 * h.y;
   let x = params.time * speed + h.x * 7.0;
   let cycle = floor(x);
-  let on = step(0.45, hash1(cycle * 1.7 + in.id * 3.3));
+  let on = smoothstep(0.35, 0.65, hash1(cycle * 1.7 + in.id * 3.3));
   let pos = fract(x);
   let d = in.along - pos;
-  let head = exp(-pow(d / 0.006, 2.0));
-  let tail = select(0.0, exp(d / 0.05), d < 0.0) * 0.25;
-  col = col + vec3f(0.75, 0.9, 1.0) * (head * 6.0 + tail) * on;
+  let wid = 0.008 + 0.004 * h.x;
+  let head = exp(-pow(d / wid, 2.0));
+  let tail = select(0.0, exp(d / 0.06), d < 0.0) * 0.28;
+  col = col + vec3f(0.80, 0.92, 1.0) * (head * 4.6 + tail) * on;
   // Analytic 1 px coverage across the ribbon edge (across is in half-widths of
   // wpx pixels): the Gaussian profile is no longer clipped by the quad edge.
   let edgePx = (1.0 - abs(in.across)) * in.wpx;

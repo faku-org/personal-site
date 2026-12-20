@@ -1,10 +1,11 @@
 /**
  * /admin/src/components/Drafts/DraftCard.tsx
- * Individual draft item showing name, status badge, relative time, delete button.
+ * Draft item: a select button (name, status, relative time) and a sibling delete button.
  *
  * Dependencies: react
  */
 
+import { t } from '../../copy'
 import './DraftCard.css'
 
 interface DraftCardProps {
@@ -37,32 +38,27 @@ export default function DraftCard({
   onDelete,
 }: DraftCardProps) {
   return (
-    <div
-      className={`draft-card ${active ? 'draft-card--active' : ''}`}
-      onClick={onClick}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') onClick()
-      }}
-    >
-      <div className="draft-card__info">
-        <span className="draft-card__name">{name}</span>
-        <span className={`draft-card__badge draft-card__badge--${status}`}>{status}</span>
-      </div>
-      <div className="draft-card__footer">
+    <div className={`draft-card ${active ? 'draft-card--active' : ''}`}>
+      <button
+        type="button"
+        className="draft-card__select"
+        onClick={onClick}
+        aria-current={active ? 'true' : undefined}
+      >
+        <span className="draft-card__info">
+          <span className="draft-card__name">{name}</span>
+          <span className={`draft-card__badge draft-card__badge--${status}`}>{status}</span>
+        </span>
         <span className="draft-card__time">{relativeTime(updatedAt)}</span>
-        <button
-          className="draft-card__delete"
-          onClick={(e) => {
-            e.stopPropagation()
-            onDelete()
-          }}
-          aria-label="Delete draft"
-        >
-          ×
-        </button>
-      </div>
+      </button>
+      <button
+        type="button"
+        className="draft-card__delete"
+        onClick={onDelete}
+        aria-label={`${t('deleteDraft')}: ${name}`}
+      >
+        ×
+      </button>
     </div>
   )
 }

@@ -68,6 +68,9 @@ short story and milestones.
 - [Full content](https://facupresa.com/llms-full.txt): Full content: every
   project's story and milestones, plus all blog posts, in one plain-text file.
 - [Blog](https://facupresa.com/blog): Blog: notes by Facundo Presa.
+- [Wiki](https://facupresa.com/wiki): Text-only version of the whole portfolio (also the
+  light route for low-end machines and browsers without WebGPU): every stop, planet and project
+  as a readable page.
 
 # Facundo Presa (Español)
 
@@ -142,3 +145,6 @@ uno con su historia y sus hitos.
   historia e hitos de cada proyecto y todas las notas del blog en un archivo de
   texto.
 - [Blog](https://facupresa.com/blog): Blog: notas de Facundo Presa.
+- [Wiki](https://facupresa.com/wiki): Versión en texto de todo el portafolio (también la ruta
+  ligera para equipos de gama baja y navegadores sin WebGPU): cada parada, planeta y proyecto
+  como página legible.
