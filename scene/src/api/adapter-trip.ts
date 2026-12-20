@@ -5,7 +5,8 @@ import type { RenderState, SceneId } from '../renderer'
 import { ADAPT_TAU, BASE_JUMP_S, FADE_S, STILL_TIME, adaptDelta, bump, smooth } from '../timeline'
 import type { BodyId, TravelMode, TravelOptions } from './contract'
 import { SCENE_OF } from './body-scene'
-import { framed, type AdapterState, type Trip } from './adapter-state'
+import { framed, type AdapterState } from './adapter-state'
+import type { Trip } from './adapter-types'
 
 const CSS_FADE_MS = 420
 const CUT_MS = 400
@@ -38,6 +39,17 @@ function adaptTo(s: AdapterState, from: SceneId, to: SceneId) {
   s.adaptEV = adaptDelta(from, to)
 }
 
+function shouldApproach(s: AdapterState, t: Trip, skipped: boolean): boolean {
+  return (
+    t.kind === 'ftl' &&
+    !skipped &&
+    !t.skipped &&
+    !isReduced(s) &&
+    s.cameraMode !== 'map' &&
+    approachKind(t.to) !== null
+  )
+}
+
 function finishTrip(s: AdapterState, skipped: boolean) {
   const t = s.trip
   if (!t) return
@@ -46,13 +58,7 @@ function finishTrip(s: AdapterState, skipped: boolean) {
   s.scene = SCENE_OF[t.toBody]
   s.body = t.toBody
   s.phase = 'idle'
-  const doApproach =
-    t.kind === 'ftl' &&
-    !skipped &&
-    !t.skipped &&
-    !isReduced(s) &&
-    s.cameraMode !== 'map' &&
-    approachKind(t.to) !== null
+  const doApproach = shouldApproach(s, t, skipped)
   // A move ends on the body's parked camera: the body view takes over from the map camera with
   // nothing changing on screen.
   if (t.kind === 'fly') {

@@ -6,6 +6,10 @@ import { useLocale } from '../i18n/useLocale'
 import { MapIcon } from '../space/icons'
 import { s } from '../space/strings'
 import { neighbour, stopById, stopIndex, stopOrgs, stops, type Stop } from '../space/stops'
+
+// Intrinsic 16:9 size of the mid photo tier; reserves the box before the image loads.
+const PHOTO_W = 1280
+const PHOTO_H = 720
 import { ICON_SMALL } from '../ui/iconSizes'
 import { PLANET_FACTS } from './wikiContent'
 import { w } from './wikiStrings'
@@ -22,8 +26,8 @@ export function WikiHero({ id }: { id: BodyId }) {
           id={id}
           className="wiki__planet"
           alt=""
-          width={1280}
-          height={720}
+          width={PHOTO_W}
+          height={PHOTO_H}
           loading="eager"
           fetchPriority="low"
         />
@@ -138,8 +142,8 @@ export function WikiLede({ stop, id }: { stop: Stop; id: BodyId }) {
           id={id}
           className="wiki__photo"
           alt={t(w.photoAlt)(t(stop.body))}
-          width={1280}
-          height={720}
+          width={PHOTO_W}
+          height={PHOTO_H}
           loading="lazy"
         />
         <figcaption>{t(w.photoCaption)(t(stop.body))}</figcaption>

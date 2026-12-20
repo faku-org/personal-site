@@ -201,25 +201,23 @@ function onPointerDown(s: AdapterState, e: PointerEvent) {
   startPointer(s, e, canvas)
 }
 
-function moveMapPointer(s: AdapterState, e: PointerEvent): boolean {
-  if (!s.pointers.has(e.pointerId)) return false
-  const now = performance.now()
-  if (s.pointers.size >= 2) {
-    const from = pointerCentroid(s)
-    const d0 = pointerDistance(s)
-    s.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    const to = pointerCentroid(s)
-    const d1 = pointerDistance(s)
-    if (Math.hypot(to.x - from.x, to.y - from.y) > 1e-3) {
-      s.mapApi.pan(from.x, from.y, to.x, to.y)
-    }
-    if (d0 > 1 && d1 > 1 && Math.abs(d0 - d1) > 1e-3) s.mapApi.zoomBy(d0 / d1, to.x, to.y)
-    s.pinchPrev = d1
-    return true
+function moveMapPinch(s: AdapterState, e: PointerEvent) {
+  const from = pointerCentroid(s)
+  const d0 = pointerDistance(s)
+  s.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  const to = pointerCentroid(s)
+  const d1 = pointerDistance(s)
+  if (Math.hypot(to.x - from.x, to.y - from.y) > 1e-3) {
+    s.mapApi.pan(from.x, from.y, to.x, to.y)
   }
+  if (d0 > 1 && d1 > 1 && Math.abs(d0 - d1) > 1e-3) s.mapApi.zoomBy(d0 / d1, to.x, to.y)
+  s.pinchPrev = d1
+}
+
+function moveMapDrag(s: AdapterState, e: PointerEvent, now: number) {
   const d = s.mapDrag
   s.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-  if (!d || e.pointerId !== d.id) return true
+  if (!d || e.pointerId !== d.id) return
   const dx = e.clientX - d.x
   const dy = e.clientY - d.y
   const dt = Math.max((now - d.t) / 1000, 1e-3)
@@ -230,10 +228,10 @@ function moveMapPointer(s: AdapterState, e: PointerEvent): boolean {
   d.t = now
   d.moved += Math.hypot(dx, dy)
   if (d.moved > 6) s.dragged = true
-  if (dx === 0 && dy === 0) return true
+  if (dx === 0 && dy === 0) return
   if (d.mode === 'pan') {
     s.mapApi.pan(px, py, e.clientX, e.clientY)
-    return true
+    return
   }
   // Horizontal drag turns the map around its vertical axis; vertical drag tilts it.
   const dYaw = -dx * MAP_YAW_SENS
@@ -245,6 +243,16 @@ function moveMapPointer(s: AdapterState, e: PointerEvent): boolean {
     s.mapVelPitch = s.mapVelPitch * 0.5 + clamp(dPitch / dt, -8, 8) * 0.5
   }
   s.mapApi.commitCamera()
+}
+
+function moveMapPointer(s: AdapterState, e: PointerEvent): boolean {
+  if (!s.pointers.has(e.pointerId)) return false
+  const now = performance.now()
+  if (s.pointers.size >= 2) {
+    moveMapPinch(s, e)
+    return true
+  }
+  moveMapDrag(s, e, now)
   return true
 }
 
@@ -280,21 +288,19 @@ function onPointerMove(s: AdapterState, e: PointerEvent) {
   moveDrag(s, e, performance.now())
 }
 
-function endMapPointer(s: AdapterState, e: PointerEvent): boolean {
-  if (s.cameraMode !== 'map' || !s.pointers.has(e.pointerId)) return false
-  const now = performance.now()
-  s.pointers.delete(e.pointerId)
-  releaseCapture(s.canvas, e.pointerId)
+function finishMapDrag(s: AdapterState, pointerId: number, now: number) {
   const d = s.mapDrag
-  if (d && d.id === e.pointerId) {
-    const stale = now - d.t > 90
-    s.mapDrag = null
-    if (s.dragged) s.suppressPickUntil = now + 250
-    if (stale || isReduced(s) || d.mode === 'pan') {
-      s.mapVelYaw = 0
-      s.mapVelPitch = 0
-    }
+  if (!d || d.id !== pointerId) return
+  const stale = now - d.t > 90
+  s.mapDrag = null
+  if (s.dragged) s.suppressPickUntil = now + 250
+  if (stale || isReduced(s) || d.mode === 'pan') {
+    s.mapVelYaw = 0
+    s.mapVelPitch = 0
   }
+}
+
+function carryMapPinch(s: AdapterState, now: number) {
   if (s.pointers.size === 1 && !s.mapDrag) {
     // One finger lifted from a pinch: continue dragging with the remaining finger.
     const [id, p] = [...s.pointers.entries()][0]!
@@ -308,6 +314,15 @@ function endMapPointer(s: AdapterState, e: PointerEvent): boolean {
   } else if (s.pointers.size >= 2) {
     s.pinchPrev = pointerDistance(s)
   }
+}
+
+function endMapPointer(s: AdapterState, e: PointerEvent): boolean {
+  if (s.cameraMode !== 'map' || !s.pointers.has(e.pointerId)) return false
+  const now = performance.now()
+  s.pointers.delete(e.pointerId)
+  releaseCapture(s.canvas, e.pointerId)
+  finishMapDrag(s, e.pointerId, now)
+  carryMapPinch(s, now)
   return true
 }
 
@@ -386,13 +401,15 @@ function editableTarget(el: EventTarget | null) {
   )
 }
 
-function onKeyDown(s: AdapterState, e: KeyboardEvent) {
-  let factor: number
-  if (e.key === '+' || e.key === '=') factor = 0.85
-  else if (e.key === '-' || e.key === '_') factor = 1 / 0.85
-  else return
-  if (e.ctrlKey || e.metaKey || e.altKey) return
-  if (editableTarget(e.target) || editableTarget(document.activeElement)) return
+// Zoom keys: '+'/'=' zoom in, '-'/'_' zoom out by the inverse step.
+const KEY_ZOOM_FACTOR: Record<string, number> = {
+  '+': 0.85,
+  '=': 0.85,
+  '-': 1 / 0.85,
+  _: 1 / 0.85,
+}
+
+function zoomFromKey(s: AdapterState, factor: number) {
   if (s.cameraMode === 'map') {
     if (!mapInputAllowed(s)) return
     s.mapApi.zoomBy(factor)
@@ -400,6 +417,14 @@ function onKeyDown(s: AdapterState, e: KeyboardEvent) {
   }
   if (!orbitInputAllowed(s) || framed(s) === 'ftl') return
   applyZoom(s, factor, performance.now())
+}
+
+function onKeyDown(s: AdapterState, e: KeyboardEvent) {
+  if (!Object.hasOwn(KEY_ZOOM_FACTOR, e.key)) return
+  const factor = KEY_ZOOM_FACTOR[e.key]!
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  if (editableTarget(e.target) || editableTarget(document.activeElement)) return
+  zoomFromKey(s, factor)
 }
 
 export function createInputApi(s: AdapterState) {

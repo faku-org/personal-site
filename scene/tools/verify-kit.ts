@@ -1,7 +1,9 @@
 // Shared Playwright bootstrap for the scene verification scripts.
 import { chromium, type Browser } from 'playwright'
 
-export const VIEWPORT = { width: 1280, height: 720 }
+const VIEWPORT_WIDTH = 1280
+const VIEWPORT_HEIGHT = 720
+export const VIEWPORT = { width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT }
 export const READY_TIMEOUT_MS = 60_000
 export const BROWSER_ARGS = [
   '--enable-unsafe-webgpu',

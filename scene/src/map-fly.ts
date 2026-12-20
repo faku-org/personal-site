@@ -123,15 +123,23 @@ export function mapZoomEnterBody(
     if (b.id === skip) continue
     const p = projectMapPoint(cam, w, h, b.pos)
     if (p.zv <= b.radius * 1.2 + 0.05) continue
-    if (p.x < 0 || p.x > w || p.y < 0 || p.y > h) continue
+    if (!inViewport(p, w, h)) continue
     const r = (b.radius * focal) / p.zv
     if (r < need) continue
     const d = Math.hypot(p.x - ax, p.y - ay)
-    if (r > bestR * 1.25 || (r > bestR / 1.25 && d < bestD)) {
+    if (betterEntry(r, d, bestR, bestD)) {
       best = b.id
       bestR = r
       bestD = d
     }
   }
   return best
+}
+
+function inViewport(p: { x: number; y: number }, w: number, h: number): boolean {
+  return p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h
+}
+
+function betterEntry(r: number, d: number, bestR: number, bestD: number): boolean {
+  return r > bestR * 1.25 || (r > bestR / 1.25 && d < bestD)
 }

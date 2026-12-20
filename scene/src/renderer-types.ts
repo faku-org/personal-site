@@ -1,6 +1,7 @@
 // Scene ids, shader set and per-frame RenderState.
 import type * as V from 'vgpu'
 import type { OrbitPose, ViewProjection } from './camera-types'
+import type { MapUniformCam } from './map-types'
 
 export type Api = Pick<
   typeof V,
@@ -85,18 +86,7 @@ export interface MapRenderState {
    */
   focus?: { id: string; w: number }
   /** Map camera: world position, rotation rows of world->view, distance and focal length. */
-  cam: {
-    pos: [number, number, number]
-    rowX: [number, number, number]
-    rowY: [number, number, number]
-    rowZ: [number, number, number]
-    dist: number
-    focal: number
-    cx: number
-    cy: number
-    aspect: number
-    time: number
-  }
+  cam: MapUniformCam
 }
 
 export interface RenderState {

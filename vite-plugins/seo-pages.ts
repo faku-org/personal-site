@@ -206,15 +206,20 @@ export function postPage(post: Post): Page {
   }
 }
 
-function audioCreditsPage(): Page {
-  const path = '/audio/credits.html'
-  const description =
-    'Sources and licences of the space sounds on facupresa.com: NASA public domain and University of Iowa CC BY 4.0 recordings.'
-
+/** Standard English/Spanish text page: head, WebPage node and breadcrumbs. */
+function webPage(opts: {
+  path: string
+  title: string
+  description: string
+  inLanguage: 'en' | 'es'
+  breadcrumbs: { name: string; path: string }[]
+  body: string
+}): Page {
+  const url = pageUrl(opts.path)
   return {
-    path,
-    title: 'Audio credits — Facundo Presa',
-    description,
+    path: opts.path,
+    title: opts.title,
+    description: opts.description,
     type: 'website',
     image: absoluteUrl(OG_IMAGE.path),
     graph: [
@@ -222,21 +227,37 @@ function audioCreditsPage(): Page {
       person,
       {
         '@type': 'WebPage',
-        '@id': `${pageUrl(path)}#webpage`,
-        url: pageUrl(path),
-        name: 'Audio credits — Facundo Presa',
-        description,
-        inLanguage: 'es',
+        '@id': `${url}#webpage`,
+        url,
+        name: opts.title,
+        description: opts.description,
+        inLanguage: opts.inLanguage,
         isPartOf: { '@id': WEBSITE_ID },
         author: { '@id': PERSON_ID },
       },
-      breadcrumbs([
-        { name: 'Home', path: '/' },
-        { name: 'Audio credits', path },
-      ]),
+      breadcrumbs(opts.breadcrumbs),
+    ],
+    body: opts.body,
+  }
+}
+
+function audioCreditsPage(): Page {
+  const path = '/audio/credits.html'
+  const title = 'Audio credits — Facundo Presa'
+  const description =
+    'Sources and licences of the space sounds on facupresa.com: NASA public domain and University of Iowa CC BY 4.0 recordings.'
+
+  return webPage({
+    path,
+    title,
+    description,
+    inLanguage: 'es',
+    breadcrumbs: [
+      { name: 'Home', path: '/' },
+      { name: 'Audio credits', path },
     ],
     body: '',
-  }
+  })
 }
 
 /**
@@ -278,30 +299,15 @@ export function wikiPage(stop: Stop, index = false): Page {
     )
     .join('')
 
-  return {
+  return webPage({
     path: canonical,
     title,
     description,
-    type: 'website',
-    image: absoluteUrl(OG_IMAGE.path),
-    graph: [
-      website,
-      person,
-      {
-        '@type': 'WebPage',
-        '@id': `${pageUrl(canonical)}#webpage`,
-        url: pageUrl(canonical),
-        name: title,
-        description,
-        inLanguage: 'en',
-        isPartOf: { '@id': WEBSITE_ID },
-        author: { '@id': PERSON_ID },
-      },
-      breadcrumbs([
-        { name: 'Home', path: '/' },
-        { name: 'Wiki', path: '/wiki' },
-        ...(index || stop.id === START_STOP ? [] : [{ name: body, path: canonical }]),
-      ]),
+    inLanguage: 'en',
+    breadcrumbs: [
+      { name: 'Home', path: '/' },
+      { name: 'Wiki', path: '/wiki' },
+      ...(index || stop.id === START_STOP ? [] : [{ name: body, path: canonical }]),
     ],
     body: `
       <main data-prerender>
@@ -317,7 +323,7 @@ export function wikiPage(stop: Stop, index = false): Page {
         <p><a href="/">Home</a> · <a href="/blog/">Blog</a></p>
       </main>
     `,
-  }
+  })
 }
 
 /**
@@ -343,29 +349,14 @@ export function timelinePage(): Page {
     })
     .join('\n        ')
 
-  return {
+  return webPage({
     path,
     title,
     description,
-    type: 'website',
-    image: absoluteUrl(OG_IMAGE.path),
-    graph: [
-      website,
-      person,
-      {
-        '@type': 'WebPage',
-        '@id': `${pageUrl(path)}#webpage`,
-        url: pageUrl(path),
-        name: title,
-        description,
-        inLanguage: 'en',
-        isPartOf: { '@id': WEBSITE_ID },
-        author: { '@id': PERSON_ID },
-      },
-      breadcrumbs([
-        { name: 'Home', path: '/' },
-        { name: 'Timeline', path },
-      ]),
+    inLanguage: 'en',
+    breadcrumbs: [
+      { name: 'Home', path: '/' },
+      { name: 'Timeline', path },
     ],
     body: `
       <main data-prerender>
@@ -379,7 +370,7 @@ export function timelinePage(): Page {
         <p><a href="/">Home</a> · <a href="/wiki/">Wiki</a> · <a href="/blog/">Blog</a></p>
       </main>
     `,
-  }
+  })
 }
 
 export function audioCreditsHtml(root: string): string {

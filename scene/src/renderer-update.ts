@@ -161,19 +161,28 @@ function updatePlanets(s: RendererState, st: RenderState, id: SceneId, aspect: n
   })
 }
 
-function updateMap(s: RendererState, st: RenderState, aspect: number) {
-  const m = st.map
+type MapState = NonNullable<RenderState['map']>
+type MapCam = MapState['cam']
+
+function vec3(
+  v: readonly [number, number, number] | undefined,
+  fallback: readonly [number, number, number],
+) {
+  return [...(v ?? fallback), 0]
+}
+
+function setMapFx(
+  s: RendererState,
+  st: RenderState,
+  m: MapState | undefined,
+  aspect: number,
+  gain: number,
+  skyTan: number,
+  iso: number,
+  w: number,
+  h: number,
+) {
   const cam = m?.cam
-  const w = m?.w ?? s.size[0]
-  const h = m?.h ?? s.size[1]
-  // The sky and the orbits keep the map's brightness while the composite's exposure follows the
-  // body in view.
-  const gain = LOOK.map.exposure / mapLook(m?.focus).exposure
-  // Galaxy lens: a little wider than the body scenes' field (53 degrees vertical in landscape,
-  // they use 34-40), so the band reads at a distance behind the system; on a portrait screen the
-  // width keeps a field like that, so the stars do not swell on a phone.
-  const skyTan = Math.min(Math.max(0.5, 0.42 / aspect), 1)
-  const iso = 2 / Math.max(h, 1)
   s.mapFx.set({
     params: {
       time: st.time,
@@ -184,9 +193,9 @@ function updateMap(s: RendererState, st: RenderState, aspect: number) {
       px: iso,
       skyTan,
       panSky: 0,
-      camRight: [...(cam?.rowX ?? [1, 0, 0]), 0],
-      camUp: [...(cam?.rowY ?? [0, 1, 0]), 0],
-      camFwd: [...(cam?.rowZ ?? [0, 0, -1]), 0],
+      camRight: vec3(cam?.rowX, [1, 0, 0]),
+      camUp: vec3(cam?.rowY, [0, 1, 0]),
+      camFwd: vec3(cam?.rowZ, [0, 0, -1]),
       pc: [
         cam ? (cam.cx - w / 2) * iso : 0,
         cam ? (h / 2 - cam.cy) * iso : 0,
@@ -195,6 +204,9 @@ function updateMap(s: RendererState, st: RenderState, aspect: number) {
       ],
     },
   })
+}
+
+function setMapBuffers(s: RendererState, m: MapState | undefined) {
   if (m && m.data !== s.mapData) {
     s.mapBuf.write(m.data)
     s.mapData = m.data
@@ -203,6 +215,17 @@ function updateMap(s: RendererState, st: RenderState, aspect: number) {
     s.mapOrbitBuf.write(m.orbits)
     s.mapOrbitData = m.orbits
   }
+}
+
+function setMapOrbits(
+  s: RendererState,
+  st: RenderState,
+  m: MapState | undefined,
+  w: number,
+  h: number,
+  gain: number,
+) {
+  const cam: MapCam | undefined = m?.cam
   s.mapOrbits.set({
     params: {
       time: st.time,
@@ -218,12 +241,29 @@ function updateMap(s: RendererState, st: RenderState, aspect: number) {
       // A body's own orbit does not cross it in a close view.
       fade: 1 - (m?.focus?.w ?? 0),
       gain,
-      camPos: [...(cam?.pos ?? [0, 0, 0]), 0],
-      right: [...(cam?.rowX ?? [1, 0, 0]), 0],
-      up: [...(cam?.rowY ?? [0, 1, 0]), 0],
-      fwd: [...(cam?.rowZ ?? [0, 0, -1]), 0],
+      camPos: vec3(cam?.pos, [0, 0, 0]),
+      right: vec3(cam?.rowX, [1, 0, 0]),
+      up: vec3(cam?.rowY, [0, 1, 0]),
+      fwd: vec3(cam?.rowZ, [0, 0, -1]),
     },
   })
+}
+
+function updateMap(s: RendererState, st: RenderState, aspect: number) {
+  const m = st.map
+  const w = m?.w ?? s.size[0]
+  const h = m?.h ?? s.size[1]
+  // The sky and the orbits keep the map's brightness while the composite's exposure follows the
+  // body in view.
+  const gain = LOOK.map.exposure / mapLook(m?.focus).exposure
+  // Galaxy lens: a little wider than the body scenes' field (53 degrees vertical in landscape,
+  // they use 34-40), so the band reads at a distance behind the system; on a portrait screen the
+  // width keeps a field like that, so the stars do not swell on a phone.
+  const skyTan = Math.min(Math.max(0.5, 0.42 / aspect), 1)
+  const iso = 2 / Math.max(h, 1)
+  setMapFx(s, st, m, aspect, gain, skyTan, iso, w, h)
+  setMapBuffers(s, m)
+  setMapOrbits(s, st, m, w, h, gain)
   if (m?.focus?.id === 'sol') prepareSunSim(s, st)
 }
 

@@ -18,4 +18,7 @@ Faku's review of PR #54 (v0.11.0, one world), after it reached production.
       outlives the page, but the remount re-ran the entry (fly to the Sun from the old pose). Now
       `src/space/entry.ts` restores the camera, body and panel; only the first mount runs the entry. Verified in
       Edge: Jupiter → Timeline/Wiki/Blog → back, and map → Timeline → back (1280 and 390).
-- [ ] [#58](https://github.com/faku-org/personal-site/issues/58) `audit`: 31 code-quality findings (52/100).
+- [x] [#58](https://github.com/faku-org/personal-site/issues/58) `audit`: 31 code-quality findings (52/100). Refactored
+      for the current audit pass (32 findings, 38/100): split `map.ts` and `stops.ts` by subject, extracted
+      helpers in the adapters/renderer/audio/UI/seo builders and named the repeated size constants. Now `audit .`
+      100/100, 0 issues, no rules muted; `bun run check` 104 pass; same views and flows in Edge (1280 and 390).

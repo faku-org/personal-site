@@ -61,34 +61,7 @@ export default function PlanetPanel({ ref, stop, open, onClose, onTravel }: Plan
       aria-labelledby="panel-title"
       data-kind={stop.kind}
     >
-      <header className="panel__head">
-        <div className="panel__nav">
-          <button
-            type="button"
-            className="btn btn--quiet btn--icon glass"
-            onClick={() => onTravel(prev.id)}
-            aria-label={`${t(s.prevStop)}: ${t(prev.body)}`}
-          >
-            <ChevronLeftIcon />
-          </button>
-          <button
-            type="button"
-            className="btn btn--quiet btn--icon glass"
-            onClick={() => onTravel(next.id)}
-            aria-label={`${t(s.nextStop)}: ${t(next.body)}`}
-          >
-            <ChevronRightIcon />
-          </button>
-        </div>
-        <button
-          type="button"
-          className="btn btn--quiet btn--icon glass"
-          onClick={onClose}
-          aria-label={t(s.panelClose)}
-        >
-          <CloseIcon />
-        </button>
-      </header>
+      <PanelHeader prev={prev} next={next} onClose={onClose} onTravel={onTravel} />
 
       <div className="panel__body" key={`${stop.id}-${projectId ?? ''}-${inContact}`}>
         {project ? (
@@ -110,6 +83,50 @@ export default function PlanetPanel({ ref, stop, open, onClose, onTravel }: Plan
         )}
       </div>
     </aside>
+  )
+}
+
+function PanelHeader({
+  prev,
+  next,
+  onClose,
+  onTravel,
+}: {
+  prev: Stop
+  next: Stop
+  onClose: () => void
+  onTravel: (to: BodyId) => void
+}) {
+  const { t } = useLocale()
+  return (
+    <header className="panel__head">
+      <div className="panel__nav">
+        <button
+          type="button"
+          className="btn btn--quiet btn--icon glass"
+          onClick={() => onTravel(prev.id)}
+          aria-label={`${t(s.prevStop)}: ${t(prev.body)}`}
+        >
+          <ChevronLeftIcon />
+        </button>
+        <button
+          type="button"
+          className="btn btn--quiet btn--icon glass"
+          onClick={() => onTravel(next.id)}
+          aria-label={`${t(s.nextStop)}: ${t(next.body)}`}
+        >
+          <ChevronRightIcon />
+        </button>
+      </div>
+      <button
+        type="button"
+        className="btn btn--quiet btn--icon glass"
+        onClick={onClose}
+        aria-label={t(s.panelClose)}
+      >
+        <CloseIcon />
+      </button>
+    </header>
   )
 }
 

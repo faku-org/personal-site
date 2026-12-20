@@ -87,7 +87,8 @@ await p1.context().close()
 // --- DSF 2: crops, Earth sequence, sunsets -------------------------------------
 const p2 = await open(2, true)
 // Earth limb: crop + a 3 s sequence (frames 0.5 s apart, same crop).
-const earthClip: Clip = { x: 640, y: 120, width: 240, height: 300 }
+const EARTH_CLIP_W = 240
+const earthClip: Clip = { x: 640, y: 120, width: EARTH_CLIP_W, height: 300 }
 await setup(p2, 'tierra', 30)
 await p2.screenshot({ path: `${dir}/tierra-limb-crop2x.png`, clip: earthClip })
 await sequence([0, 1, 2, 3, 4, 5, 6], async (i) => {

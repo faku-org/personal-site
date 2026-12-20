@@ -93,32 +93,39 @@ function initSunPipelines(s: RendererState) {
   })
 }
 
-function initBodyPipelines(s: RendererState) {
+function earthTextureSet(s: RendererState) {
+  return {
+    samp: s.earthSamp,
+    day: s.dayTex,
+    ocean: s.oceanTex,
+    clouds: s.cloudsTex,
+    skyTex: s.skyTex,
+    skySamp: s.skySamp,
+  }
+}
+
+function planetTextureSet(s: RendererState) {
+  return {
+    samp: s.earthSamp,
+    ...s.planetTex,
+    skyTex: s.skyTex,
+    skySamp: s.skySamp,
+    dayTex: s.dayTex,
+    oceanTex: s.oceanTex,
+    cloudsTex: s.cloudsTex,
+  }
+}
+
+function initBodyEffects(s: RendererState) {
+  const { gpu, sh } = s
+  const { effect } = s.api
+  s.earthFx = effect(gpu, sh.earth, { label: 'earth', set: earthTextureSet(s) })
+  s.planetsFx = effect(gpu, sh.planets, { label: 'planets', set: planetTextureSet(s) })
+}
+
+function initMapBuffers(s: RendererState) {
   const { gpu, sh } = s
   const { effect, draw, storage } = s.api
-  s.earthFx = effect(gpu, sh.earth, {
-    label: 'earth',
-    set: {
-      samp: s.earthSamp,
-      day: s.dayTex,
-      ocean: s.oceanTex,
-      clouds: s.cloudsTex,
-      skyTex: s.skyTex,
-      skySamp: s.skySamp,
-    },
-  })
-  s.planetsFx = effect(gpu, sh.planets, {
-    label: 'planets',
-    set: {
-      samp: s.earthSamp,
-      ...s.planetTex,
-      skyTex: s.skyTex,
-      skySamp: s.skySamp,
-      dayTex: s.dayTex,
-      oceanTex: s.oceanTex,
-      cloudsTex: s.cloudsTex,
-    },
-  })
   s.mapBuf = storage(gpu, MAP_BODIES.length * 2 * 16, 'read')
   // The layout buffer only changes when the camera or size changes (the adapter caches it):
   // upload when the object changes.
@@ -157,6 +164,11 @@ function initBodyPipelines(s: RendererState) {
       orbits: s.mapOrbitBuf,
     },
   })
+}
+
+function initMapTileEffects(s: RendererState) {
+  const { gpu, sh } = s
+  const { effect } = s.api
   // Transparent layer variants of the body shaders for the system map: the same
   // shader sources with layer = 1 and premultiplied-over blending, drawn as
   // viewport-clipped tiles over the map background.
@@ -168,28 +180,19 @@ function initBodyPipelines(s: RendererState) {
   s.earthMapFx = effect(gpu, sh.earth, {
     label: 'earth-map',
     blend: PREMUL_OVER,
-    set: {
-      samp: s.earthSamp,
-      day: s.dayTex,
-      ocean: s.oceanTex,
-      clouds: s.cloudsTex,
-      skyTex: s.skyTex,
-      skySamp: s.skySamp,
-    },
+    set: earthTextureSet(s),
   })
   s.planetsMapFx = effect(gpu, sh.planets, {
     label: 'planets-map',
     blend: PREMUL_OVER,
-    set: {
-      samp: s.earthSamp,
-      ...s.planetTex,
-      skyTex: s.skyTex,
-      skySamp: s.skySamp,
-      dayTex: s.dayTex,
-      oceanTex: s.oceanTex,
-      cloudsTex: s.cloudsTex,
-    },
+    set: planetTextureSet(s),
   })
+}
+
+function initBodyPipelines(s: RendererState) {
+  initBodyEffects(s)
+  initMapBuffers(s)
+  initMapTileEffects(s)
 }
 
 function initFtlPipelines(s: RendererState) {

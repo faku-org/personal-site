@@ -88,25 +88,19 @@ function SpaceNote({ text }: { text: L }) {
  * the scene settings. The prerendered HTML (vite-plugins/seo.ts) carries the same content for
  * crawlers and for browsers without JavaScript.
  */
-export default function SpaceShell() {
+function SpaceLayers({ shell }: { shell: ReturnType<typeof useSpaceShell> }) {
   const {
     view,
     travel,
     menuTravel,
     stop,
-    still,
-    showMap,
     showPanel,
-    showIntro,
-    rootRef,
     panelRef,
     openIntro,
     narrow,
-    mapShown,
     mapLive,
     highlight,
     fallbackText,
-    enter,
     closePanel,
     skipTravel,
     startHint,
@@ -114,7 +108,56 @@ export default function SpaceShell() {
     setSettingsOpen,
     setHoverMap,
     setHoverRoute,
-  } = useSpaceShell()
+    showMap,
+  } = shell
+  return (
+    <>
+      <RouteLegend
+        current={view.body}
+        traveling={view.trip !== null}
+        mapMode={view.camera === 'map'}
+        startHint={startHint && view.camera === 'map'}
+        hidden={narrow && showPanel}
+        onTravel={menuTravel}
+        onMap={showMap}
+        onIntro={openIntro}
+        onHighlight={setHoverRoute}
+      />
+
+      <MapLabels active={mapLive} current={view.body} highlight={highlight} onHover={setHoverMap} />
+
+      <SpacePanel
+        body={view.body}
+        panelRef={panelRef}
+        stop={stop}
+        open={showPanel}
+        onClose={closePanel}
+        onTravel={travel}
+      />
+
+      <TravelOverlay trip={view.trip} onSkip={skipTravel} />
+
+      {fallbackText && <SpaceNote text={fallbackText} />}
+
+      <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+    </>
+  )
+}
+
+export default function SpaceShell() {
+  const shell = useSpaceShell()
+  const {
+    view,
+    still,
+    showMap,
+    showPanel,
+    showIntro,
+    rootRef,
+    mapShown,
+    enter,
+    settingsOpen,
+    setSettingsOpen,
+  } = shell
 
   return (
     <>
@@ -129,40 +172,7 @@ export default function SpaceShell() {
       >
         <SpaceChrome />
         <SpaceTopbar onSettings={() => setSettingsOpen(true)} onHome={showMap} />
-
-        <RouteLegend
-          current={view.body}
-          traveling={view.trip !== null}
-          mapMode={view.camera === 'map'}
-          startHint={startHint && view.camera === 'map'}
-          hidden={narrow && showPanel}
-          onTravel={menuTravel}
-          onMap={showMap}
-          onIntro={openIntro}
-          onHighlight={setHoverRoute}
-        />
-
-        <MapLabels
-          active={mapLive}
-          current={view.body}
-          highlight={highlight}
-          onHover={setHoverMap}
-        />
-
-        <SpacePanel
-          body={view.body}
-          panelRef={panelRef}
-          stop={stop}
-          open={showPanel}
-          onClose={closePanel}
-          onTravel={travel}
-        />
-
-        <TravelOverlay trip={view.trip} onSkip={skipTravel} />
-
-        {fallbackText && <SpaceNote text={fallbackText} />}
-
-        <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+        <SpaceLayers shell={shell} />
       </div>
       <SpaceIntro
         mode={showIntro}

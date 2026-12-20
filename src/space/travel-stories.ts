@@ -4,7 +4,8 @@
 
 import type { Locale } from '../i18n/types'
 import { pick } from '../i18n/types'
-import { stopProjects, type Stop } from './stops'
+import { stopProjects } from './stops-query'
+import type { Stop } from './stops-data'
 
 export interface TravelStory {
   /** Project and date, or empty for the stop's own lines. */

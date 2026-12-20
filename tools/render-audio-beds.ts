@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { RADIO_SEEDS } from '../src/space/audio/seeds'
-import { noteHz, padTuning } from '../src/space/audio/pad-tuning'
+import { noteHz, padTuning, type PadTuning } from '../src/space/audio/pad-tuning'
 import { mulberry32 } from '../src/space/audio/synth-noise'
 
 const repo = join(import.meta.dir, '..')
@@ -14,26 +14,34 @@ const DURATION = 16
 const N = SR * DURATION
 const TAU = Math.PI * 2
 
-function renderBed(seed: number): Float32Array {
-  const tune = padTuning(seed)
-  const rand = mulberry32(seed * 7919 + 13)
-  const out = new Float32Array(N)
+interface PartialSpec {
+  freq: number
+  level: number
+  triangle: boolean
+  phase: number
+}
 
-  // Quantize every frequency/rate to an integer number of cycles per loop for seamless phase.
-  const quant = (hz: number) => Math.max(1, Math.round(hz * DURATION)) / DURATION
-  const partials = tune.partials.map((p) => ({
+// Quantize every frequency/rate to an integer number of cycles per loop for seamless phase.
+const quant = (hz: number) => Math.max(1, Math.round(hz * DURATION)) / DURATION
+
+function preparePartials(tune: PadTuning, rand: () => number): PartialSpec[] {
+  return tune.partials.map((p) => ({
     freq: quant(noteHz(tune.rootHz, p.semitones, p.detuneCents)),
     level: p.level,
     triangle: p.wave === 'triangle',
     phase: rand() * TAU,
   }))
-  const cutoffRate = quant(tune.cutoffRateHz)
-  const cutoffPhase = rand() * TAU
-  const breathRate = quant(tune.breathRateHz)
-  const breathPhase = rand() * TAU
+}
 
-  // Tonal chord -> two cascaded one-pole lowpasses with slow cutoff drift. Run two periods
-  // and keep the second so the filter is in its periodic steady state (seamless loop).
+// Tonal chord -> two cascaded one-pole lowpasses with slow cutoff drift. Run two periods
+// and keep the second so the filter is in its periodic steady state (seamless loop).
+function renderChord(
+  tune: PadTuning,
+  partials: PartialSpec[],
+  cutoffRate: number,
+  cutoffPhase: number,
+  out: Float32Array,
+) {
   let y1 = 0
   let y2 = 0
   for (let pass = 0; pass < 2; pass++) {
@@ -54,14 +62,24 @@ function renderBed(seed: number): Float32Array {
       if (pass === 1) out[n] = y2
     }
   }
+}
 
-  // Slow breathing on the pad.
+// Slow breathing on the pad.
+function applyBreath(tune: PadTuning, breathRate: number, breathPhase: number, out: Float32Array) {
   for (let n = 0; n < N; n++) {
     const t = n / SR
     out[n]! *= 1 + tune.breathDepth * Math.sin(TAU * breathRate * t + breathPhase)
   }
+}
 
-  // Subtle filtered air noise with a tail-into-head loop crossfade, following the breath.
+// Subtle filtered air noise with a tail-into-head loop crossfade, following the breath.
+function addAir(
+  tune: PadTuning,
+  seed: number,
+  breathRate: number,
+  breathPhase: number,
+  out: Float32Array,
+) {
   const cross = Math.round(1.5 * SR)
   const raw = new Float32Array(N + cross)
   const nrand = mulberry32(seed * 104729 + 3)
@@ -83,8 +101,10 @@ function renderBed(seed: number): Float32Array {
     const breath = 1 + tune.breathDepth * Math.sin(TAU * breathRate * t + breathPhase)
     out[n]! += noise * tune.airLevel * breath
   }
+}
 
-  // Normalize to a gentle bed level (~ -24 dBFS RMS, peaks well under 0 dBFS).
+// Normalize to a gentle bed level (~ -24 dBFS RMS, peaks well under 0 dBFS).
+function normalizeBed(out: Float32Array) {
   let sum = 0
   let peak = 0
   for (let n = 0; n < N; n++) {
@@ -96,6 +116,21 @@ function renderBed(seed: number): Float32Array {
   let scale = rms > 0 ? 0.0631 / rms : 1
   if (peak * scale > 0.95) scale = 0.95 / peak
   for (let n = 0; n < N; n++) out[n]! *= scale
+}
+
+function renderBed(seed: number): Float32Array {
+  const tune = padTuning(seed)
+  const rand = mulberry32(seed * 7919 + 13)
+  const out = new Float32Array(N)
+  const partials = preparePartials(tune, rand)
+  const cutoffRate = quant(tune.cutoffRateHz)
+  const cutoffPhase = rand() * TAU
+  const breathRate = quant(tune.breathRateHz)
+  const breathPhase = rand() * TAU
+  renderChord(tune, partials, cutoffRate, cutoffPhase, out)
+  applyBreath(tune, breathRate, breathPhase, out)
+  addAir(tune, seed, breathRate, breathPhase, out)
+  normalizeBed(out)
   return out
 }
 

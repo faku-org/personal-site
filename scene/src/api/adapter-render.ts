@@ -186,6 +186,40 @@ function progressOf(s: AdapterState, needs: readonly TexKey[]): number {
 // Decoding, channel packing and mip chains run in a worker (textures.ts); the main thread only
 // uploads the finished levels. One texture at a time keeps the memory peak low on phones, tasks are
 // deduplicated by key across scenes and skipped once loaded (or disposed).
+async function applyTexture(s: AdapterState, key: TexKey): Promise<void> {
+  if (s.disposed || s.texLoaded.has(key)) return
+  try {
+    const applied = await loadTexture(s, key)
+    if (applied && !s.disposed) s.texLoaded.add(key)
+  } catch (e) {
+    console.error(`[scene] texture ${key}`, e)
+  }
+}
+
+function ensureTextureTask(s: AdapterState, key: TexKey, needs: readonly TexKey[]): Promise<void> {
+  const existing = s.texTasks.get(key)
+  if (existing) return existing
+  let tracked: Promise<void>
+  tracked = s.texChain
+    .then(() => applyTexture(s, key))
+    .finally(() => {
+      if (s.texTasks.get(key) === tracked) s.texTasks.delete(key)
+      if (!s.disposed) reportLoading(s, 'system', progressOf(s, needs))
+    })
+  s.texChain = tracked.catch(() => {})
+  s.texTasks.set(key, tracked)
+  return tracked
+}
+
+function finishMapTextures(s: AdapterState) {
+  if (s.disposed) return
+  const done = texturedSceneSet(s)
+  if (done.has('map')) return
+  done.add('map')
+  s.emit({ type: 'loaded', what: 'textures' })
+  if (isReduced(s)) s.tripApi.renderStillOnce()
+}
+
 async function ensureTextures(s: AdapterState, id: SceneId): Promise<void> {
   if (s.disposed) return
   const needs = texturesFor(id)
@@ -193,39 +227,10 @@ async function ensureTextures(s: AdapterState, id: SceneId): Promise<void> {
   reportLoading(s, 'system', progressOf(s, needs))
   const waits: Promise<void>[] = []
   for (const key of needs) {
-    if (s.texLoaded.has(key)) continue
-    let task = s.texTasks.get(key)
-    if (!task) {
-      const run = async () => {
-        if (s.disposed || s.texLoaded.has(key)) return
-        try {
-          const applied = await loadTexture(s, key)
-          if (applied && !s.disposed) s.texLoaded.add(key)
-        } catch (e) {
-          console.error(`[scene] texture ${key}`, e)
-        }
-      }
-      let tracked: Promise<void>
-      tracked = s.texChain.then(run).finally(() => {
-        if (s.texTasks.get(key) === tracked) s.texTasks.delete(key)
-        if (!s.disposed) reportLoading(s, 'system', progressOf(s, needs))
-      })
-      s.texChain = tracked.catch(() => {})
-      s.texTasks.set(key, tracked)
-      task = tracked
-    }
-    waits.push(task)
+    if (!s.texLoaded.has(key)) waits.push(ensureTextureTask(s, key, needs))
   }
   await Promise.all(waits)
-  if (s.disposed) return
-  if (id === 'map') {
-    const done = texturedSceneSet(s)
-    if (!done.has('map')) {
-      done.add('map')
-      s.emit({ type: 'loaded', what: 'textures' })
-      if (isReduced(s)) s.tripApi.renderStillOnce()
-    }
-  }
+  if (id === 'map') finishMapTextures(s)
 }
 
 async function initGpu() {

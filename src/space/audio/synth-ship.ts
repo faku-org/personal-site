@@ -3,6 +3,55 @@
 import { FADE_SECONDS, type RunningVoice } from './synth-master'
 import { makeNoiseBuffer } from './synth-noise'
 
+function addTone(
+  ctx: BaseAudioContext,
+  dest: AudioNode,
+  type: OscillatorType,
+  freq: number,
+  level: number,
+): OscillatorNode {
+  const osc = ctx.createOscillator()
+  osc.type = type
+  osc.frequency.value = freq
+  const gain = ctx.createGain()
+  gain.gain.value = level
+  osc.connect(gain)
+  gain.connect(dest)
+  return osc
+}
+
+function addLfo(
+  ctx: BaseAudioContext,
+  param: AudioParam,
+  rateHz: number,
+  depth: number,
+): OscillatorNode {
+  const lfo = ctx.createOscillator()
+  lfo.type = 'sine'
+  lfo.frequency.value = rateHz
+  const gain = ctx.createGain()
+  gain.gain.value = depth
+  lfo.connect(gain)
+  gain.connect(param)
+  return lfo
+}
+
+function addHumAir(ctx: BaseAudioContext, dest: AudioNode) {
+  const noise = ctx.createBufferSource()
+  noise.buffer = makeNoiseBuffer(ctx, 6, 11)
+  noise.loop = true
+  const air = ctx.createBiquadFilter()
+  air.type = 'lowpass'
+  air.frequency.value = 320
+  air.Q.value = 0.3
+  const noiseGain = ctx.createGain()
+  noiseGain.gain.value = 0.03
+  noise.connect(air)
+  air.connect(noiseGain)
+  noiseGain.connect(dest)
+  return noise
+}
+
 /** Soft room hum: two low sines, a whisper of lowpassed air and slow breathing. */
 export function startHum(ctx: BaseAudioContext, out: AudioNode, when = 0): RunningVoice {
   const level = ctx.createGain()
@@ -19,61 +68,18 @@ export function startHum(ctx: BaseAudioContext, out: AudioNode, when = 0): Runni
   lowpass.Q.value = 0.4
   lowpass.connect(breath)
 
-  const o1 = ctx.createOscillator()
-  o1.type = 'sine'
-  o1.frequency.value = 55
-  const g1 = ctx.createGain()
-  g1.gain.value = 0.036
-  o1.connect(g1)
-  g1.connect(lowpass)
-
-  const o2 = ctx.createOscillator()
-  o2.type = 'sine'
-  o2.frequency.value = 82.5
-  const g2 = ctx.createGain()
-  g2.gain.value = 0.017
-  o2.connect(g2)
-  g2.connect(lowpass)
-
-  const o3 = ctx.createOscillator()
-  o3.type = 'triangle'
-  o3.frequency.value = 110
-  const g3 = ctx.createGain()
-  g3.gain.value = 0.007
-  o3.connect(g3)
-  g3.connect(lowpass)
-
-  const noise = ctx.createBufferSource()
-  noise.buffer = makeNoiseBuffer(ctx, 6, 11)
-  noise.loop = true
-  const air = ctx.createBiquadFilter()
-  air.type = 'lowpass'
-  air.frequency.value = 320
-  air.Q.value = 0.3
-  const noiseGain = ctx.createGain()
-  noiseGain.gain.value = 0.03
-  noise.connect(air)
-  air.connect(noiseGain)
-  noiseGain.connect(breath)
+  const tones = [
+    addTone(ctx, lowpass, 'sine', 55, 0.036),
+    addTone(ctx, lowpass, 'sine', 82.5, 0.017),
+    addTone(ctx, lowpass, 'triangle', 110, 0.007),
+  ]
+  const noise = addHumAir(ctx, breath)
 
   // Slow LFOs: breathing level and drifting filter cutoff.
-  const lfoAmp = ctx.createOscillator()
-  lfoAmp.type = 'sine'
-  lfoAmp.frequency.value = 0.06
-  const lfoAmpGain = ctx.createGain()
-  lfoAmpGain.gain.value = 0.11
-  lfoAmp.connect(lfoAmpGain)
-  lfoAmpGain.connect(breath.gain)
+  const lfoAmp = addLfo(ctx, breath.gain, 0.06, 0.11)
+  const lfoFilter = addLfo(ctx, lowpass.frequency, 0.037, 45)
 
-  const lfoFilter = ctx.createOscillator()
-  lfoFilter.type = 'sine'
-  lfoFilter.frequency.value = 0.037
-  const lfoFilterGain = ctx.createGain()
-  lfoFilterGain.gain.value = 45
-  lfoFilter.connect(lfoFilterGain)
-  lfoFilterGain.connect(lowpass.frequency)
-
-  const sources = [o1, o2, o3, noise, lfoAmp, lfoFilter]
+  const sources = [...tones, noise, lfoAmp, lfoFilter]
   for (const src of sources) src.start(when)
 
   return {
@@ -146,6 +152,46 @@ export function scheduleSpool(
   }
 }
 
+const CRUISE_SPECS: [OscillatorType, number, number][] = [
+  ['sine', 110, 0.056],
+  ['sine', 165, 0.037],
+  ['triangle', 220, 0.022],
+  ['sine', 330, 0.01],
+]
+
+function addCruiseChord(ctx: BaseAudioContext, dest: AudioNode, when: number): OscillatorNode[] {
+  const oscs: OscillatorNode[] = []
+  for (const [type, freq, gain] of CRUISE_SPECS) {
+    const o = ctx.createOscillator()
+    o.type = type
+    o.frequency.value = freq
+    const g = ctx.createGain()
+    g.gain.value = gain
+    o.connect(g)
+    g.connect(dest)
+    o.start(when)
+    oscs.push(o)
+  }
+  return oscs
+}
+
+function addCruiseAir(ctx: BaseAudioContext, dest: AudioNode, when: number): AudioBufferSourceNode {
+  const noise = ctx.createBufferSource()
+  noise.buffer = makeNoiseBuffer(ctx, 5, 31)
+  noise.loop = true
+  const air = ctx.createBiquadFilter()
+  air.type = 'lowpass'
+  air.frequency.value = 760
+  air.Q.value = 0.3
+  const ng = ctx.createGain()
+  ng.gain.value = 0.015
+  noise.connect(air)
+  air.connect(ng)
+  ng.connect(dest)
+  noise.start(when)
+  return noise
+}
+
 /** Held FTL cruise drone: a calm warm chord breathing slowly, no harsh sawtooth. */
 export function startCruise(ctx: BaseAudioContext, out: AudioNode, when = 0): RunningVoice {
   const bus = ctx.createGain()
@@ -163,55 +209,11 @@ export function startCruise(ctx: BaseAudioContext, out: AudioNode, when = 0): Ru
   lp.Q.value = 0.4
   lp.connect(breath)
 
-  const specs: [OscillatorType, number, number][] = [
-    ['sine', 110, 0.056],
-    ['sine', 165, 0.037],
-    ['triangle', 220, 0.022],
-    ['sine', 330, 0.01],
-  ]
-  const oscs: OscillatorNode[] = []
-  for (const [type, freq, gain] of specs) {
-    const o = ctx.createOscillator()
-    o.type = type
-    o.frequency.value = freq
-    const g = ctx.createGain()
-    g.gain.value = gain
-    o.connect(g)
-    g.connect(lp)
-    o.start(when)
-    oscs.push(o)
-  }
-
-  const noise = ctx.createBufferSource()
-  noise.buffer = makeNoiseBuffer(ctx, 5, 31)
-  noise.loop = true
-  const air = ctx.createBiquadFilter()
-  air.type = 'lowpass'
-  air.frequency.value = 760
-  air.Q.value = 0.3
-  const ng = ctx.createGain()
-  ng.gain.value = 0.015
-  noise.connect(air)
-  air.connect(ng)
-  ng.connect(breath)
-  noise.start(when)
-
-  const lfo = ctx.createOscillator()
-  lfo.type = 'sine'
-  lfo.frequency.value = 0.11
-  const lfoGain = ctx.createGain()
-  lfoGain.gain.value = 0.13
-  lfo.connect(lfoGain)
-  lfoGain.connect(breath.gain)
+  const oscs = addCruiseChord(ctx, lp, when)
+  const noise = addCruiseAir(ctx, breath, when)
+  const lfo = addLfo(ctx, breath.gain, 0.11, 0.13)
+  const filterLfo = addLfo(ctx, lp.frequency, 0.045, 90)
   lfo.start(when)
-
-  const filterLfo = ctx.createOscillator()
-  filterLfo.type = 'sine'
-  filterLfo.frequency.value = 0.045
-  const filterLfoGain = ctx.createGain()
-  filterLfoGain.gain.value = 90
-  filterLfo.connect(filterLfoGain)
-  filterLfoGain.connect(lp.frequency)
   filterLfo.start(when)
 
   const sources = [noise, lfo, filterLfo, ...oscs]

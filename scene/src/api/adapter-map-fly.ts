@@ -7,7 +7,8 @@ import { clampMapCamera, overviewCamera, type MapCamera } from '../map'
 import { flyCameraAt, flyDuration, mapBodyView, type FlyPlan } from '../map-fly'
 import { mapBridgeCamera, parkCamera, parkCameraDefault, parkYawDefault } from '../map-park'
 import type { BodyId } from './contract'
-import type { AdapterState, FlyLeg } from './adapter-state'
+import type { AdapterState } from './adapter-state'
+import type { FlyLeg } from './adapter-types'
 import { canvasBox, cloneCam, noteMapChange } from './adapter-map-util'
 
 /** The camera the map holds after a pull-back: around the last body, or the overview at first load. */
