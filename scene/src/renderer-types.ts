@@ -1,6 +1,7 @@
-// Scene ids, shader set, per-frame RenderState and pulsar state.
+// Scene ids, shader set and per-frame RenderState.
 import type * as V from 'vgpu'
 import type { OrbitPose, ViewProjection } from './camera-types'
+import type { MapUniformCam } from './map-types'
 
 export type Api = Pick<
   typeof V,
@@ -9,7 +10,6 @@ export type Api = Pick<
 
 export type SceneId =
   | 'sol'
-  | 'pulsar'
   | 'tierra'
   | 'luna'
   | 'marte'
@@ -21,7 +21,6 @@ export type SceneId =
 
 export const SCENES: SceneId[] = [
   'sol',
-  'pulsar',
   'tierra',
   'luna',
   'marte',
@@ -36,8 +35,6 @@ export interface Shaders {
   sunSim: V.ShaderSource
   sunParticles: V.ShaderSource
   sunLoops: V.ShaderSource
-  pulsar: V.ShaderSource
-  pulsarLines: V.ShaderSource
   earth: V.ShaderSource
   planets: V.ShaderSource
   ftlSim: V.ShaderSource
@@ -53,26 +50,6 @@ export interface Shaders {
   composite: V.ShaderSource
   fxaa: V.ShaderSource
 }
-
-export interface PulsarState {
-  tempK: number
-  axisTiltX: number // degrees about camera X
-  axisTiltY: number // degrees about world Y
-  spinPeriod: number // seconds per rotation
-  disk: boolean
-  diskIntensity: number // 0..100
-}
-
-export const PULSAR_DEFAULT_STATE: PulsarState = {
-  tempK: 54000,
-  axisTiltX: 20,
-  axisTiltY: 18,
-  spinPeriod: 1.25,
-  disk: true,
-  diskIntensity: 40,
-}
-
-export const PULSAR_K = 54000
 
 export interface MapRenderBody {
   id: string
@@ -109,18 +86,7 @@ export interface MapRenderState {
    */
   focus?: { id: string; w: number }
   /** Map camera: world position, rotation rows of world->view, distance and focal length. */
-  cam: {
-    pos: [number, number, number]
-    rowX: [number, number, number]
-    rowY: [number, number, number]
-    rowZ: [number, number, number]
-    dist: number
-    focal: number
-    cx: number
-    cy: number
-    aspect: number
-    time: number
-  }
+  cam: MapUniformCam
 }
 
 export interface RenderState {
@@ -137,8 +103,6 @@ export interface RenderState {
   sunsetOffDeg?: number // override: how far inside the geometric limb the Sun centre sits, deg
   camTime?: number // planet scenes: time used for camera + body spin (flow still runs on `time`); test/bake hook
   adaptEV?: number // eye-adaptation offset in stops (0 = adapted)
-  starK?: number // pulsar surface temperature override (test hook), K
-  pulsar?: PulsarState
   /** Per-scene orbit camera override (from the controller). Missing scenes use their default camera. */
   orbit?: Partial<Record<SceneId, OrbitPose>>
   /** Off-axis principal point + framing zoom-out for the view inset. */

@@ -5,18 +5,8 @@ import type { MotionMode, QualityChoice } from './tiers'
 
 export const SETTINGS_VERSION = 1
 
-export interface PulsarSettings {
-  tempK: number // surface temperature 3000..60000 K (blackbody)
-  axisTiltX: number // spin-axis tilt about camera X, degrees -90..90
-  axisTiltY: number // spin-axis tilt about world Y, degrees -90..90
-  spinPeriod: number // rotation period, seconds 0.2..4
-  disk: boolean // accretion disk on/off
-  diskIntensity: number // 0..100 %
-}
-
 export interface Settings {
   quality: QualityChoice
-  pulsar: PulsarSettings
   effects: {
     glow: number | null // percent 0..150; null = follow the tier
     haze: boolean | null // heat distortion; null = follow the tier
@@ -27,18 +17,8 @@ export interface Settings {
   scene3d: boolean // false -> baked poster, render loop stopped
 }
 
-const PULSAR_DEFAULTS: Readonly<PulsarSettings> = Object.freeze({
-  tempK: 54000,
-  axisTiltX: 20,
-  axisTiltY: 18,
-  spinPeriod: 1.25,
-  disk: true,
-  diskIntensity: 40,
-})
-
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   quality: 'auto',
-  pulsar: PULSAR_DEFAULTS,
   effects: Object.freeze({ glow: null, haze: null, particles: null }),
   motion: Object.freeze({ mode: 'system', skipTravel: false }),
   sound: Object.freeze({ enabled: false, volume: 60 }),
@@ -77,7 +57,6 @@ export interface RenderConfig {
 export function cloneSettings(s: Settings): Settings {
   return {
     quality: s.quality,
-    pulsar: { ...s.pulsar },
     effects: { ...s.effects },
     motion: { ...s.motion },
     sound: { ...s.sound },

@@ -10,7 +10,6 @@ export type BodyId =
   | 'saturno'
   | 'neptuno'
   | 'salto'
-  | 'pulsar'
 
 export const BODY_IDS: readonly BodyId[] = [
   // Stops on the system map, in route order.
@@ -21,9 +20,8 @@ export const BODY_IDS: readonly BodyId[] = [
   'jupiter',
   'saturno',
   'neptuno',
-  // Off-map stops: deep space (the FTL tunnel) and the pulsar.
+  // Off-map stop: deep space (the FTL tunnel).
   'salto',
-  'pulsar',
 ]
 
 /**

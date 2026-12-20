@@ -19,9 +19,9 @@ export function planetCam(t: number, body: number) {
 }
 
 // --- Galilean moons (must match planets.wgsl) --------------------------------
-const MOON_RAD = [0.115, 0.1, 0.16, 0.155]
+const MOON_RAD = [0.042, 0.036, 0.06, 0.055]
 const MOON_ORB = [1.75, 2.05, 2.45, 2.85]
-const MOON_SPD = [0.09, 0.065, 0.044, 0.031]
+const MOON_SPD = [0.00714, 0.00435, 0.0027, 0.00167]
 const MOON_PH = [0.7, 2.4, 4.1, 5.3]
 const MOON_PLANE_TILT = (15 * Math.PI) / 180
 const MOON_PHASE0 = 2.64

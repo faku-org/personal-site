@@ -7,7 +7,6 @@ export const ADAPT_TAU = 0.8
 
 export const STILL_TIME: Record<SceneId, number> = {
   sol: 9.0,
-  pulsar: 0.31,
   tierra: 4.0,
   luna: 30.0,
   marte: 30.0,

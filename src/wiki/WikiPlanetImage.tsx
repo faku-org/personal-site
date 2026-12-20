@@ -34,6 +34,31 @@ function preloadPhoto(url: string, cancelled: () => boolean): Promise<boolean> {
   })
 }
 
+type Shown = { id: BodyId; tier: WikiPhotoTier }
+type SetShown = (next: Shown | ((prev: Shown) => Shown)) => void
+
+/** Load mid then high (when allowed) for `id`, ignoring results older than `isStale`. */
+async function upgradePhoto(
+  id: BodyId,
+  mid: string,
+  high: string,
+  isStale: () => boolean,
+  setShown: SetShown,
+): Promise<void> {
+  const okMid = await preloadPhoto(mid, isStale)
+  if (!okMid || isStale()) return
+  setShown({ id, tier: 'mid' })
+  if (!canLoadHighPhoto()) return
+  const okHigh = await preloadPhoto(high, isStale)
+  if (!okHigh || isStale()) return
+  setShown((prev) => (prev.id === id && prev.tier === 'mid' ? { id, tier: 'high' } : prev))
+}
+
+function whenDecoded(el: HTMLImageElement, run: () => void) {
+  if (typeof el.decode === 'function') void el.decode().then(run, run)
+  else run()
+}
+
 interface WikiPlanetImageProps {
   id: BodyId
   className?: string
@@ -63,7 +88,7 @@ export function WikiPlanetImage({
   const mid = wikiPosterUrl(id, 'mid')
   const high = wikiPosterUrl(id, 'high')
 
-  const [shown, setShown] = useState<{ id: BodyId; tier: WikiPhotoTier }>({ id, tier: 'low' })
+  const [shown, setShown] = useState<Shown>({ id, tier: 'low' })
   const genRef = useRef(0)
 
   // An id change renders low on the same frame via the keyed state; any in-flight chain is
@@ -78,27 +103,14 @@ export function WikiPlanetImage({
   const current = shown.id === id ? shown : { id, tier: 'low' as const }
   const src = wikiPosterUrl(id, current.tier)
 
-  const startChain = (gen: number) => {
-    void (async () => {
-      const okMid = await preloadPhoto(mid, () => gen !== genRef.current)
-      if (!okMid || gen !== genRef.current) return
-      setShown({ id, tier: 'mid' })
-      if (!canLoadHighPhoto()) return
-      const okHigh = await preloadPhoto(high, () => gen !== genRef.current)
-      if (!okHigh || gen !== genRef.current) return
-      setShown((prev) => (prev.id === id && prev.tier === 'mid' ? { id, tier: 'high' } : prev))
-    })()
-  }
-
   const onLoad = (el: HTMLImageElement) => {
     // Only the low tier kicks off the chain; swap loads of mid/high are ignored.
     if (shown.id === id && shown.tier !== 'low') return
     const gen = ++genRef.current
-    const run = () => {
-      if (gen === genRef.current) startChain(gen)
-    }
-    if (typeof el.decode === 'function') void el.decode().then(run, run)
-    else run()
+    whenDecoded(el, () => {
+      if (gen !== genRef.current) return
+      void upgradePhoto(id, mid, high, () => gen !== genRef.current, setShown)
+    })
   }
 
   return (

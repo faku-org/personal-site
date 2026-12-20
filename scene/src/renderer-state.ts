@@ -40,8 +40,6 @@ export interface RendererState {
   sunSim: V.Compute
   sunLoops: V.Draw
   sunParticles: V.Draw
-  pulsarFx: V.Effect
-  pulsarLines: V.Draw
   earthFx: V.Effect
   planetsFx: V.Effect
   mapBuf: V.StorageBuffer
@@ -53,7 +51,6 @@ export interface RendererState {
   sunMapFx: V.Effect
   earthMapFx: V.Effect
   planetsMapFx: V.Effect
-  pulsarMapFx: V.Effect
   ftlSim: V.Compute
   ftlStars: V.Draw
   ftlBg: V.Effect

@@ -1,6 +1,6 @@
 # scene
 
-WebGPU space scene for the site (Sun, pulsar, Earth, Moon, Mars, Jupiter, Saturn, Neptune, FTL jump), built on
+WebGPU space scene for the site (Sun, Earth, Moon, Mars, Jupiter, Saturn, Neptune, FTL jump), built on
 [vgpu](https://www.npmjs.com/package/vgpu) 0.6.0 + WGSL. Imported as-is from the `sun-ftl-spike` prototype
 (2026-12-11/12); not wired into the site yet. Standalone package: not a workspace of the root, excluded from the root
 ESLint.

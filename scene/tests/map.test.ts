@@ -27,10 +27,40 @@ import { mapTiles } from '../src/renderer-map'
 import type { RenderState } from '../src/renderer'
 
 describe('system map 3D world', () => {
-  test('world radii and orbit distances use the compressed km scale', () => {
-    expect(Math.abs(mapWorldOf('tierra').orbitDist - 28.6)).toBeLessThan(0.1)
-    expect(Math.abs(mapWorldOf('neptuno').orbitDist - 89.1)).toBeLessThan(0.15)
-    expect(Math.abs(mapWorldOf('sol').radius - 4.78)).toBeLessThan(0.02)
+  test('sizes and distances compress separately: distances far less than sizes', () => {
+    // Distances (km / 6371) ^ 0.5, sizes (km / 6371) ^ 0.42.
+    expect(Math.abs(mapWorldOf('tierra').orbitDist - 153.2)).toBeLessThan(0.2)
+    expect(Math.abs(mapWorldOf('neptuno').orbitDist - 840)).toBeLessThan(1)
+    expect(Math.abs(mapWorldOf('sol').radius - 7.18)).toBeLessThan(0.02)
+    expect(mapWorldOf('tierra').radius).toBeCloseTo(1, 9)
+    // Earth to the Sun is ~150 Earth radii: well apart, not the 28 of the one-exponent map.
+    expect(mapWorldOf('tierra').orbitDist / mapWorldOf('tierra').radius).toBeGreaterThan(120)
+  })
+
+  test('Luna is Earth at its real size ratio and orbits on the same distance law', () => {
+    const luna = mapWorldOf('luna')
+    const earth = mapWorldOf('tierra')
+    expect(luna.radius / earth.radius).toBeCloseTo(1737 / 6371, 9)
+    expect(luna.orbitDist).toBeCloseTo((384400 / 6371) ** 0.5, 9)
+    // Clear of its planet: several Earth radii away, not touching it.
+    expect(luna.orbitDist / earth.radius).toBeGreaterThan(6)
+  })
+
+  test('parked on a body, no other planet is a big disc next to it (Mars from Earth is a dot)', () => {
+    for (const [w, h] of [
+      [1280, 800],
+      [390, 844],
+    ] as const) {
+      for (const id of ['tierra', 'marte', 'jupiter', 'saturno', 'neptuno'] as const) {
+        const cam = parkCameraDefault(id, 0, w, h, {}, 0)
+        const bodies = projectMap(cam, w, h).bodies
+        const own = bodies.find((b) => b.id === id)!
+        for (const b of bodies) {
+          if (b.id === id || b.id === 'sol' || b.id === 'luna') continue
+          expect(b.r).toBeLessThan(own.r * 0.12)
+        }
+      }
+    }
   })
 
   test('overview camera fits every projected body inside 1280x800', () => {
@@ -45,14 +75,42 @@ describe('system map 3D world', () => {
     }
   })
 
-  test('turning yaw 90 degrees spreads bodies off the Sun-Pulsar line', () => {
+  test('the inner planets read in the overview (Pulsar gone, #39)', () => {
+    // Sun-Earth and Earth-Mars well apart so their labels never touch, on a laptop and on a phone.
+    for (const [w, h, sunEarth, earthMars] of [
+      [1280, 800, 220, 100],
+      [390, 844, 140, 120],
+    ] as const) {
+      const map = projectMap(overviewCamera(w, h), w, h)
+      const at = (id: string) => map.bodies.find((b) => b.id === id)!
+      const gap = (a: string, b: string) => Math.hypot(at(a).x - at(b).x, at(a).y - at(b).y)
+      expect(gap('sol', 'tierra')).toBeGreaterThan(sunEarth)
+      expect(gap('tierra', 'marte')).toBeGreaterThan(earthMars)
+    }
+  })
+
+  test('the overview keeps bodies and labels out of the route column on a wide screen', () => {
+    for (const [w, h] of [
+      [1280, 800],
+      [1920, 1080],
+      [768, 1024],
+    ] as const) {
+      const map = projectMap(overviewCamera(w, h), w, h)
+      for (const b of map.layout.bodies) {
+        const inColumn = b.x - 32 < 336 && b.y + b.r + 32 > h - 380
+        expect(inColumn).toBe(false)
+      }
+    }
+  })
+
+  test('turning yaw 90 degrees spreads bodies off the Sun-Salto line', () => {
     const base = overviewCamera(1280, 800)
     const cam = { ...base, yaw: Math.PI / 2 }
     const map = projectMap(cam, 1280, 800)
     const sun = map.bodies.find((b) => b.id === 'sol')!
-    const pulsar = map.bodies.find((b) => b.id === 'pulsar')!
-    const dx = pulsar.x - sun.x
-    const dy = pulsar.y - sun.y
+    const salto = map.bodies.find((b) => b.id === 'salto')!
+    const dx = salto.x - sun.x
+    const dy = salto.y - sun.y
     const len = Math.hypot(dx, dy)
     let maxDist = 0
     for (const b of map.bodies) {
@@ -179,14 +237,12 @@ describe('map camera moves', () => {
     near(flyCameraAt(plan, 1), to)
   })
 
-  test('the pull-back starts exactly on the parked camera (off-plane pulsar included)', () => {
-    for (const id of ['jupiter', 'pulsar'] as const) {
+  test('the pull-back starts exactly on the parked camera', () => {
+    for (const id of ['jupiter', 'salto'] as const) {
       const parked = parkCameraDefault(id, 12.5, W, H, {}, 0.7)
       const home = mapBodyView(id, overview)
       const plan: FlyPlan = { from: parked, to: home, dur: flyDuration(parked, home), v0: 0 }
       near(flyCameraAt(plan, 0), parked)
-      // The target slides from the body's height to the ecliptic as the camera opens up.
-      expect(flyCameraAt(plan, 0.5).target[1]).toBeLessThanOrEqual(parked.target[1] + 1e-9)
       near(flyCameraAt(plan, 1), home)
     }
   })
@@ -265,8 +321,8 @@ describe('map camera moves', () => {
 })
 
 describe('tiles', () => {
-  function tilesFor(id: BodyId) {
-    const cam = parkCameraDefault(id, 0, W, H, {}, 0)
+  function tilesFor(id: BodyId, at?: MapCamera) {
+    const cam = at ?? parkCameraDefault(id, 0, W, H, {}, 0)
     const pr = projectMap(cam, W, H)
     const st = {
       map: {
@@ -291,6 +347,21 @@ describe('tiles', () => {
     expect(jup.dist).toBeCloseTo(cam.dist / mapWorldOf('jupiter').radius, 6)
     expect(jup.focus).toBe(1)
     expect(jup.opacity).toBe(1)
+  })
+
+  test("a far tile's camera distance is capped, with its silhouette still the screen radius", () => {
+    const { tiles } = tilesFor('tierra')
+    for (const t of tiles) expect(t.dist).toBeLessThanOrEqual(90)
+    const far = tiles.find((t) => t.id === 'neptuno')
+    if (far) expect(far.dist).toBe(90)
+  })
+
+  test("Jupiter's tile is padded past its moons' orbits (2.85 radii)", () => {
+    const { cam, tiles } = tilesFor('jupiter', mapBodyView('jupiter', overviewCamera(W, H)))
+    const jup = tiles.find((t) => t.id === 'jupiter')!
+    const r = projectMap(cam, W, H).bodies.find((b) => b.id === 'jupiter')!.r
+    // lens.z = pad * r / (vh / 2) (the radial fade's outer edge), in the tile's isotropic units.
+    expect((jup.lensZ * (jup.vh / 2)) / r).toBeCloseTo(4, 6)
   })
 
   test('the focus tile covers the whole viewport once its padded square does, with no radial fade', () => {

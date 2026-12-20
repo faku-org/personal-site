@@ -77,23 +77,6 @@ function applySound(raw: Record<string, unknown>, out: Settings) {
   if (vol !== undefined) out.sound.volume = clamp(Math.round(vol), 0, 100)
 }
 
-function applyPulsar(raw: Record<string, unknown>, out: Settings) {
-  if (!isObj(raw.pulsar)) return
-  const p = raw.pulsar
-  const t = num(p.tempK)
-  if (t !== undefined) out.pulsar.tempK = clamp(Math.round(t), 3000, 60000)
-  const tx = num(p.axisTiltX)
-  if (tx !== undefined) out.pulsar.axisTiltX = clamp(tx, -90, 90)
-  const ty = num(p.axisTiltY)
-  if (ty !== undefined) out.pulsar.axisTiltY = clamp(ty, -90, 90)
-  const sp = num(p.spinPeriod)
-  if (sp !== undefined) out.pulsar.spinPeriod = clamp(sp, 0.2, 4)
-  const dk = bool(p.disk)
-  if (dk !== undefined) out.pulsar.disk = dk
-  const di = num(p.diskIntensity)
-  if (di !== undefined) out.pulsar.diskIntensity = clamp(Math.round(di), 0, 100)
-}
-
 // Accepts anything: garbage -> defaults; partial / older shapes -> merged field by field.
 export function migrateSettings(raw: unknown): Settings {
   const out = cloneSettings(DEFAULT_SETTINGS)
@@ -108,7 +91,6 @@ export function migrateSettings(raw: unknown): Settings {
   applyEffects(raw, out)
   applyMotion(raw, out)
   applySound(raw, out)
-  applyPulsar(raw, out)
   const s3 = bool(raw.scene3d)
   if (s3 !== undefined) out.scene3d = s3
   return out
@@ -136,7 +118,6 @@ export function mergeSettings(base: Settings, patch: DeepPartial<Settings>): Set
   const merged = {
     v: SETTINGS_VERSION,
     quality: patch.quality ?? base.quality,
-    pulsar: { ...base.pulsar, ...patch.pulsar },
     effects: { ...base.effects, ...patch.effects },
     motion: { ...base.motion, ...patch.motion },
     sound: { ...base.sound, ...patch.sound },

@@ -25,10 +25,6 @@ function drawScenePass(p: V.FramePass, s: RendererState, id: SceneId) {
     case 'sol':
       drawSunPass(p, s)
       break
-    case 'pulsar':
-      p.draw(s.pulsarFx)
-      p.draw(s.pulsarLines)
-      break
     case 'tierra':
       p.draw(s.earthFx)
       break

@@ -95,6 +95,11 @@
   outline: none;
 }
 
+.panel__tabs {
+  width: 100%;
+  margin-top: -4px;
+}
+
 .panel__lead {
   font-size: var(--text-lead);
   line-height: var(--text-lead--line-height);

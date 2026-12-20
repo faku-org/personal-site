@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react'
-import { Navigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useParams } from 'react-router-dom'
 import type { BodyId } from '@site/scene/api'
 import { siteConfig } from '../config'
 import { useLocale } from '../i18n/useLocale'
 import { DEFAULT_DESCRIPTION, SITE_NAME } from '../seo/site'
 import { useHead } from '../seo/useHead'
-import { START_STOP, isStopId, stopById } from '../space/stops'
+import { START_STOP, isStopId, resolveStop, stopById } from '../space/stops'
 import TopBar from '../ui/TopBar'
 import TopVeil from '../ui/TopVeil'
 import { WikiFooter, WikiHead, WikiHero, WikiIndex, WikiLede } from './WikiChrome'
@@ -25,6 +25,7 @@ import './wiki-outline.css'
 export default function WikiPage() {
   const params = useParams()
   const { t } = useLocale()
+  const { hash } = useLocation()
   const raw = params.body ?? START_STOP
   const valid = isStopId(raw)
   const id: BodyId = valid ? (raw as BodyId) : START_STOP
@@ -32,9 +33,15 @@ export default function WikiPage() {
   const heading = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {
-    window.scrollTo({ top: 0 })
-    heading.current?.focus({ preventScroll: true })
-  }, [id])
+    const target = hash === '#contact' ? document.getElementById('contact') : null
+    if (target) {
+      target.scrollIntoView()
+      target.querySelector('h2')?.focus({ preventScroll: true })
+    } else {
+      window.scrollTo({ top: 0 })
+      heading.current?.focus({ preventScroll: true })
+    }
+  }, [id, hash])
 
   // The wiki scrolls without a visible scrollbar (wheel, keys and touch unchanged): the outline on
   // the right shows where you are. Scoped to this route.
@@ -56,7 +63,11 @@ export default function WikiPage() {
     path: `/wiki/${id}`,
   })
 
-  if (!valid) return <Navigate to={`/wiki/${START_STOP}`} replace />
+  // A removed stop (/wiki/pulsar, the old Contact) lands on the Sun's article at its Contact section.
+  if (!valid) {
+    const moved = resolveStop(raw)
+    return <Navigate to={`/wiki/${moved?.body ?? START_STOP}${moved ? '#contact' : ''}`} replace />
+  }
 
   return (
     <div className="wiki" data-body={id}>

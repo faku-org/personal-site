@@ -16,7 +16,7 @@ function smoothstep(a: number, b: number, v: number) {
 // How far out the map settles around the body it leaves: its second-nearest neighbour sits about a
 // third of a screen away. Bounded by fractions of the overview distance.
 const NEIGHBOUR_K = 3
-const VIEW_MIN_FRAC = 0.3
+const VIEW_MIN_FRAC = 0.12
 const VIEW_MAX_FRAC = 0.85
 
 /** Distance that shows `id` with its neighbourhood (Luna only counts next to Earth). */
@@ -52,8 +52,8 @@ export interface FlyPlan {
 }
 
 const FLY_MIN_S = 1.1
-const FLY_MAX_S = 3.2
-const FLY_PER_LOG_S = 0.45
+const FLY_MAX_S = 2.8
+const FLY_PER_LOG_S = 0.3
 
 /** Seconds for a move: grows with how many e-folds the distance changes. */
 export function flyDuration(from: MapCamera, to: MapCamera): number {
@@ -123,15 +123,23 @@ export function mapZoomEnterBody(
     if (b.id === skip) continue
     const p = projectMapPoint(cam, w, h, b.pos)
     if (p.zv <= b.radius * 1.2 + 0.05) continue
-    if (p.x < 0 || p.x > w || p.y < 0 || p.y > h) continue
+    if (!inViewport(p, w, h)) continue
     const r = (b.radius * focal) / p.zv
     if (r < need) continue
     const d = Math.hypot(p.x - ax, p.y - ay)
-    if (r > bestR * 1.25 || (r > bestR / 1.25 && d < bestD)) {
+    if (betterEntry(r, d, bestR, bestD)) {
       best = b.id
       bestR = r
       bestD = d
     }
   }
   return best
+}
+
+function inViewport(p: { x: number; y: number }, w: number, h: number): boolean {
+  return p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h
+}
+
+function betterEntry(r: number, d: number, bestR: number, bestD: number): boolean {
+  return r > bestR * 1.25 || (r > bestR / 1.25 && d < bestD)
 }

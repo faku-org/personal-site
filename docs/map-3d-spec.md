@@ -8,27 +8,36 @@ one line.
 ## 1. World
 
 - Right-handed, **Y up**. The ecliptic is the plane `y = 0`. The Sun sits at the origin.
-- One world unit `u`. Every real distance and radius goes through the same compression:
+- One world unit `u`. Real radii and distances go through two compressions (#56, Faku: "una escala mucho
+  mas real de distancias y tamanos", after Mars sat a few Earth radii from Earth and the focused body
+  lost the frame). Distances are far less compressed than sizes:
 
   ```ts
-  export const MAP_SCALE_EXP = 1 / 3 // Faku: "1/3 de la escala real o un 70%". 0.7 makes every body a dot.
+  export const MAP_SIZE_EXP = 0.42 // radii: Sun 7.2 u, Jupiter 2.7 u (real: 109, 11)
+  export const MAP_DIST_EXP = 0.5 // orbits: Earth 153 u from the Sun (real: 23,000 radii)
   const EARTH_KM = 6371
-  const toU = (km: number) => (km / EARTH_KM) ** MAP_SCALE_EXP
+  const toR = (km: number) => (km / EARTH_KM) ** MAP_SIZE_EXP
+  const toD = (km: number) => (km / EARTH_KM) ** MAP_DIST_EXP
   ```
+
+  A moon's radius is its real ratio to its parent (Luna 0.27 of Earth), and its orbit radius follows the
+  distance law relative to the parent (`toD(384400)` = 7.8 u, 7.8 Earth radii), so a moon sits clearly
+  away from its planet. Parked next to any body (4.2), every other planet is a dot (Mars from Earth:
+  ~108 u away, under 10 px).
 
 - Real data (km), so nothing is placed by hand except the two symbols:
 
-  | body    | radius km    | orbit km (around)                           | phase deg | resulting u (exp 1/3) |
-  | ------- | ------------ | ------------------------------------------- | --------- | --------------------- |
-  | sol     | 696000       | -                                           | -         | r 4.78                |
-  | tierra  | 6371         | 149.6e6 (Sun)                               | 215       | r 1.00, d 28.6        |
-  | luna    | 1737         | 384400 (Earth)                              | 250       | r 0.65, d 3.92        |
-  | marte   | 3390         | 228.0e6 (Sun)                               | 250       | r 0.81, d 33.0        |
-  | jupiter | 69911        | 778.5e6 (Sun)                               | 200       | r 2.22, d 49.6        |
-  | saturno | 58232        | 1.4267e9 (Sun)                              | 232       | r 2.09, d 60.7        |
-  | neptuno | 24622        | 4.4951e9 (Sun)                              | 196       | r 1.57, d 89.1        |
-  | salto   | symbol 0.8 u | 49 AU = 7.375e9 (Sun)                       | 218       | d 105                 |
-  | pulsar  | symbol 1.2 u | not orbiting: fixed point (-128, 30, -22) u | -         | off the plane         |
+  | body    | radius km    | orbit km (around)                              | phase deg | resulting u                     |
+  | ------- | ------------ | ---------------------------------------------- | --------- | ------------------------------- |
+  | sol     | 696000       | -                                              | -         | r 7.18                          |
+  | tierra  | 6371         | 149.6e6 (Sun)                                  | 215       | r 1.00, d 153                   |
+  | luna    | 1737         | 384400 (Earth)                                 | 250       | r 0.27 (real ratio), d 7.8      |
+  | marte   | 3390         | 228.0e6 (Sun)                                  | 250       | r 0.77, d 189                   |
+  | jupiter | 69911        | 778.5e6 (Sun)                                  | 200       | r 2.73, d 350                   |
+  | saturno | 58232        | 1.4267e9 (Sun)                                 | 232       | r 2.53, d 473                   |
+  | neptuno | 24622        | 4.4951e9 (Sun)                                 | 196       | r 1.76, d 840                   |
+  | salto   | symbol 0.8 u | 49 AU = 7.375e9 (Sun)                          | 218       | d 1076                          |
+  | pulsar  | symbol 1.2 u | not orbiting: fixed point (-1312, 307, -225) u | -         | off the plane, 1.24x past Salto |
 
 - Phases sit on the far half of each orbit (196-250 deg) so the default views show lit day sides.
   Salto is a probe at the Kuiper belt's outer edge; the pulsar is a fixed point just past it, above the plane.
@@ -64,13 +73,16 @@ fade = nearFade(zv, dist) * (zv > R * 1.2 + 0.05 ? 1 : 0) // smoothstep(0.3 * di
 visible = fade > 0.5
 ```
 
-- Displayed radius: `rShow = max(rPx, MIN_PX[id])`, `MIN_PX = { sol: 9, jupiter: 4.5, saturno: 4.5, pulsar: 6, salto: 6, default 3.5 }`.
+- Displayed radius: `rShow = max(rPx, MIN_PX[id])`, `MIN_PX = { sol: 10, jupiter: 5.5, saturno: 5.5, pulsar: 7, salto: 7, default 4.5 }`.
+  A body smaller than ~26 px also gets a soft finder glow in its own colour under its disc (`map.wgsl`, faded
+  by the focus weight), so far bodies stay findable like a starmap marker. `MapLabels` keeps labels off each
+  other and off neighbouring discs: under the body, else above, else hidden.
   The renderer draws the real shader sphere at `rShow`, labels and hit-tests use `rShow`.
-- Limits: `pitch` in [6 deg, 88 deg]; `yaw` wraps freely (no clamp); `dist` in [3, 2.2 * overview.dist];
-  `|target.xz| <= 320`.
+- Limits: `pitch` in [6 deg, 88 deg]; `yaw` wraps freely (no clamp); `dist` in [1.2, 2.2 * overview.dist];
+  `|target.xz| <= 3200`.
 - Default view (`overviewCamera(w, h)`): landscape `yaw 0, pitch 30 deg`; portrait (w/h < 0.95)
   `yaw +90 deg, pitch 48 deg` (camera behind the Sun, route recedes upward). `target` = centre of the xz bounding box of all bodies;
-  `dist` = smallest value (binary search in [10, 5000], 40 iterations) for which every body's
+  `dist` = smallest value (binary search in [10, 60000], 50 iterations) for which every body's
   projected disc plus its label (half width 32 px) fits inside the canvas with margins left/right 6 %, top 14 %,
   bottom 12 %. On resize, refit only while the user has not moved the camera.
 
@@ -172,8 +184,12 @@ distance fraction, yaw by the shortest arc and pitch by `smoothstep(0.05, 0.95, 
   Nothing changes on screen at the switch.
 - **Body to body** (route list or `setBody` while in body view; trip mode `'fly'`): two legs, A ->
   `bridge` -> `parked(B)`. `bridge`: target the midpoint of A and B on the ecliptic, the overview
-  orientation, `dist = max(1.4 * |PA - PB|, 0.3 * overview.dist)`. Each leg has its own `flyDuration`;
+  orientation, `dist = max(1.4 * |PA - PB|, 0.04 * overview.dist)`. Each leg has its own `flyDuration`;
   leg 1 ends at speed 0 (a short settle, as in the reference).
+- **Timing at the v0.11 scale.** The world is ~100x deeper than at 1/3, so a move covers up to 6 e-folds of
+  distance: `flyDuration = clamp(1.1 + 0.3 * |ln(d1 / d0)|, 1.1, 2.8)` s per leg (a body-to-body hop is two legs,
+  <= 5.6 s). The neighbourhood view a pull-back ends in is `3 x` the second-nearest body's distance,
+  bounded to `[0.12, 0.85] x overview.dist` (it was 0.3 floor; at the new scale that showed the whole system).
 - **Focus weight**: `w = 1 - smoothstep(1.5, 6, cam.dist / dist_park(focus))`. Focus is the parked
   body, the body a move leaves or enters; it clears when a pull-back ends.
 - **Deep-zoom entry** keeps `mapZoomEnterBody` and `ENTER_FRAC`; it starts a move-in from wherever the
@@ -185,6 +201,16 @@ distance fraction, yaw by the shortest arc and pitch by `smoothstep(0.05, 0.95, 
   keeps `'fade'` (an instant camera set). A body-to-body `'fly'` from body view is the two-leg bridge;
   from the map it is one move-in.
 - **Reduced motion**: every move is an instant camera set, no flight.
+
+### 4.3b Moons (#55)
+
+- Jupiter's four moons are drawn by the planet shader (`planets.wgsl`, mirrored in `renderer-planets.ts`):
+  radii 0.042, 0.036, 0.060, 0.055 Jupiter radii (about 1.6x the real ratios; they were 0.10-0.16), orbits
+  unchanged (1.75-2.85), periods 140, 230, 370 and 600 s (real ratio 1 : 2 : 4 : 9.4; they were 11-32 s).
+- Moons are lit spheres from every angle: Sun light with the crisp terminator, Jupiter-shine, and
+  `MOON_AMBIENT = 0.14` (about 7 % of the day side) so the night side keeps its texture instead of going
+  to void (#38). They never vanish edge-on because the tile pad now covers their orbits (section 5).
+- Luna (world body) is 0.27 of Earth and 7.8 u away; its orbit phase is fixed, it does not move.
 
 ### 4.4 Contract
 
@@ -214,7 +240,14 @@ sunset test camera; both remain in the focus scenes used for bakes.
   bands and moons then match the scene during the crossfade. `w = 1 - smoothstep(1.25, 3.2, camDist /
   closeDist)` (`flyFocusWeight`), so it holds through the crossfade and releases as the camera opens up.
 - Tile half-size `pad * rShow` with pads covering what each shader draws: sol 4.0, tierra 1.7,
-  planets 1.6, saturno 2.7 (rings), pulsar 9 (beams; map `beamLen` 7).
+  planets 1.6, saturno 2.7 (rings), jupiter 4.0 (its moons orbit at up to 2.85 radii: with the old 1.6 the
+  tile's radial fade removed them, which is why they vanished when the planet was seen from the side),
+  pulsar 9 (beams; map `beamLen` 7).
+- **Tile distance cap.** A tile's camera `D` is the true distance in radii up to `TILE_D_MAX = 90`; beyond it
+  the world is thousands of radii deep and the ray-sphere test (`D^2` against a unit radius) loses the
+  sphere to f32 cancellation. The silhouette is pinned to the screen radius, so the cap changes nothing
+  visible. Orbit ribbons project relative to the camera (error ~2e-4 u at 2000 u: 0.04 px at a close park);
+  tiles have no depth buffer (sorted far to near), so there is no z-fighting at any scale.
 - **Radial fade from the unclipped geometry** instead of the rectangular fade on the clipped viewport
   (that fade is what showed the tile edges): pass `lens.z = pad * rShow / (vh / 2)` (outer radius in the
   shader's isotropic ndc units, centred on the body via `lens.xy`). In the layer branch of sun, earth,

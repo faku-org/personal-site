@@ -212,7 +212,7 @@
   width: 0;
   border-radius: inherit;
   background: var(--color-ink);
-  transition: width 240ms var(--ease-out);
+  transition: width var(--dur-layout) var(--ease-out);
 }
 
 .intro__progress[data-indeterminate] > span {

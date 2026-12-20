@@ -26,7 +26,6 @@ const planet = (k: PlanetTexKey): TexKey => `planet:${k}`
 // Lazy textures: every scene only loads the maps it actually draws. `map` skips the Galilean moons.
 const SCENE_TEXTURES: Record<SceneId, readonly TexKey[]> = {
   sol: [],
-  pulsar: [],
   ftl: [],
   tierra: ['earth', 'clouds'],
   luna: ['earth', 'clouds', planet('lunaTex'), planet('lunaHeight')],
@@ -187,6 +186,40 @@ function progressOf(s: AdapterState, needs: readonly TexKey[]): number {
 // Decoding, channel packing and mip chains run in a worker (textures.ts); the main thread only
 // uploads the finished levels. One texture at a time keeps the memory peak low on phones, tasks are
 // deduplicated by key across scenes and skipped once loaded (or disposed).
+async function applyTexture(s: AdapterState, key: TexKey): Promise<void> {
+  if (s.disposed || s.texLoaded.has(key)) return
+  try {
+    const applied = await loadTexture(s, key)
+    if (applied && !s.disposed) s.texLoaded.add(key)
+  } catch (e) {
+    console.error(`[scene] texture ${key}`, e)
+  }
+}
+
+function ensureTextureTask(s: AdapterState, key: TexKey, needs: readonly TexKey[]): Promise<void> {
+  const existing = s.texTasks.get(key)
+  if (existing) return existing
+  let tracked: Promise<void>
+  tracked = s.texChain
+    .then(() => applyTexture(s, key))
+    .finally(() => {
+      if (s.texTasks.get(key) === tracked) s.texTasks.delete(key)
+      if (!s.disposed) reportLoading(s, 'system', progressOf(s, needs))
+    })
+  s.texChain = tracked.catch(() => {})
+  s.texTasks.set(key, tracked)
+  return tracked
+}
+
+function finishMapTextures(s: AdapterState) {
+  if (s.disposed) return
+  const done = texturedSceneSet(s)
+  if (done.has('map')) return
+  done.add('map')
+  s.emit({ type: 'loaded', what: 'textures' })
+  if (isReduced(s)) s.tripApi.renderStillOnce()
+}
+
 async function ensureTextures(s: AdapterState, id: SceneId): Promise<void> {
   if (s.disposed) return
   const needs = texturesFor(id)
@@ -194,39 +227,10 @@ async function ensureTextures(s: AdapterState, id: SceneId): Promise<void> {
   reportLoading(s, 'system', progressOf(s, needs))
   const waits: Promise<void>[] = []
   for (const key of needs) {
-    if (s.texLoaded.has(key)) continue
-    let task = s.texTasks.get(key)
-    if (!task) {
-      const run = async () => {
-        if (s.disposed || s.texLoaded.has(key)) return
-        try {
-          const applied = await loadTexture(s, key)
-          if (applied && !s.disposed) s.texLoaded.add(key)
-        } catch (e) {
-          console.error(`[scene] texture ${key}`, e)
-        }
-      }
-      let tracked: Promise<void>
-      tracked = s.texChain.then(run).finally(() => {
-        if (s.texTasks.get(key) === tracked) s.texTasks.delete(key)
-        if (!s.disposed) reportLoading(s, 'system', progressOf(s, needs))
-      })
-      s.texChain = tracked.catch(() => {})
-      s.texTasks.set(key, tracked)
-      task = tracked
-    }
-    waits.push(task)
+    if (!s.texLoaded.has(key)) waits.push(ensureTextureTask(s, key, needs))
   }
   await Promise.all(waits)
-  if (s.disposed) return
-  if (id === 'map') {
-    const done = texturedSceneSet(s)
-    if (!done.has('map')) {
-      done.add('map')
-      s.emit({ type: 'loaded', what: 'textures' })
-      if (isReduced(s)) s.tripApi.renderStillOnce()
-    }
-  }
+  if (id === 'map') finishMapTextures(s)
 }
 
 async function initGpu() {
@@ -251,7 +255,7 @@ function setupGpuTimer(s: AdapterState, g: AdapterState['gpu'], canTime: boolean
 }
 
 // The view the page opens on first: the map (every body view is the map camera parked at a body) and
-// the body's own pipelines (the Sun's plasma, the pulsar's field lines); the FTL tunnel too when the
+// the body's own pipelines (the Sun's plasma); the FTL tunnel too when the
 // first-load arrival is waiting. The other scenes compile in the background.
 function firstScenes(s: AdapterState): SceneId[] {
   const first: SceneId[] = ['map', SCENE_OF[s.pendingArrival?.body ?? s.body]]
@@ -264,7 +268,7 @@ function finishStartup(s: AdapterState) {
   if (s.phase === 'booting') s.phase = s.trip ? 'traveling' : 'idle'
   s.emit({ type: 'ready', capabilities: capabilities(s) })
   s.tripApi.flushArrival()
-  // Lazy textures: only the initial scene's maps, on demand (none for Sol/Pulsar/FTL).
+  // Lazy textures: only the initial scene's maps, on demand (none for Sol/FTL).
   if (!s.disposed) {
     void ensureTextures(s, SCENE_OF[s.body]).catch((e) => console.error('[scene] textures', e))
   }

@@ -248,6 +248,29 @@ function panMap(s: AdapterState, fromX: number, fromY: number, toX: number, toY:
   return true
 }
 
+function panInertiaActive(s: AdapterState): boolean {
+  return Math.abs(s.mapVelYaw) > 1e-3 || Math.abs(s.mapVelPitch) > 1e-3
+}
+
+function stepMapPanInertia(s: AdapterState, dt: number) {
+  const yaw0 = s.mapCam.yaw
+  const pitch0 = s.mapCam.pitch
+  s.mapCam.yaw += s.mapVelYaw * dt
+  const p0 = s.mapCam.pitch
+  const p1 = clamp(p0 + s.mapVelPitch * dt, MAP_PITCH_MIN, MAP_PITCH_MAX)
+  if ((p0 <= MAP_PITCH_MIN && s.mapVelPitch < 0) || (p0 >= MAP_PITCH_MAX && s.mapVelPitch > 0)) {
+    s.mapVelPitch = 0
+  }
+  s.mapCam.pitch = p1
+  if (p1 === MAP_PITCH_MIN || p1 === MAP_PITCH_MAX) s.mapVelPitch = 0
+  const decay = Math.exp(-dt * 3.6)
+  s.mapVelYaw *= decay
+  s.mapVelPitch *= decay
+  if (Math.abs(s.mapVelYaw) < 1e-3) s.mapVelYaw = 0
+  if (Math.abs(s.mapVelPitch) < 1e-3) s.mapVelPitch = 0
+  if (s.mapCam.yaw !== yaw0 || s.mapCam.pitch !== pitch0) noteMapChange(s)
+}
+
 function updateMapPan(s: AdapterState, dt: number) {
   if (s.mapFly) {
     stepMapFly(s)
@@ -260,24 +283,7 @@ function updateMapPan(s: AdapterState, dt: number) {
     s.mapVelPitch = 0
     return
   }
-  const yaw0 = s.mapCam.yaw
-  const pitch0 = s.mapCam.pitch
-  if (Math.abs(s.mapVelYaw) > 1e-3 || Math.abs(s.mapVelPitch) > 1e-3) {
-    s.mapCam.yaw += s.mapVelYaw * dt
-    const p0 = s.mapCam.pitch
-    const p1 = clamp(p0 + s.mapVelPitch * dt, MAP_PITCH_MIN, MAP_PITCH_MAX)
-    if ((p0 <= MAP_PITCH_MIN && s.mapVelPitch < 0) || (p0 >= MAP_PITCH_MAX && s.mapVelPitch > 0)) {
-      s.mapVelPitch = 0
-    }
-    s.mapCam.pitch = p1
-    if (p1 === MAP_PITCH_MIN || p1 === MAP_PITCH_MAX) s.mapVelPitch = 0
-    const decay = Math.exp(-dt * 3.6)
-    s.mapVelYaw *= decay
-    s.mapVelPitch *= decay
-    if (Math.abs(s.mapVelYaw) < 1e-3) s.mapVelYaw = 0
-    if (Math.abs(s.mapVelPitch) < 1e-3) s.mapVelPitch = 0
-    if (s.mapCam.yaw !== yaw0 || s.mapCam.pitch !== pitch0) noteMapChange(s)
-  }
+  if (panInertiaActive(s)) stepMapPanInertia(s, dt)
 }
 
 function mapState(s: AdapterState, m: MapCache): MapRenderState {

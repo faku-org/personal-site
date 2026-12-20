@@ -21,7 +21,7 @@ const DEG = Math.PI / 180
 
 /** The scenes let the camera orbit 80 degrees above or below the equator: so does the parked one. */
 const PARK_PITCH_LIM = 80 * DEG
-/** Pitch of the Sun / pulsar / probe view (they have no lighting phase to keep). */
+/** Pitch of the Sun / probe view (they have no lighting phase to keep). */
 const PARK_FLAT_PITCH = 10 * DEG
 /** Camera distance of the probe's view, world units (it has no scene to inherit a size from). */
 const SALTO_PARK_DIST = 12
@@ -65,9 +65,8 @@ export function parkDist(id: BodyId, w: number, h: number, inset: ViewInsets): n
 }
 
 /**
- * The map camera of the body view for an orbit pose of the old scene. `yaw0` is the yaw the Sun, the
- * pulsar and the probe are seen from (they have no lighting phase): the map's yaw when the view was
- * entered.
+ * The map camera of the body view for an orbit pose of the old scene. `yaw0` is the yaw the Sun and
+ * the probe are seen from (they have no lighting phase): the map's yaw when the view was entered.
  */
 export function parkCamera(
   id: BodyId,
@@ -82,7 +81,7 @@ export function parkCamera(
   const dist = parkDistance(id, pose.dist, w, h, fitOf(id, w, h, inset))
   let yaw: number
   let pitch: number
-  if (id === 'sol' || id === 'pulsar' || id === 'salto') {
+  if (id === 'sol' || id === 'salto') {
     yaw = yaw0 + pose.az
     pitch = PARK_FLAT_PITCH + pose.el
   } else {
@@ -111,14 +110,17 @@ export function parkCameraDefault(
   return parkCamera(id, sceneDefaultOrbit(SCENE_OF[id], t), w, h, inset, yaw0)
 }
 
-/** Yaw the Sun, the pulsar and the probe are seen from when nothing set it: the overview's. */
+/** Yaw the Sun and the probe are seen from when nothing set it: the overview's. */
 export function parkYawDefault(w: number, h: number): number {
   return overviewCamera(w, h).yaw
 }
 
+/** The bridge never gets nearer than this fraction of the overview's distance (pairs a few units apart). */
+const BRIDGE_MIN_FRAC = 0.04
+
 /**
  * The camera a body-to-body move passes through: centred between the two bodies on the ecliptic, at
- * the overview orientation, far enough to show both (and never nearer than the neighbourhood view).
+ * the overview orientation, far enough to show both (and never nearer than BRIDGE_MIN_FRAC).
  */
 export function mapBridgeCamera(a: BodyId, b: BodyId, overview: MapCamera): MapCamera {
   const pa = mapWorldOf(a).pos
@@ -127,7 +129,7 @@ export function mapBridgeCamera(a: BodyId, b: BodyId, overview: MapCamera): MapC
   return {
     yaw: overview.yaw,
     pitch: overview.pitch,
-    dist: Math.max(1.4 * gap, 0.3 * overview.dist),
+    dist: Math.max(1.4 * gap, BRIDGE_MIN_FRAC * overview.dist),
     target: [(pa[0] + pb[0]) / 2, 0, (pa[2] + pb[2]) / 2],
   }
 }

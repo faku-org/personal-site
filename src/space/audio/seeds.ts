@@ -8,5 +8,4 @@ export const RADIO_SEEDS = {
   saturno: 22,
   neptuno: 23,
   salto: 24,
-  pulsar: 25,
 } as const

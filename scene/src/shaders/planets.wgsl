@@ -81,6 +81,7 @@ const GAIN_MOON: f32 = 1.0;
 const SUN_LIT: f32 = 1.9; // base irradiance on the surface before radiance
 const NIGHT_AMBIENT: f32 = 0.0;   // night side is black: only the atmosphere rim glows
 const JSHINE: f32 = 0.05;         // Jupiter-shine on the moons' side facing Jupiter
+const MOON_AMBIENT: f32 = 0.14;   // Galilean moons' night side (sky and Jupiter light): textured, never a void
 const EARTHSHINE: f32 = 0.013;    // Luna night side (blue-ish)
 
 // Height-map relief: slope = RELIEF * dh/du / (2 pi cos(lat)); higher = deeper.
@@ -537,11 +538,13 @@ fn sphereShadow(p: vec3f, centre: vec3f, rad: f32, L: vec3f, sunAng: f32) -> f32
 }
 
 // --- Galilean moons: world-frame orbital plane -------------------------------
+// Radii in Jupiter radii: about 1.6x the real ratios (Io 0.026, Europa 0.022, Ganymede 0.038, Callisto
+// 0.034), so they are small spheres, not discs of a size with the planet's bands.
 fn moonRad(k: i32) -> f32 {
-  if (k == 0) { return 0.115; }
-  if (k == 1) { return 0.10; }
-  if (k == 2) { return 0.16; }
-  return 0.155;
+  if (k == 0) { return 0.042; }
+  if (k == 1) { return 0.036; }
+  if (k == 2) { return 0.060; }
+  return 0.055;
 }
 fn moonOrb(k: i32) -> f32 {
   if (k == 0) { return 1.75; }
@@ -549,11 +552,12 @@ fn moonOrb(k: i32) -> f32 {
   if (k == 2) { return 2.45; }
   return 2.85;
 }
+// Revolutions per second: periods of 140, 230, 370 and 600 s (real ratio 1 : 2 : 4 : 9.4), calm.
 fn moonSpd(k: i32) -> f32 {
-  if (k == 0) { return 0.090; }
-  if (k == 1) { return 0.065; }
-  if (k == 2) { return 0.044; }
-  return 0.031;
+  if (k == 0) { return 0.00714; }
+  if (k == 1) { return 0.00435; }
+  if (k == 2) { return 0.00270; }
+  return 0.00167;
 }
 fn moonPh(k: i32) -> f32 {
   if (k == 0) { return 0.7; }
@@ -1008,7 +1012,7 @@ fn ringShadow(pLocal: vec3f, lLocal: vec3f, pixAng: f32, mu: f32, dist: f32) -> 
     // Faint unlit-limb rim so the disc never vanishes against the sky.
     let rim = pow(1.0 - mum, 3.0) * 0.012 * SUN_LIT;
     let moonCol =
-      (alb * (li * SUN_LIT + NIGHT_AMBIENT + jshine * SUN_LIT) + rim) * params.radiance * 0.35;
+      (alb * (li * SUN_LIT + MOON_AMBIENT + jshine * SUN_LIT) + rim) * params.radiance * 0.35;
     col = mix(col, moonCol, moonC);
     haze = haze * (1.0 - moonC);
     occl = occl * (1.0 - moonC) + moonC;

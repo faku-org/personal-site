@@ -1,4 +1,4 @@
-// Temporary v3 verification: pulsar (motion, tilts, disk) + planets + GPU per scene.
+// Temporary v3 verification: planets + GPU per scene.
 import { mkdirSync } from 'node:fs'
 import { VIEWPORT, launchBrowser, makePreset, openScenePage, sequence } from './tools/verify-kit'
 
@@ -6,13 +6,9 @@ const dir = 'shots/v3'
 mkdirSync(dir, { recursive: true })
 const browser = await launchBrowser()
 
-async function open(
-  pulsarPatch: Record<string, unknown> = {},
-  w = VIEWPORT.width,
-  h = VIEWPORT.height,
-) {
+async function open(w = VIEWPORT.width, h = VIEWPORT.height) {
   return openScenePage(browser, {
-    preset: makePreset({ pulsar: pulsarPatch }),
+    preset: makePreset(),
     viewport: { width: w, height: h },
     dsf: 1,
   })
@@ -29,31 +25,6 @@ const shotAt = async (page: any, t: number, name: string) => {
   console.log('shot', name)
 }
 
-// --- Pulsar ---
-{
-  const { ctx, page, logs } = await open()
-  await click(page, 'Púlsar')
-  await shotAt(page, 3, 'pulsar-t03')
-  await shotAt(page, 8, 'pulsar-t08') // +5 s: Voronoi must have boiled on
-  await ctx.close()
-  console.log('pulsar default errors:', logs.slice(0, 3))
-}
-await sequence(
-  [
-    ['pulsar-tiltx90', { axisTiltX: 90 }],
-    ['pulsar-tilty90', { axisTiltY: 90 }],
-    ['pulsar-disk-off', { disk: false }],
-    ['pulsar-dorado', { tempK: 5800 }],
-  ] as const,
-  async ([name, patch]) => {
-    const { ctx, page, logs } = await open(patch)
-    await click(page, 'Púlsar')
-    await shotAt(page, 3.4, name)
-    if (logs.length) console.log(name, 'errors:', logs.slice(0, 3))
-    await ctx.close()
-  },
-)
-
 // --- Planets at 1280x720 ---
 const planets: [string, string][] = [
   ['Luna', 'luna'],
@@ -63,7 +34,7 @@ const planets: [string, string][] = [
   ['Neptuno', 'neptuno'],
 ]
 {
-  const { ctx, page, logs } = await open({}, 1280, 720)
+  const { ctx, page, logs } = await open(1280, 720)
   await sequence(planets, async ([label, id]) => {
     await click(page, label)
     await shotAt(page, 4, `planet-${id}-1280`)
@@ -74,14 +45,13 @@ const planets: [string, string][] = [
 
 // --- Luna + Saturno at 1920x1080, then GPU per scene at 1080p ---
 {
-  const { ctx, page, logs } = await open({}, 1920, 1080)
+  const { ctx, page, logs } = await open(1920, 1080)
   await click(page, 'Luna')
   await shotAt(page, 4, 'planet-luna-1920')
   await click(page, 'Saturno')
   await shotAt(page, 4, 'planet-saturno-1920')
   const scenes: [string, string][] = [
     ['Sol', 'sol'],
-    ['Púlsar', 'pulsar'],
     ['Tierra', 'tierra'],
     ['Luna', 'luna'],
     ['Marte', 'marte'],

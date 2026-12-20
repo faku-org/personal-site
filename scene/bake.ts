@@ -49,8 +49,6 @@ const names = {
   sunSim: 'sunsim',
   sunParticles: 'sunparticles',
   sunLoops: 'sunloops',
-  pulsar: 'pulsar',
-  pulsarLines: 'pulsarlines',
   earth: 'earth',
   planets: 'planets',
   ftlSim: 'ftlsim',
@@ -140,7 +138,6 @@ const PLANET_T = 30
 const only = process.env.ONLY?.split(',')
 const jobs0: { file: string; state: RenderState }[] = [
   { file: 'sol', state: { ...base, a: 'sol', time: Number(process.env.SOL_T ?? 9.0) } },
-  { file: 'pulsar', state: { ...base, a: 'pulsar', time: Number(process.env.PUL_T ?? 0.31) } },
   { file: 'tierra', state: { ...base, a: 'tierra', time: Number(process.env.EARTH_T ?? 4.0) } },
   {
     file: 'luna',
@@ -188,21 +185,6 @@ const jobs0: { file: string; state: RenderState }[] = [
     },
   },
   { file: 'ftl', state: { ...base, a: 'ftl', time: 2, velocity: 0.85, fovDeg: 88, scroll: 3.1 } },
-  // FTL exit into the pulsar: crossfade + the HDR exit bloom.
-  {
-    file: 'exit',
-    state: {
-      ...base,
-      a: 'ftl',
-      b: 'pulsar',
-      mix: 0.55,
-      flash: 1,
-      time: 2.3,
-      velocity: 0.2,
-      fovDeg: 76,
-      scroll: 3.4,
-    },
-  },
 ]
 const onlySet = process.env.ONLY ? new Set(process.env.ONLY.split(',')) : undefined
 const jobs = onlySet ? jobs0.filter((j) => onlySet.has(j.file)) : jobs0

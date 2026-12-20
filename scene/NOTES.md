@@ -1,8 +1,8 @@
 # sun-ftl-spike (throwaway)
 
 - `bun run dev` / `bun run build && bunx vite preview --port 4173` to view; needs a WebGPU browser (Edge/Chrome).
-- `bun bake.ts [w h]` renders posters/{sol,pulsar,tierra,ftl,exit}.{webp,png} on Dawn (vgpu/node) with the same WGSL + src/renderer.ts.
-  Env: `ONLY=sol,pulsar` subset, `TAG=-x` filename suffix, `TM=0|1` force AgX/ACES, `SOL_T`/`PUL_T`/`EARTH_T` times.
+- `bun bake.ts [w h]` renders posters/{sol,tierra,luna,marte,jupiter,saturno,neptuno,ftl}.{webp,png} on Dawn (vgpu/node) with the same WGSL + src/renderer.ts.
+  Env: `ONLY=sol,tierra` subset, `TAG=-x` filename suffix, `TM=0|1` force AgX/ACES, `SOL_T`/`EARTH_T` times.
 - `bun measure.ts [uncapped]` drives headed Edge (Playwright) against the preview server, writes shots/v2/ and prints fps + GPU ms (timestamp-query).
 - vgpu pinned at 0.6.0 (@vgpu/wgsl 0.6.0). Earth textures: see ASSETS.md.
 
@@ -17,9 +17,9 @@ Per-scene look lives in `LOOK` (renderer.ts). Blackbody fit in common.wgsl (`bla
 ## Antialiasing, moon shadows & body screen rect
 
 - Analytic pixel-footprint coverage (1 px signed distance, `pixAng`, no fixed smoothstep widths):
-  - sphere limbs of every planet, the Galilean moons, Earth (each foreground hit vs miss path blended by pixel coverage), the Sun (`sqrt(dist^2-rho^2)` limb gradient) and the pulsar (apparent photosphere radius `robs`).
+  - sphere limbs of every planet, the Galilean moons, Earth (each foreground hit vs miss path blended by pixel coverage), the Sun (`sqrt(dist^2-rho^2)` limb gradient).
   - Saturn ring inner/outer edges (exact `fwidth/du/dv` footprint, mip LOD via `textureSampleGrad`), ring shadow on the planet (footprint-filtered radial lookup + edge coverage), planet shadow on rings (extended-Sun disc overlap, broadened by ring-plane pixel footprint).
-  - pulsar field lines (ribbon edge coverage from interpolated `wpx`), pulsar disk occlusion edge (analytic coverage of the geometric star limb), FTL streak/dot capsules (analytical SDF coverage in pixels, round dots at rest).
+  - FTL streak/dot capsules (analytical SDF coverage in pixels, round dots at rest).
   - starfield: each star is integrated over the pixel box (`gaussBox` + `erfApprox` in common.wgsl), conserving flux and killing sub-pixel sparkle/crawl. `starfield(dir, sigmaMul, px)` takes the angular pixel footprint.
   - FXAA 3.11-style post pass (`fxaa.wgsl`): luma gradient along edge, 4 bilinear taps, threshold ~0.0312. Toggle `RenderConfig.fxaa` (Baja off, Media+ on); costs ~0.01 ms at 720p.
 - Galilean moon shadows (`planets.wgsl`): circle-circle disc overlap (`discOverlap`) of the Sun's disc (angular radius 0.05 deg at Jupiter, 0.027 deg at Saturn) by the occluder's disc, with pixel-footprint broadening so the sub-pixel physical penumbra blends over ~1 px:
@@ -42,10 +42,8 @@ Per-scene look lives in `LOOK` (renderer.ts). Blackbody fit in common.wgsl (`bla
 
 - Sun colour: temperatures are multiplied by `GRADE = 0.6` before the blackbody lookup (sun.wgsl, sunsim.wgsl). Physically a
   5800 K disc is near-white; the grade gives the filtered SDO-like gold/orange while keeping relative contrasts (spots, limb).
-- Pulsar: Universe-Sandbox-like look (bubbly Voronoi cells with relief, crisp white rim, wide lavender veil). HUD slider sets
-  its temperature (3000-60000 K); preset button = 54000 K. The blackbody fit saturates above 40000 K.
 - Plasma in front of the solar disc is dimmed to 12% (seen against the photosphere it is mostly absorption).
-- Test hooks on `window.__spike`: setScene, jump, stats (fps, gpuMs, spans), setVelocity, setTime, setStarK, freezeTransition(u),
+- Test hooks on `window.__spike`: setScene, jump, stats (fps, gpuMs, spans), setVelocity, setTime, freezeTransition(u),
   `sunset(body | null, offDeg?)`: camera with the Sun right behind the limb of tierra/marte/jupiter/saturno/neptuno (`offDeg` = how far
   inside the geometric limb the Sun centre sits; defaults in `SUNSET_OFF_DEG`, renderer.ts), `null` restores.
 
@@ -56,11 +54,11 @@ localStorage key `sun-ftl:settings:v1`, migration of unknown/older shapes incl. 
 `prefers-reduced-motion`), `apply.ts` (settings + system prefs + tier -> `Resolved`/`RenderConfig`, adapter -> initial tier),
 `auto.ts` (pure auto-quality state machine). The renderer only reads `RenderConfig` (`createRenderer(..., {config})`,
 `renderer.setConfig(cfg)` live). `ui/settings-panel.ts` is the DOM dialog (explicit dialog semantics, focus trap, Esc, inert HUD).
-`?debug` shows the debug group (pulsar temperature + R136a1 preset, exposure EV) and the FPS / GPU ms readout in the HUD.
+`?debug` shows the debug group (exposure EV) and the FPS / GPU ms readout in the HUD.
 Test hooks: `window.__spike.{store, resolved(), autoState(), initialTier()}`. Tests: `bun test` (tests/), UI check: `bun check-settings.ts`.
 
 Overrides: Resplandor / Distorsión de calor / Partículas are `null` = follow the tier; moving them stores an override.
-Restablecer clears everything. Particles off = no sun arcs/CME; FTL stars drop to 15 %. Haze off zeroes the per-ray lensing/refraction (`cfg.hazeStrength` is the global multiplier passed to the planet, earth and pulsar shaders; 0 = none).
+Restablecer clears everything. Particles off = no sun arcs/CME; FTL stars drop to 15 %. Haze off zeroes the per-ray lensing/refraction (`cfg.hazeStrength` is the global multiplier passed to the planet and earth shaders; 0 = none).
 The haze pass itself only carries the FTL exit burst, so it still runs. Resplandor scales the bloom mix and the veiling glare/starburst;
 at 0 % the bloom pyramid is skipped entirely. Fewer particles keep the same energy: per-particle brightness x(1/scale), size x(1/scale)^0.25
 (applied in sunsim.wgsl `gains`). Particle/FTL buffers are allocated once for x1.5; DPR change recreates the surface; only a
@@ -98,7 +96,7 @@ after 60 s. A 1.5 s settle window follows every change, and an upgrade that gets
 | alta  | 1.42 | 0.60   | 0.52   | 0.42 |     | 7.31      | 2.26   | 1.94   | 1.47 | 2560x1440    |
 | ultra | 1.88 | 0.60   | 0.58   | 0.44 |     | 11.76     | 2.69   | 2.52   | 1.49 | 2560x1440    |
 
-(`bun check-settings.ts`; pulsar has fixed 40 raymarch steps and no tier-scaled work except DPR/bloom/glare.)
+(`bun check-settings.ts`. Measured while the Pulsar scene still existed (removed in v0.12.0, #39).)
 
 ## Planets: surface, flow and atmosphere (planets.wgsl / earth.wgsl)
 
@@ -126,10 +124,8 @@ after 60 s. A 1.5 s settle window follows every change, and an upgrade that gets
     and forward lobe `g` (Júpiter/Saturno g 0.86, gain 13: thin bright rim; Marte g ~0.66 spectral, whitish-blue rim).
   - Marte: shell only 4 % thick (`hR` 0.0035 ~ real 11 km / 3390 km): crisp limb with a thin bluish haze line, almost no
     aerial perspective on the disc, disc keeps its saturation.
-- Haze / lensing (v3): NO screen-space resample of the frame (it bent foreground geometry, e.g. the pulsar field lines,
+- Haze / lensing (v3): NO screen-space resample of the frame (it bent foreground geometry
   and doubled per-ray lensing). Everything bends `rd` before sampling the background (stars, Sun disc, glare):
-  - Pulsar: only pulsar.wgsl / pulsarlines.wgsl, thetaE^2/theta deflection (`thetaE` = 0.06 x sqrt(`cfg.hazeStrength`)); the
-    Beloborodov surface mapping is unchanged. No Einstein-ring gaussian.
   - Planets with gas + Earth: `limbRefract(ro, rd, K, H, strength, time)` in common.wgsl. A ray that misses the body but
     crosses the shell is bent toward the centre by `delta = K exp(-h/H)` (h = altitude of closest approach, H = Rayleigh
     scale height); the returned direction is the true source direction, used only for `starfield` and the Sun.
@@ -139,7 +135,7 @@ after 60 s. A 1.5 s settle window follows every change, and an upgrade that gets
   - Scintillation: below ~1-2 H, delta gets +-35 % time-varying noise whose cells are ~6x longer along the limb than across
     it (layers parallel to the limb, never radial streaks). Subtle: the whole layer is ~2 px thick at 720p on Earth.
   - haze.wgsl keeps the FTL exit burst and a reserved, unimplemented warp-bubble slot (`warpC`/`warpP`, `warpUv`).
-  - `cfg.hazeStrength` multiplies all of it (0 = none): `params.refr` (planets), `quality.z` (Earth), `thetaE` (pulsar).
+  - `cfg.hazeStrength` multiplies all of it (0 = none): `params.refr` (planets), `quality.z` (Earth).
 - Saturn rings: radial lookup in saturno_rings.png (`RING_IN` 1.2362 .. `RING_OUT` 2.3267), slant optical depth, lit
   face (Lommel-Seeliger), unlit face (warm transmission), planet shadow on rings, ring shadow on the planet.
 - Posters: `PLANET_T` = 30 s (phase angle ~63 deg); Saturno 116 s (camera above the ring plane, lit face).
@@ -154,7 +150,7 @@ after 60 s. A 1.5 s settle window follows every change, and an upgrade that gets
   Orbit arcs are ellipses through each body centered on the Sun (Luna an ellipse around Earth), so the layout
   drives shader discs, orbit lines, selection rings, hit-testing (`pick` in `map` mode, reach max(r*1.18, 20 px))
   and the DOM labels (`MapLabels.tsx` reading `bodyScreenCircle`). Bodies shade with the live planet/Earth/moon/Ring
-  textures; Salto is a twinkling probe diamond and Pulsar a pulsing additive core with beams. Map mode blocks
+  textures; Salto is a twinkling probe diamond. Map mode blocks
   orbit input and the arrival approach; leaving the map for a stop switches to `focus`.
 - **Calm arrival** (`camera.ts` `ORBIT_PATH`): short side approach (max ~32 deg azimuth, distance 2.45 -> 1) instead
   of a full swing around the body. `PLANET_DIST[0]` = 4.8 so Earth fits in Luna's framing.
@@ -182,7 +178,7 @@ after 60 s. A 1.5 s settle window follows every change, and an upgrade that gets
   its ring shadow each other (ray vs sphere / ring plane).
 - **Scale** (`map.ts`): the Sun is a giant past the right edge (landscape r = 0.34 H, portrait 0.95 W);
   Jupiter = Sun / 9.96 and Saturn = 0.83 Jupiter (true); Neptune, Earth, Mars, Luna compressed as
-  `(R / R_J)^0.4`, min 5 px. Salto and the pulsar are symbols sized from the canvas.
+  `(R / R_J)^0.4`, min 5 px. Salto is a symbol sized from the canvas.
 - **Depth**: orbit arcs' near halves are drawn over the Sun's disc, far halves hidden behind it; Luna's orbit
   crosses in front of Earth. Orbit lines are a faint ring plus a trail behind each body.
 - **Buffer**: per body (x, y, r, index), (orbit, rx, ry, 0); the Sun's last float is the pan. The body lies on

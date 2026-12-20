@@ -1,6 +1,6 @@
 // Pad bed voice: a calm, seeded harmonic pad (warm drone chord, slow filter drift and
 // breathing, a whisper of filtered air). No samples, no crackle, no harsh radio band.
-import { noteHz, padTuning } from './pad-tuning'
+import { noteHz, padTuning, type PadTuning } from './pad-tuning'
 import { makeNoiseBuffer } from './synth-noise'
 
 export interface RadioVoice {
@@ -14,6 +14,49 @@ export interface RadioVoice {
  * One body's calm pad bed. `seed` selects the chord and slow modulation parameters; the
  * caller schedules equal-power crossfades on `gain`.
  */
+function addPartials(
+  ctx: BaseAudioContext,
+  tune: PadTuning,
+  dest: AudioNode,
+  sources: AudioScheduledSourceNode[],
+) {
+  // Chord partials, very slightly detuned against each other for a soft chorus.
+  for (const partial of tune.partials) {
+    const osc = ctx.createOscillator()
+    osc.type = partial.wave
+    osc.frequency.value = noteHz(tune.rootHz, partial.semitones)
+    osc.detune.value = partial.detuneCents
+    const level = ctx.createGain()
+    level.gain.value = partial.level
+    osc.connect(level)
+    level.connect(dest)
+    sources.push(osc)
+  }
+}
+
+function addAir(
+  ctx: BaseAudioContext,
+  tune: PadTuning,
+  seed: number,
+  dest: AudioNode,
+  sources: AudioScheduledSourceNode[],
+) {
+  // Subtle air: lowpassed noise at a whisper, following the same slow breath.
+  const noise = ctx.createBufferSource()
+  noise.buffer = makeNoiseBuffer(ctx, 6, seed * 31 + 7)
+  noise.loop = true
+  const airLp = ctx.createBiquadFilter()
+  airLp.type = 'lowpass'
+  airLp.Q.value = 0.3
+  airLp.frequency.value = tune.airCutoffHz
+  const airGain = ctx.createGain()
+  airGain.gain.value = tune.airLevel
+  noise.connect(airLp)
+  airLp.connect(airGain)
+  airGain.connect(dest)
+  sources.push(noise)
+}
+
 export function createRadioVoice(ctx: BaseAudioContext, out: AudioNode, seed = 7): RadioVoice {
   const tune = padTuning(seed)
 
@@ -51,34 +94,8 @@ export function createRadioVoice(ctx: BaseAudioContext, out: AudioNode, seed = 7
   cutoffDepth.connect(toneLp.frequency)
 
   const sources: AudioScheduledSourceNode[] = [breathLfo, cutoffLfo]
-
-  // Chord partials, very slightly detuned against each other for a soft chorus.
-  for (const partial of tune.partials) {
-    const osc = ctx.createOscillator()
-    osc.type = partial.wave
-    osc.frequency.value = noteHz(tune.rootHz, partial.semitones)
-    osc.detune.value = partial.detuneCents
-    const level = ctx.createGain()
-    level.gain.value = partial.level
-    osc.connect(level)
-    level.connect(toneLp)
-    sources.push(osc)
-  }
-
-  // Subtle air: lowpassed noise at a whisper, following the same slow breath.
-  const noise = ctx.createBufferSource()
-  noise.buffer = makeNoiseBuffer(ctx, 6, seed * 31 + 7)
-  noise.loop = true
-  const airLp = ctx.createBiquadFilter()
-  airLp.type = 'lowpass'
-  airLp.Q.value = 0.3
-  airLp.frequency.value = tune.airCutoffHz
-  const airGain = ctx.createGain()
-  airGain.gain.value = tune.airLevel
-  noise.connect(airLp)
-  airLp.connect(airGain)
-  airGain.connect(breath)
-  sources.push(noise)
+  addPartials(ctx, tune, toneLp, sources)
+  addAir(ctx, tune, seed, breath, sources)
 
   let started = false
   let stopped = false

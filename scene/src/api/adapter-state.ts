@@ -2,7 +2,6 @@
 // the API groups wired around it (map, orbit, trip, render, geometry, controller).
 import type { FrameLoopHandle, Gpu, Surface, Timer } from 'vgpu'
 import type { MapCamera, MapLayout, MapPrincipal, ProjectedMap } from '../map'
-import type { FlyPlan } from '../map-fly'
 import type { Renderer, SceneId, SkyImage } from '../renderer'
 import { resolveSettings, type Resolved } from '../settings/apply'
 import type { AutoState } from '../settings/auto'
@@ -32,58 +31,7 @@ import type { OrbitApi } from './adapter-orbit'
 import type { TripApi } from './adapter-trip'
 import type { RenderApi } from './adapter-render'
 import type { GeometryApi } from './adapter-geometry'
-
-export interface Approach {
-  kind: 'orbit' | 'sun'
-  scene: SceneId
-  t0: number
-  durationMs: number
-  guard?: number
-}
-
-export interface OrbitInput {
-  offAz: number
-  offEl: number
-  dist: number
-  distTarget: number
-  velAz: number
-  velEl: number
-  lastInput: number
-  returning: boolean
-  dragging: boolean
-}
-
-export interface Trip {
-  kind: 'fade' | 'ftl' | 'fly'
-  t0: number
-  from: SceneId
-  to: SceneId
-  toBody: BodyId
-  total: number // seconds
-  arrival: boolean
-  adapted: boolean
-  skipped: boolean
-  done: Array<() => void>
-  /** FTL trips: the camera the map frame holds while it crossfades into the warp bubble. */
-  fromMap: { cam: MapCamera; focus: BodyId | null } | null
-}
-
-/** One leg of a camera move: the plan and the body whose view it leaves or enters. */
-export interface FlyLeg {
-  plan: FlyPlan
-  focus: BodyId
-}
-
-/**
- * A camera move on the map: the pull-back from a body, the move-in to one (one leg), or a body-to-body
- * move through the bridge (two legs).
- */
-export interface MapFly {
-  legs: FlyLeg[]
-  /** Index of the running leg and when it started (ms). */
-  leg: number
-  t0: number
-}
+import type { Approach, MapFly, OrbitInput, Trip } from './adapter-types'
 
 export interface MapCache {
   w: number
@@ -189,7 +137,7 @@ export interface AdapterState {
   visited: boolean
   /** The body the map camera is centred on after a pull-back (null = the fitted overview). */
   mapHome: BodyId | null
-  /** Yaw the Sun, the pulsar and the probe are seen from in their body view (null = the overview's). */
+  /** Yaw the Sun and the probe are seen from in their body view (null = the overview's). */
   parkYaw: number | null
   /** When a deep zoom last asked to enter a body (ms). */
   mapEnterAt: number
@@ -255,12 +203,12 @@ function initialOrbitInput(): OrbitInput {
   }
 }
 
-function createState(
+function coreState(
   opts: SceneControllerOptions,
   hasGpu: boolean,
   store: SettingsStore,
   listeners: Set<SceneListener>,
-): AdapterState {
+): Partial<AdapterState> {
   const body: BodyId = opts.initialBody ?? 'sol'
   return {
     hasGpu,
@@ -293,6 +241,11 @@ function createState(
     pendingArrival: undefined,
     phase: 'booting' as ScenePhase,
     cameraMode: 'focus' as CameraMode,
+  }
+}
+
+function runtimeState(): Partial<AdapterState> {
+  return {
     inset: { left: 0, right: 0, bottom: 0 },
     insetCur: { left: 0, right: 0, bottom: 0 },
     insetFrom: { left: 0, right: 0, bottom: 0 },
@@ -315,6 +268,11 @@ function createState(
     fadeTimer: undefined,
     frameTimes: [],
     gpuTimes: [],
+  }
+}
+
+function initialMapState(): Partial<AdapterState> {
+  return {
     mapCache: null,
     mapHighlight: null,
     mapMoon: 0,
@@ -338,6 +296,19 @@ function createState(
     mapHome: null,
     mapEnterAt: -1e9,
     parkYaw: null,
+  }
+}
+
+function createState(
+  opts: SceneControllerOptions,
+  hasGpu: boolean,
+  store: SettingsStore,
+  listeners: Set<SceneListener>,
+): AdapterState {
+  return {
+    ...coreState(opts, hasGpu, store, listeners),
+    ...runtimeState(),
+    ...initialMapState(),
   } as unknown as AdapterState
 }
 

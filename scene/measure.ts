@@ -32,7 +32,6 @@ const browser = await chromium.launch({
 const results: Record<string, unknown>[] = []
 const scenes = [
   ['sol', 'Sol'],
-  ['pulsar', 'Púlsar'],
   ['tierra', 'Tierra'],
   ['ftl', 'Salto FTL'],
 ] as const

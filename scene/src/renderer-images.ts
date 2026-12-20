@@ -109,11 +109,9 @@ export function setSkyImage(s: RendererState, im: SkyImage | null) {
   )
   s.skyTex = tx
   s.sunFx.set({ skyTex: tx })
-  s.pulsarFx.set({ skyTex: tx })
   s.earthFx.set({ skyTex: tx })
   s.planetsFx.set({ skyTex: tx })
   s.sunMapFx.set({ skyTex: tx })
-  s.pulsarMapFx.set({ skyTex: tx })
   s.earthMapFx.set({ skyTex: tx })
   s.planetsMapFx.set({ skyTex: tx })
   s.ftlBg.set({ skyTex: tx })
@@ -129,7 +127,7 @@ export function resizeTargets(s: RendererState, next: readonly [number, number])
   destroyTargets(old)
 }
 
-type CompileGroup = 'sol' | 'pulsar' | 'tierra' | 'planets' | 'map' | 'ftl'
+type CompileGroup = 'sol' | 'tierra' | 'planets' | 'map' | 'ftl'
 
 const groupOf = (id: SceneId): CompileGroup =>
   PLANET_BODY[id] !== undefined ? 'planets' : (id as CompileGroup)
@@ -147,7 +145,6 @@ function compileGroups(s: RendererState) {
       s.sunParticles.compile(scene),
       s.sunLoops.compile(scene),
     ],
-    pulsar: () => [s.pulsarFx.compile(scene), s.pulsarLines.compile(scene)],
     tierra: () => [s.earthFx.compile(scene)],
     planets: () => [s.planetsFx.compile(scene)],
     map: () => [
@@ -156,7 +153,6 @@ function compileGroups(s: RendererState) {
       s.sunMapFx.compile(scene),
       s.earthMapFx.compile(scene),
       s.planetsMapFx.compile(scene),
-      s.pulsarMapFx.compile(scene),
     ],
     ftl: () => [
       s.ftlSim.compile(),

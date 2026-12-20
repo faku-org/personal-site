@@ -23,7 +23,6 @@ const TIERS = [
 ] as const
 const SCENES = [
   ['sol', 'Sol'],
-  ['pulsar', 'Púlsar'],
   ['tierra', 'Tierra'],
   ['ftl', 'Salto FTL'],
 ] as const
@@ -223,7 +222,7 @@ async function newPage(dsf: number) {
   await page.getByRole('button', { name: 'Saltar', exact: true }).click()
   await page.waitForTimeout(800)
   ok(
-    (await spike<any>(page, 'scene')) === 'pulsar',
+    (await spike<any>(page, 'scene')) === 'tierra',
     'Saltar under reduced motion crossfades to the next scene (no FTL)',
   )
   await open(page)
@@ -237,7 +236,7 @@ async function newPage(dsf: number) {
   const kind = await page.evaluate(() => (window as any).__spike.stats().scene)
   await page.waitForTimeout(900)
   ok(kind === 'sol' && jumping, 'Saltar los viajes: crossfade timeline (0.5 s), not the 2.5 s FTL')
-  ok((await spike<any>(page, 'scene')) === 'pulsar', '...arrives at the target scene within 1 s')
+  ok((await spike<any>(page, 'scene')) === 'tierra', '...arrives at the target scene within 1 s')
 
   // scene 3D off -> poster
   await open(page)
@@ -248,7 +247,7 @@ async function newPage(dsf: number) {
     return { hidden: p.hidden, src: p.getAttribute('src'), alt: p.alt, w: p.naturalWidth }
   })
   ok(
-    !poster.hidden && poster.w > 0 && /pulsar/.test(poster.src ?? ''),
+    !poster.hidden && poster.w > 0 && /tierra/.test(poster.src ?? ''),
     `Escena 3D desactivada shows poster ${JSON.stringify(poster)}`,
   )
   await page.screenshot({ path: `${dir}/panel-scene-off.png` })

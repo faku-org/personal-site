@@ -1,7 +1,9 @@
 // Shared Playwright bootstrap for the scene verification scripts.
 import { chromium, type Browser } from 'playwright'
 
-export const VIEWPORT = { width: 1280, height: 720 }
+const VIEWPORT_WIDTH = 1280
+const VIEWPORT_HEIGHT = 720
+export const VIEWPORT = { width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT }
 export const READY_TIMEOUT_MS = 60_000
 export const BROWSER_ARGS = [
   '--enable-unsafe-webgpu',
@@ -14,22 +16,13 @@ export function launchBrowser() {
   return chromium.launch({ channel: 'msedge', headless: false, args: BROWSER_ARGS })
 }
 
-export function makePreset(opts: { haze?: boolean | null; pulsar?: Record<string, unknown> } = {}) {
+export function makePreset(opts: { haze?: boolean | null } = {}) {
   const haze = opts.haze === undefined ? null : opts.haze
   return {
     v: 1,
     quality: 'alta',
     effects: { glow: null, haze, particles: null },
     motion: { mode: 'system', skipTravel: false },
-    pulsar: {
-      tempK: 54000,
-      axisTiltX: 20,
-      axisTiltY: 18,
-      spinPeriod: 1.25,
-      disk: true,
-      diskIntensity: 40,
-      ...(opts.pulsar ?? {}),
-    },
     sound: { enabled: false, volume: 60 },
     scene3d: true,
   }

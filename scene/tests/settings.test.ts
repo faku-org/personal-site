@@ -545,52 +545,14 @@ describe('auto quality', () => {
   })
 })
 
-describe('pulsar settings', () => {
-  test('defaults: azul 54000 K, disk on at 40 %', () => {
-    expect(DEFAULT_SETTINGS.pulsar.tempK).toBe(54000)
-    expect(DEFAULT_SETTINGS.pulsar.disk).toBe(true)
-    expect(DEFAULT_SETTINGS.pulsar.diskIntensity).toBe(40)
-    expect(DEFAULT_SETTINGS.pulsar.spinPeriod).toBe(1.25)
-  })
-
-  test('migration clamps pulsar values and keeps valid ones', () => {
-    const m = migrateSettings({
-      v: 1,
-      pulsar: {
-        tempK: 999999,
-        axisTiltX: -200,
-        axisTiltY: 45,
-        spinPeriod: 0.01,
-        disk: false,
-        diskIntensity: 250,
-      },
-    })
-    expect(m.pulsar.tempK).toBe(60000)
-    expect(m.pulsar.axisTiltX).toBe(-90)
-    expect(m.pulsar.axisTiltY).toBe(45)
-    expect(m.pulsar.spinPeriod).toBe(0.2)
-    expect(m.pulsar.disk).toBe(false)
-    expect(m.pulsar.diskIntensity).toBe(100)
-    const ok = migrateSettings({ v: 1, pulsar: { tempK: 5800, diskIntensity: 55 } })
-    expect(ok.pulsar.tempK).toBe(5800)
-    expect(ok.pulsar.diskIntensity).toBe(55)
-    expect(ok.pulsar.disk).toBe(true) // untouched field keeps default
-  })
-
-  test('store round-trips pulsar settings through storage', () => {
+describe('removed pulsar settings (#39)', () => {
+  test('a stored pulsar block is ignored and never written back', () => {
+    const m = migrateSettings({ v: 1, quality: 'alta', pulsar: { tempK: 5800, disk: false } })
+    expect(m.quality).toBe('alta')
+    expect('pulsar' in m).toBe(false)
     const storage = new MemStorage()
     const store = createSettingsStore({ storage })
-    store.update({ pulsar: { tempK: 10000, axisTiltX: -30, disk: false } })
-    const again = createSettingsStore({ storage })
-    expect(again.get().pulsar.tempK).toBe(10000)
-    expect(again.get().pulsar.axisTiltX).toBe(-30)
-    expect(again.get().pulsar.disk).toBe(false)
-    expect(again.get().pulsar.diskIntensity).toBe(40)
-  })
-
-  test('cloneSettings deep-copies pulsar', () => {
-    const c = cloneSettings(DEFAULT_SETTINGS)
-    c.pulsar.tempK = 3200
-    expect(DEFAULT_SETTINGS.pulsar.tempK).toBe(54000)
+    store.update({ quality: 'baja' })
+    expect([...storage.data.values()].join('')).not.toContain('pulsar')
   })
 })

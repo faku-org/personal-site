@@ -12,7 +12,6 @@ export const WIKI_POSTER: Record<BodyId, string> = {
   saturno: 'saturno',
   neptuno: 'neptuno',
   salto: 'ftl',
-  pulsar: 'pulsar',
 }
 
 export type WikiPhotoTier = 'low' | 'mid' | 'high'
@@ -110,10 +109,5 @@ export const PLANET_FACTS: Record<BodyId, readonly PlanetFact[]> = {
     { label: w.factType, value: { es: 'Espacio profundo', en: 'Deep space' } },
     { label: w.factDistance, value: { es: 'Más allá de Neptuno', en: 'Beyond Neptune' } },
     { label: w.factDay, value: { es: '—', en: '—' } },
-  ],
-  pulsar: [
-    { label: w.factType, value: { es: 'Estrella de neutrones', en: 'Neutron star' } },
-    { label: w.factDiameter, value: { es: '~20 km', en: '~20 km' } },
-    { label: w.factDay, value: { es: '1,25 s (rotación)', en: '1.25 s (rotation)' } },
   ],
 }

@@ -31,7 +31,7 @@ struct Params {
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var<storage, read> orbits: array<vec4f>;
 
-const SEG: f32 = 160.0;
+const SEG: f32 = 256.0;
 const TAU: f32 = 6.28318530718;
 const HALF_W: f32 = 1.0; // ribbon half-width, CSS px
 
