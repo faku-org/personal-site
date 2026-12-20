@@ -1,7 +1,6 @@
 /**
  * /src/blog/BlogIndex.tsx
- * Blog listing page — shows all posts as glass-morphism cards
- * with search, tag filtering, date filtering, and series filtering.
+ * Blog listing page: filters on top (search, date, series, tags), then the posts as rows over the sky.
  *
  * Dependencies: react-router-dom, ../blog/blogLoader
  */
@@ -12,18 +11,29 @@ import { getAllPosts, getAllTags } from './blogLoader'
 import type { BlogPost } from './blogLoader'
 import { BLOG_DESCRIPTION, BLOG_TITLE } from '../seo/site'
 import { useHead } from '../seo/useHead'
-import './BlogIndex.css'
+import { ui } from '../i18n/strings'
+import { useLocale } from '../i18n/useLocale'
+import { SearchIcon } from '../space/icons'
+import { ICON_DEFAULT } from '../ui/iconSizes'
+import './blog.css'
 
 /* ─── Date Filter Options ─── */
 
 const DATE_FILTERS = [
-  { label: 'All', value: 'all' },
-  { label: 'Last 30 days', value: '30d' },
-  { label: 'Last 6 months', value: '6m' },
-  { label: 'Last year', value: '1y' },
+  { label: ui.blogDateAll, value: 'all' },
+  { label: ui.blogDate30, value: '30d' },
+  { label: ui.blogDate6m, value: '6m' },
+  { label: ui.blogDate1y, value: '1y' },
 ] as const
 
 type DateFilterValue = (typeof DATE_FILTERS)[number]['value']
+
+interface BlogFilterState {
+  search: string
+  activeTags: Set<string>
+  dateFilter: DateFilterValue
+  seriesFilter: string
+}
 
 function isWithinDateRange(postDate: string, filter: DateFilterValue): boolean {
   if (filter === 'all') return true
@@ -37,11 +47,30 @@ function isWithinDateRange(postDate: string, filter: DateFilterValue): boolean {
   return now - date <= ms[filter]
 }
 
+function matchesQuery(post: BlogPost, query: string): boolean {
+  if (!query) return true
+  const haystack = [post.title, post.description, ...post.tags].join(' ').toLowerCase()
+  return haystack.includes(query)
+}
+
+function filterPosts(posts: BlogPost[], state: BlogFilterState): BlogPost[] {
+  const query = state.search.toLowerCase()
+  return posts.filter((post) => {
+    if (!matchesQuery(post, query)) return false
+    for (const tag of state.activeTags) {
+      if (!post.tags.includes(tag)) return false
+    }
+    if (!isWithinDateRange(post.date, state.dateFilter)) return false
+    if (state.seriesFilter && post.series !== state.seriesFilter) return false
+    return true
+  })
+}
+
 /* ─── Helpers ─── */
 
-function formatDate(iso: string): string {
+function formatDate(iso: string, locale: string): string {
   const d = new Date(iso)
-  return d.toLocaleDateString('en-GB', {
+  return d.toLocaleDateString(locale === 'es' ? 'es-UY' : 'en-GB', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -53,12 +82,134 @@ function truncate(text: string, max: number): string {
   return text.slice(0, max).trimEnd() + '…'
 }
 
+/* ─── Filters ─── */
+
+function BlogFilters({
+  state,
+  onChange,
+  onToggleTag,
+  series,
+  tags,
+  resultCount,
+}: {
+  state: BlogFilterState
+  onChange: (patch: Partial<BlogFilterState>) => void
+  onToggleTag: (tag: string) => void
+  series: string[]
+  tags: string[]
+  resultCount: number
+}) {
+  const { t } = useLocale()
+  return (
+    <div className="blog-filters">
+      <label className="blog-search glass">
+        <SearchIcon size={ICON_DEFAULT} />
+        <input
+          type="search"
+          className="blog-search__input"
+          placeholder={t(ui.blogSearch)}
+          value={state.search}
+          onChange={(e) => onChange({ search: e.target.value })}
+          aria-label={t(ui.blogSearchLabel)}
+        />
+      </label>
+
+      <select
+        className="blog-select glass"
+        value={state.dateFilter}
+        onChange={(e) => onChange({ dateFilter: e.target.value as DateFilterValue })}
+        aria-label={t(ui.blogDateLabel)}
+      >
+        {DATE_FILTERS.map((f) => (
+          <option key={f.value} value={f.value}>
+            {t(f.label)}
+          </option>
+        ))}
+      </select>
+
+      {series.length > 0 && (
+        <select
+          className="blog-select glass"
+          value={state.seriesFilter}
+          onChange={(e) => onChange({ seriesFilter: e.target.value })}
+          aria-label={t(ui.blogSeriesLabel)}
+        >
+          <option value="">{t(ui.blogAllSeries)}</option>
+          {series.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+      )}
+
+      <div className="blog-filters__tags" role="group" aria-label={t(ui.blogTagsLabel)}>
+        {tags.map((tag) => (
+          <button
+            key={tag}
+            type="button"
+            className="tag"
+            onClick={() => onToggleTag(tag)}
+            aria-pressed={state.activeTags.has(tag)}
+          >
+            {tag}
+          </button>
+        ))}
+      </div>
+
+      <p className="blog-filters__count tabular" role="status">
+        {t(ui.blogResults)(resultCount)}
+      </p>
+    </div>
+  )
+}
+
+/* ─── Posts ─── */
+
+function BlogList({ posts }: { posts: BlogPost[] }) {
+  const { locale } = useLocale()
+  return (
+    <ol className="blog-list glass">
+      {posts.map((post) => (
+        <li key={post.slug}>
+          <Link to={`/blog/${post.slug}`} className="blog-row glass">
+            <span className="blog-row__meta tabular">
+              <time dateTime={post.date}>{formatDate(post.date, locale)}</time>
+              <span aria-hidden="true">·</span>
+              <span>{post.readingTime}</span>
+            </span>
+            <span className="blog-row__title">{post.title}</span>
+            <span className="blog-row__desc">{truncate(post.description, 160)}</span>
+            {post.tags.length > 0 && (
+              <span className="blog-row__tags">
+                {post.tags.map((tag) => (
+                  <span key={tag} className="tag">
+                    {tag}
+                  </span>
+                ))}
+              </span>
+            )}
+          </Link>
+          {post.cover && <img className="blog-row__cover" src={post.cover} alt="" loading="lazy" />}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 /* ─── Component ─── */
 
 export default function BlogIndex() {
   useHead({ title: BLOG_TITLE, description: BLOG_DESCRIPTION, path: '/blog' })
+  const { t } = useLocale()
   const posts = getAllPosts()
   const allTags = getAllTags()
+  const [state, setState] = useState<BlogFilterState>({
+    search: '',
+    activeTags: new Set(),
+    dateFilter: 'all',
+    seriesFilter: '',
+  })
 
   // All unique series names
   const allSeries = useMemo(() => {
@@ -69,147 +220,50 @@ export default function BlogIndex() {
     return Array.from(set).sort()
   }, [posts])
 
-  const [search, setSearch] = useState('')
-  const [activeTags, setActiveTags] = useState<Set<string>>(new Set())
-  const [dateFilter, setDateFilter] = useState<DateFilterValue>('all')
-  const [seriesFilter, setSeriesFilter] = useState('')
+  const filtered = useMemo(() => filterPosts(posts, state), [posts, state])
 
-  /* ─── Toggle a tag ─── */
+  const update = (patch: Partial<BlogFilterState>) => setState((prev) => ({ ...prev, ...patch }))
+
   function toggleTag(tag: string) {
-    setActiveTags((prev) => {
-      const next = new Set(prev)
+    setState((prev) => {
+      const next = new Set(prev.activeTags)
       if (next.has(tag)) next.delete(tag)
       else next.add(tag)
-      return next
+      return { ...prev, activeTags: next }
     })
   }
 
-  /* ─── Filtered posts ─── */
-  const filtered = useMemo(() => {
-    const q = search.toLowerCase()
-    return posts.filter((p: BlogPost) => {
-      // Search: title, description, tags
-      if (q) {
-        const haystack = [p.title, p.description, ...p.tags].join(' ').toLowerCase()
-        if (!haystack.includes(q)) return false
-      }
-      // Tag filter (AND logic)
-      for (const tag of activeTags) {
-        if (!p.tags.includes(tag)) return false
-      }
-      // Date filter
-      if (!isWithinDateRange(p.date, dateFilter)) return false
-      // Series filter
-      if (seriesFilter && p.series !== seriesFilter) return false
-      return true
-    })
-  }, [posts, search, activeTags, dateFilter, seriesFilter])
+  if (posts.length === 0) {
+    return (
+      <section className="blog">
+        <header className="blog__head">
+          <h1 className="blog__title">Blog</h1>
+        </header>
+        <p className="blog-empty">{t(ui.blogNoPosts)}</p>
+      </section>
+    )
+  }
 
   return (
-    <section className="blog-index">
-      <header className="blog-index__header">
-        <h1 className="blog-index__title">Blog</h1>
-        <p className="blog-index__subtitle">Thoughts on tech, design, and building things.</p>
+    <section className="blog">
+      <header className="blog__head">
+        <h1 className="blog__title">Blog</h1>
+        <p className="blog__subtitle">{t(ui.blogSubtitle)}</p>
       </header>
 
-      {/* ─── Filters ─── */}
-      <div className="blog-filters">
-        <input
-          type="text"
-          className="search-input"
-          placeholder="Search posts…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          aria-label="Search blog posts"
-        />
+      <BlogFilters
+        state={state}
+        onChange={update}
+        onToggleTag={toggleTag}
+        series={allSeries}
+        tags={allTags}
+        resultCount={filtered.length}
+      />
 
-        <div className="blog-filters__row">
-          <select
-            className="blog-filters__select"
-            value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value as DateFilterValue)}
-            aria-label="Filter by date"
-          >
-            {DATE_FILTERS.map((f) => (
-              <option key={f.value} value={f.value}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-
-          {allSeries.length > 0 && (
-            <select
-              className="blog-filters__select"
-              value={seriesFilter}
-              onChange={(e) => setSeriesFilter(e.target.value)}
-              aria-label="Filter by series"
-            >
-              <option value="">All series</option>
-              {allSeries.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-
-        {/* Tag pills */}
-        <div className="blog-filters__tags" role="group" aria-label="Filter by tag">
-          {allTags.map((tag) => (
-            <button
-              key={tag}
-              className={`tag-pill ${activeTags.has(tag) ? 'tag-pill--active' : ''}`}
-              onClick={() => toggleTag(tag)}
-              aria-pressed={activeTags.has(tag)}
-            >
-              {tag}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* ─── Post Cards ─── */}
       {filtered.length === 0 ? (
-        <div className="blog-empty">
-          <p className="blog-empty__icon">📭</p>
-          <p className="blog-empty__text">
-            No posts match your filters. Try broadening your search!
-          </p>
-        </div>
+        <p className="blog-empty">{t(ui.blogEmpty)}</p>
       ) : (
-        <div className="blog-grid">
-          {filtered.map((post, i) => (
-            <Link
-              key={post.slug}
-              to={`/blog/${post.slug}`}
-              className="blog-card"
-              style={{ animationDelay: `${i * 60}ms` }}
-            >
-              {post.cover && (
-                <div className="blog-card__cover">
-                  <img src={post.cover} alt="" loading="lazy" />
-                </div>
-              )}
-              <div className="blog-card__body">
-                <h2 className="blog-card__title">{post.title}</h2>
-                <div className="blog-card__meta">
-                  <time dateTime={post.date}>{formatDate(post.date)}</time>
-                  <span className="blog-card__dot">·</span>
-                  <span>{post.readingTime}</span>
-                </div>
-                <p className="blog-card__desc">{truncate(post.description, 120)}</p>
-                <div className="blog-card__tags">
-                  {post.tags.map((t) => (
-                    <span key={t} className="tag-pill tag-pill--small">
-                      {t}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </Link>
-          ))}
-        </div>
+        <BlogList posts={filtered} />
       )}
     </section>
   )

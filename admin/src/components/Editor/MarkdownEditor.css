@@ -8,11 +8,18 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--line);
   border-radius: 12px;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.03);
-  backdrop-filter: blur(8px);
+  background: var(--surface);
+  transition: border-color 0.2s ease;
+}
+
+/* The textarea fills its panel, so the frame carries its focus ring. */
+.markdown-editor:has(.markdown-editor__textarea:focus-visible) {
+  border-color: var(--accent-edge);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 /* ─── Panels container ─── */
@@ -40,8 +47,8 @@
   width: 44px;
   flex-shrink: 0;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.02);
-  border-right: 1px solid rgba(255, 255, 255, 0.05);
+  background: var(--wash);
+  border-right: 1px solid var(--line-soft);
   user-select: none;
 }
 
@@ -51,8 +58,8 @@
   padding: 0 0.5rem;
   font-family: var(--font-mono);
   font-size: 12px;
-  line-height: 1.7;
-  color: rgba(232, 244, 248, 0.2);
+  line-height: var(--leading-code);
+  color: var(--ghost);
 }
 
 .markdown-editor__textarea {
@@ -60,18 +67,18 @@
   padding: 1rem;
   font-family: var(--font-mono);
   font-size: 14px;
-  line-height: 1.7;
-  color: #e8f4f8;
+  line-height: var(--leading-code);
+  color: var(--ink);
   background: transparent;
   border: none;
-  outline: none;
+  outline: none; /* ring drawn on .markdown-editor via :has(:focus-visible) */
   resize: none;
   overflow-y: auto;
   tab-size: 2;
 }
 
 .markdown-editor__textarea::placeholder {
-  color: rgba(232, 244, 248, 0.25);
+  color: var(--placeholder);
 }
 
 /* ─── Divider ─── */
@@ -79,13 +86,14 @@
 .markdown-editor__divider {
   width: 5px;
   cursor: col-resize;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--line-soft);
+  touch-action: none;
   flex-shrink: 0;
   transition: background 0.2s ease;
 }
 
 .markdown-editor__divider:hover {
-  background: rgba(14, 165, 233, 0.4);
+  background: var(--accent-edge);
 }
 
 /* ─── Preview panel ─── */

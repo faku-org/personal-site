@@ -1,5 +1,8 @@
 # Design System — Swiss / International Typographic Style
 
+> **Superseded.** The site's design language is now [`../DESIGN.md`](../DESIGN.md) (night glass). This file
+> describes the old Swiss system and is kept for history.
+
 Reference for the redesign that replaced the glassmorphism + Bauhaus-teal look
 with an International Typographic Style system, and added the background story
 and chronological project timeline.

@@ -1,0 +1,344 @@
+/* ─── Wiki: text-first version of the whole portfolio ─────────────────────
+   Mainly text over night sky, planet photos, and the article's own planet on
+   the horizon behind it. No canvas, no scene chunk: this is the light route. */
+
+.wiki {
+  position: relative;
+  min-height: 100dvh;
+  color: var(--color-ink);
+  background: var(--color-sky);
+  overflow-x: clip;
+}
+
+.wiki .topbar {
+  position: fixed;
+}
+
+/* No visible scrollbar on the wiki (WikiPage sets the attribute): the outline shows the position. */
+html[data-wiki] {
+  scrollbar-width: none;
+}
+
+html[data-wiki]::-webkit-scrollbar,
+html[data-wiki] body::-webkit-scrollbar,
+.wiki__aside::-webkit-scrollbar {
+  display: none;
+}
+
+/* Horizon: the article's planet photo full-bleed behind everything, scaled up and set low so the
+   body rises like a planet on the horizon; its own starfield covers the whole screen (no photo
+   rectangle ending in flat black), the ground line and the shade fade it into the page sky. */
+.wiki__horizon {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-scene);
+  pointer-events: none;
+  overflow: hidden;
+  background: var(--color-sky);
+  animation: fade-in var(--dur-layout) var(--ease-out);
+}
+
+.wiki__planet {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 50%;
+  /* 1.4x leaves 20 % to spare on every side; 12 % down (17 % on screen) keeps the top covered. */
+  transform: scale(1.4) translate(10%, 12%);
+  opacity: 0.78;
+}
+
+.wiki__ground {
+  position: absolute;
+  inset: auto 0 0;
+  height: 30vh;
+  background: var(--wiki-ground) center / 100% 100% no-repeat;
+}
+
+/* Readability without a panel: darken the reading column and top bar softly. */
+.wiki__shade {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-scene);
+  pointer-events: none;
+  background:
+    var(--wiki-shade-x) center / 100% 100% no-repeat,
+    var(--wiki-shade-y) center / 100% 100% no-repeat;
+}
+
+/* The reading column sits in the middle of the screen, where the eye rests; it only gives way to the
+   fixed index on the left (aside 24 + 268 px + 48 px gap) and to the progress rail on the right. */
+.wiki__layout {
+  --aside-reserve: 316px;
+  --rail-reserve: 220px;
+  /* No z-index: the fixed index (--z-chrome) must stack above the top veil (--z-scrim), the article below it. */
+  position: relative;
+  padding: 104px 24px 96px;
+}
+
+/* ─── Left index (desktop) / tabs (phone) ─── */
+
+/* Fixed under the name in the top bar (its left edge); scrolls on its own when taller than the screen. */
+.wiki__aside {
+  position: fixed;
+  top: 72px;
+  bottom: 24px;
+  left: 24px;
+  z-index: var(--z-chrome);
+  width: 268px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-top: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  scrollbar-color: var(--color-line) transparent;
+}
+
+.wiki__kicker {
+  font-size: var(--text-caption);
+  font-weight: 620;
+  font-stretch: 116%;
+  letter-spacing: 0.02em;
+  color: var(--color-ink);
+}
+
+.wiki__blurb {
+  margin-top: 6px;
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  color: var(--color-ink-2);
+  max-width: 34ch;
+}
+
+.wiki__toc {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-radius: var(--radius-control);
+  --glass: 0.32;
+}
+
+.wiki__toc > li + li {
+  border-top: var(--stroke-hair) solid var(--color-line);
+}
+
+.wiki__toc-link {
+  display: grid;
+  grid-template-columns: 16px auto 1fr;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--hit);
+  padding: 6px 12px;
+  color: var(--color-ink-2);
+  border-radius: 0;
+  transition: color var(--dur-press) var(--ease-out);
+}
+
+.wiki__toc > li:first-child .wiki__toc-link {
+  border-radius: calc(var(--radius-control) - var(--stroke-hair))
+    calc(var(--radius-control) - var(--stroke-hair)) 0 0;
+}
+
+.wiki__toc > li:last-child .wiki__toc-link {
+  border-radius: 0 0 calc(var(--radius-control) - var(--stroke-hair))
+    calc(var(--radius-control) - var(--stroke-hair));
+}
+
+.wiki__toc > li:only-child .wiki__toc-link {
+  border-radius: calc(var(--radius-control) - var(--stroke-hair));
+}
+
+.wiki__toc-link:hover {
+  color: var(--color-ink);
+}
+
+.wiki__toc-link[aria-current='page'] {
+  color: var(--color-ink);
+}
+
+.wiki__toc-mark {
+  width: 7px;
+  height: 7px;
+  justify-self: center;
+  border-radius: var(--radius-round);
+  border: 1.25px solid var(--color-ink-3);
+  background: var(--color-sky);
+}
+
+.wiki__toc-link[aria-current='page'] .wiki__toc-mark {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  outline: 1px solid color-mix(in srgb, var(--color-ink) 55%, transparent);
+  outline-offset: 3px;
+}
+
+.wiki__toc-body {
+  font-size: var(--text-ui);
+  font-weight: 560;
+}
+
+.wiki__toc-link[aria-current='page'] .wiki__toc-body {
+  font-weight: 680;
+}
+
+.wiki__toc-what {
+  min-width: 0;
+  font-size: var(--text-caption);
+  color: var(--color-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wiki__toc-link[aria-current='page'] .wiki__toc-what,
+.wiki__toc-link:hover .wiki__toc-what {
+  color: var(--color-ink-2);
+}
+
+.wiki__aside-extra {
+  display: grid;
+  gap: 12px;
+}
+
+.wiki__note {
+  border-radius: var(--radius-control);
+  padding: 12px 14px;
+  --glass: 0.3;
+}
+
+.wiki__note-title {
+  font-size: var(--text-caption);
+  font-weight: 640;
+  color: var(--color-ink);
+}
+
+.wiki__note-text {
+  margin-top: 4px;
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  color: var(--color-ink-2);
+}
+
+.wiki__note-links {
+  display: flex;
+  gap: 14px;
+  margin-top: 8px;
+  font-size: var(--text-caption);
+}
+
+.wiki__note-links a {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--color-line-strong);
+  text-underline-offset: 3px;
+}
+
+/* ─── Phone: topbar fits, index becomes a horizontal strip pinned under the bar, planet behind ─── */
+
+@media (max-width: 760px) {
+  .topbar {
+    left: 12px;
+    right: 4px;
+    gap: 4px;
+  }
+
+  .topbar__nav > .btn {
+    width: 42px;
+  }
+
+  /* The veil reaches under the pinned strip so the text passing beneath it softens too. */
+  .wiki .top-veil {
+    height: 140px;
+    background: var(--veil-sky-phone) center / 100% 100% no-repeat;
+  }
+
+  .wiki .top-veil > span:nth-child(1) {
+    mask-image: var(--veil-mask-phone-1);
+  }
+
+  .wiki .top-veil > span:nth-child(2) {
+    mask-image: var(--veil-mask-phone-2);
+  }
+
+  .wiki .top-veil > span:nth-child(3) {
+    mask-image: var(--veil-mask-phone-3);
+  }
+  .wiki__planet {
+    transform: scale(1.25) translate(0, 9%);
+    opacity: 0.6;
+  }
+
+  .wiki__ground {
+    height: 24vh;
+  }
+
+  .wiki__shade {
+    background: var(--wiki-shade-phone) center / 100% 100% no-repeat;
+  }
+
+  .wiki__layout {
+    padding: 72px 16px 72px;
+  }
+  .wiki__aside {
+    position: sticky;
+    top: 56px;
+    bottom: auto;
+    left: auto;
+    width: auto;
+    padding-top: 0;
+    overflow: visible;
+    gap: 12px;
+    margin-bottom: 22px;
+  }
+
+  .wiki__intro {
+    display: none;
+  }
+
+  .wiki__toc {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-radius: 0;
+    border-top: var(--stroke-hair) solid var(--color-line);
+    border-bottom: var(--stroke-hair) solid var(--color-line);
+    --glass: 0;
+  }
+
+  .wiki__toc::before,
+  .wiki__toc::after {
+    display: none;
+  }
+
+  .wiki__toc > li {
+    flex: none;
+  }
+
+  .wiki__toc > li + li {
+    border-top: 0;
+    border-left: var(--stroke-hair) solid var(--color-line);
+  }
+
+  .wiki__toc-link,
+  .wiki__toc > li:first-child .wiki__toc-link,
+  .wiki__toc > li:last-child .wiki__toc-link {
+    display: flex;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px 12px;
+    border-radius: 0;
+    white-space: nowrap;
+  }
+
+  .wiki__toc-what {
+    display: none;
+  }
+
+  .wiki__aside-extra {
+    display: none;
+  }
+}

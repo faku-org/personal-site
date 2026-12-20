@@ -84,3 +84,5 @@ export function useEditor() {
     getUpdateDTO,
   }
 }
+
+export type EditorState = ReturnType<typeof useEditor>

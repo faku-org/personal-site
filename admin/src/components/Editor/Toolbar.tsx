@@ -3,10 +3,12 @@
  * Formatting toolbar that inserts/wraps Markdown syntax at cursor position.
  * Receives a ref to the textarea and a content setter.
  *
- * Dependencies: react
+ * Dependencies: react, ../../copy
  */
 
-import type { RefObject } from 'react'
+import { Fragment } from 'react'
+import type { ReactNode, RefObject } from 'react'
+import { t, type CopyKey } from '../../copy'
 import './Toolbar.css'
 
 interface ToolbarProps {
@@ -54,112 +56,125 @@ function prefixLine(
   })
 }
 
-export default function Toolbar({ textareaRef, onContentChange }: ToolbarProps) {
-  const act = (fn: (ta: HTMLTextAreaElement) => void) => {
-    if (textareaRef.current) fn(textareaRef.current)
+type ToolbarAction =
+  | { kind: 'wrap'; before: string; after: string; placeholder: string }
+  | { kind: 'prefix'; prefix: string }
+
+interface ToolbarItem {
+  label: CopyKey
+  content: ReactNode
+  className?: string
+  action: ToolbarAction
+}
+
+const GROUPS: ToolbarItem[][] = [
+  [
+    {
+      label: 'bold',
+      content: <b>B</b>,
+      className: 'toolbar__btn--bold',
+      action: { kind: 'wrap', before: '**', after: '**', placeholder: 'bold text' },
+    },
+    {
+      label: 'italic',
+      content: <i>I</i>,
+      className: 'toolbar__btn--italic',
+      action: { kind: 'wrap', before: '*', after: '*', placeholder: 'italic text' },
+    },
+  ],
+  [
+    { label: 'heading1', content: 'H1', action: { kind: 'prefix', prefix: '# ' } },
+    { label: 'heading2', content: 'H2', action: { kind: 'prefix', prefix: '## ' } },
+    { label: 'heading3', content: 'H3', action: { kind: 'prefix', prefix: '### ' } },
+  ],
+  [
+    {
+      label: 'inlineCode',
+      content: <code>&lt;/&gt;</code>,
+      action: { kind: 'wrap', before: '`', after: '`', placeholder: 'code' },
+    },
+    {
+      label: 'codeBlock',
+      content: '{ }',
+      action: { kind: 'wrap', before: '```\n', after: '\n```', placeholder: 'code block' },
+    },
+    { label: 'blockquote', content: '“', action: { kind: 'prefix', prefix: '> ' } },
+  ],
+  [
+    {
+      label: 'link',
+      content: '🔗',
+      action: { kind: 'wrap', before: '[', after: '](url)', placeholder: 'link text' },
+    },
+    { label: 'unorderedList', content: '•', action: { kind: 'prefix', prefix: '- ' } },
+    { label: 'orderedList', content: '1.', action: { kind: 'prefix', prefix: '1. ' } },
+    {
+      label: 'center',
+      content: '⊡',
+      action: {
+        kind: 'wrap',
+        before: '<div align="center">',
+        after: '</div>',
+        placeholder: 'centered text',
+      },
+    },
+  ],
+]
+
+function ToolbarButton({
+  item,
+  textareaRef,
+  onContentChange,
+}: {
+  item: ToolbarItem
+  textareaRef: RefObject<HTMLTextAreaElement | null>
+  onContentChange: (content: string) => void
+}) {
+  const onClick = () => {
+    const ta = textareaRef.current
+    if (!ta) return
+    if (item.action.kind === 'wrap') {
+      wrapSelection(
+        ta,
+        item.action.before,
+        item.action.after,
+        item.action.placeholder,
+        onContentChange,
+      )
+    } else {
+      prefixLine(ta, item.action.prefix, onContentChange)
+    }
   }
 
   return (
-    <div className="toolbar" role="toolbar" aria-label="Formatting toolbar">
-      <button
-        className="toolbar__btn toolbar__btn--bold"
-        title="Bold"
-        onClick={() => act((ta) => wrapSelection(ta, '**', '**', 'bold text', onContentChange))}
-      >
-        <b>B</b>
-      </button>
-      <button
-        className="toolbar__btn toolbar__btn--italic"
-        title="Italic"
-        onClick={() => act((ta) => wrapSelection(ta, '*', '*', 'italic text', onContentChange))}
-      >
-        <i>I</i>
-      </button>
+    <button
+      type="button"
+      className={`toolbar__btn ${item.className ?? ''}`.trim()}
+      title={t(item.label)}
+      aria-label={t(item.label)}
+      onClick={onClick}
+    >
+      {item.content}
+    </button>
+  )
+}
 
-      <span className="toolbar__sep" />
-
-      <button
-        className="toolbar__btn"
-        title="Heading 1"
-        onClick={() => act((ta) => prefixLine(ta, '# ', onContentChange))}
-      >
-        H1
-      </button>
-      <button
-        className="toolbar__btn"
-        title="Heading 2"
-        onClick={() => act((ta) => prefixLine(ta, '## ', onContentChange))}
-      >
-        H2
-      </button>
-      <button
-        className="toolbar__btn"
-        title="Heading 3"
-        onClick={() => act((ta) => prefixLine(ta, '### ', onContentChange))}
-      >
-        H3
-      </button>
-
-      <span className="toolbar__sep" />
-
-      <button
-        className="toolbar__btn"
-        title="Inline code"
-        onClick={() => act((ta) => wrapSelection(ta, '`', '`', 'code', onContentChange))}
-      >
-        <code>&lt;/&gt;</code>
-      </button>
-      <button
-        className="toolbar__btn"
-        title="Code block"
-        onClick={() =>
-          act((ta) => wrapSelection(ta, '```\n', '\n```', 'code block', onContentChange))
-        }
-      >
-        {'{ }'}
-      </button>
-      <button
-        className="toolbar__btn"
-        title="Blockquote"
-        onClick={() => act((ta) => prefixLine(ta, '> ', onContentChange))}
-      >
-        &ldquo;
-      </button>
-
-      <span className="toolbar__sep" />
-
-      <button
-        className="toolbar__btn"
-        title="Link"
-        onClick={() => act((ta) => wrapSelection(ta, '[', '](url)', 'link text', onContentChange))}
-      >
-        🔗
-      </button>
-      <button
-        className="toolbar__btn"
-        title="Unordered list"
-        onClick={() => act((ta) => prefixLine(ta, '- ', onContentChange))}
-      >
-        •
-      </button>
-      <button
-        className="toolbar__btn"
-        title="Ordered list"
-        onClick={() => act((ta) => prefixLine(ta, '1. ', onContentChange))}
-      >
-        1.
-      </button>
-      <button
-        className="toolbar__btn"
-        title="Center"
-        onClick={() =>
-          act((ta) =>
-            wrapSelection(ta, '<div align="center">', '</div>', 'centered text', onContentChange),
-          )
-        }
-      >
-        ⊡
-      </button>
+export default function Toolbar({ textareaRef, onContentChange }: ToolbarProps) {
+  return (
+    <div className="toolbar" role="toolbar" aria-label={t('toolbar')}>
+      {GROUPS.map((group, groupIndex) => (
+        <Fragment key={group[0].label}>
+          {groupIndex > 0 && <span className="toolbar__sep" />}
+          {group.map((item) => (
+            <ToolbarButton
+              key={item.label}
+              item={item}
+              textareaRef={textareaRef}
+              onContentChange={onContentChange}
+            />
+          ))}
+        </Fragment>
+      ))}
     </div>
   )
 }

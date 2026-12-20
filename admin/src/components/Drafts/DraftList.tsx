@@ -11,6 +11,7 @@ import Modal from '../UI/Modal'
 import Button from '../UI/Button'
 import Input from '../UI/Input'
 import type { Draft } from '../../types'
+import { t } from '../../copy'
 import './DraftList.css'
 
 interface DraftListProps {
@@ -21,6 +22,66 @@ interface DraftListProps {
   onDelete: (id: string) => void
 }
 
+interface CreateDraftModalProps {
+  open: boolean
+  onClose: () => void
+  onCreate: (name: string) => void
+}
+
+function CreateDraftModal({ open, onClose, onCreate }: CreateDraftModalProps) {
+  const [newName, setNewName] = useState('')
+
+  const handleCreate = () => {
+    if (!newName.trim()) return
+    onCreate(newName.trim())
+    setNewName('')
+    onClose()
+  }
+
+  return (
+    <Modal open={open} onClose={onClose} title={t('newDraftTitle')}>
+      <Input
+        label={t('draftName')}
+        value={newName}
+        onChange={(e) => setNewName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') handleCreate()
+        }}
+        placeholder={t('draftNamePlaceholder')}
+        data-autofocus
+      />
+      <div className="draft-list__modal-actions">
+        <Button variant="ghost" onClick={onClose}>
+          {t('cancel')}
+        </Button>
+        <Button onClick={handleCreate}>{t('create')}</Button>
+      </div>
+    </Modal>
+  )
+}
+
+interface DeleteDraftModalProps {
+  open: boolean
+  onClose: () => void
+  onConfirm: () => void
+}
+
+function DeleteDraftModal({ open, onClose, onConfirm }: DeleteDraftModalProps) {
+  return (
+    <Modal open={open} onClose={onClose} title={t('deleteDraftTitle')}>
+      <p className="draft-list__confirm-text">{t('deleteConfirm')}</p>
+      <div className="draft-list__modal-actions">
+        <Button variant="ghost" onClick={onClose}>
+          {t('cancel')}
+        </Button>
+        <Button variant="danger" onClick={onConfirm}>
+          {t('delete')}
+        </Button>
+      </div>
+    </Modal>
+  )
+}
+
 export default function DraftList({
   drafts,
   activeDraftId,
@@ -29,15 +90,7 @@ export default function DraftList({
   onDelete,
 }: DraftListProps) {
   const [showCreate, setShowCreate] = useState(false)
-  const [newName, setNewName] = useState('')
   const [deleteId, setDeleteId] = useState<string | null>(null)
-
-  const handleCreate = () => {
-    if (!newName.trim()) return
-    onCreate(newName.trim())
-    setNewName('')
-    setShowCreate(false)
-  }
 
   const handleDelete = () => {
     if (deleteId) {
@@ -49,9 +102,9 @@ export default function DraftList({
   return (
     <aside className="draft-list">
       <div className="draft-list__header">
-        <h2 className="draft-list__title">Drafts</h2>
+        <h2 className="draft-list__title">{t('drafts')}</h2>
         <Button size="sm" onClick={() => setShowCreate(true)}>
-          + New
+          {t('newDraftButton')}
         </Button>
       </div>
 
@@ -67,43 +120,19 @@ export default function DraftList({
             onDelete={() => setDeleteId(d.id)}
           />
         ))}
-        {drafts.length === 0 && <p className="draft-list__empty">No drafts yet. Create one!</p>}
+        {drafts.length === 0 && <p className="draft-list__empty">{t('noDrafts')}</p>}
       </div>
 
-      {/* Create modal */}
-      <Modal open={showCreate} onClose={() => setShowCreate(false)} title="New Draft">
-        <Input
-          label="Draft Name"
-          value={newName}
-          onChange={(e) => setNewName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') handleCreate()
-          }}
-          placeholder="My new post…"
-          autoFocus
-        />
-        <div className="draft-list__modal-actions">
-          <Button variant="ghost" onClick={() => setShowCreate(false)}>
-            Cancel
-          </Button>
-          <Button onClick={handleCreate}>Create</Button>
-        </div>
-      </Modal>
-
-      {/* Delete confirmation */}
-      <Modal open={!!deleteId} onClose={() => setDeleteId(null)} title="Delete Draft">
-        <p className="draft-list__confirm-text">
-          Are you sure you want to delete this draft? This action cannot be undone.
-        </p>
-        <div className="draft-list__modal-actions">
-          <Button variant="ghost" onClick={() => setDeleteId(null)}>
-            Cancel
-          </Button>
-          <Button variant="danger" onClick={handleDelete}>
-            Delete
-          </Button>
-        </div>
-      </Modal>
+      <CreateDraftModal
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        onCreate={onCreate}
+      />
+      <DeleteDraftModal
+        open={deleteId !== null}
+        onClose={() => setDeleteId(null)}
+        onConfirm={handleDelete}
+      />
     </aside>
   )
 }

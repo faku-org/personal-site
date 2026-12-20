@@ -45,7 +45,6 @@ export function useAutoSave(draftId: string | null, dto: UpdateDraftDTO, enabled
     return () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftId, dtoKey, enabled])
 
   const triggerSave = useCallback(async () => {

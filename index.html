@@ -7,38 +7,56 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt" />
+    <link rel="alternate" type="text/plain" href="/llms.txt" />
     <!-- Title, description, canonical, Open Graph, Twitter and JSON-LD are
          generated per route by vite-plugins/seo.ts. -->
     <!--seo:head-->
     <!--/seo:head-->
-    <script>
-      // Resolve the colour scheme before first paint. Without this, a reader who
-      // prefers dark gets a white flash while React mounts, because the tokens in
-      // index.css default to light. useTheme re-applies the same value on mount.
-      ;(function () {
-        try {
-          var stored = localStorage.getItem('theme')
-          var dark =
-            stored === 'dark' || stored === 'light'
-              ? stored === 'dark'
-              : matchMedia('(prefers-color-scheme: dark)').matches
-          document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light')
-        } catch (error) {
-          /* Private mode can throw on localStorage; light is a fine fallback. */
+    <meta name="color-scheme" content="dark" />
+    <!-- First paint is the night sky with a quiet boot wordmark, not unstyled fallback copy:
+         the prerendered body is for crawlers and stays hidden until the app module has rendered. -->
+    <style>
+      html {
+        background: #03050b; /* quality-ignore: tokens/ad-hoc-color first-paint fallback mirrors --color-sky before theme CSS loads */
+      }
+      html:not(.app-ready) #root > :not(#boot) {
+        display: none;
+      }
+      #boot {
+        position: fixed;
+        inset: 0;
+        display: none;
+        place-items: center;
+        background: #03050b; /* quality-ignore: tokens/ad-hoc-color first-paint fallback mirrors --color-sky before theme CSS loads */
+        color: #f4f1ea; /* quality-ignore: tokens/ad-hoc-color first-paint fallback mirrors --color-ink before theme CSS loads */
+        font-family: Archivo, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font-size: 15px;
+        font-weight: 600;
+        font-stretch: 125%;
+        letter-spacing: 0.02em;
+      }
+      html:not(.app-ready) #boot {
+        display: grid;
+      }
+    </style>
+    <noscript>
+      <style>
+        #root > main[data-prerender] {
+          display: block !important;
         }
-      })()
-    </script>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&display=swap"
-      rel="stylesheet"
-    />
+        #boot {
+          display: none !important;
+        }
+      </style>
+    </noscript>
+    <link rel="preload" href="/fonts/Archivo-wdth.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body>
     <!-- Static fallback for crawlers that do not run JS; React replaces it on mount. -->
-    <div id="root"><!--seo:body--><!--/seo:body--></div>
+    <div id="root">
+      <div id="boot" aria-hidden="true">Facundo Presa</div>
+      <!--seo:body--><!--/seo:body-->
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

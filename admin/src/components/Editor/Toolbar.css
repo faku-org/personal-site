@@ -9,11 +9,11 @@
   gap: 0.25rem;
   height: var(--toolbar-height);
   padding: 0 0.75rem;
-  background: rgba(255, 255, 255, 0.03);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: var(--wash-2);
+  border-bottom: 1px solid var(--line);
   position: sticky;
   top: 0;
-  z-index: 10;
+  z-index: var(--layer-toolbar);
   flex-shrink: 0;
 }
 
@@ -27,7 +27,7 @@
   font-family: var(--font-stack);
   font-size: 0.78rem;
   font-weight: 600;
-  color: rgba(232, 244, 248, 0.65);
+  color: var(--ink-2);
   background: transparent;
   border: 1px solid transparent;
   border-radius: 6px;
@@ -38,23 +38,23 @@
 }
 
 .toolbar__btn:hover {
-  background: rgba(255, 255, 255, 0.05);
-  color: #e8f4f8;
+  background: var(--wash-3);
+  color: var(--ink);
 }
 
 .toolbar__btn:active {
-  background: rgba(14, 165, 233, 0.12);
+  background: var(--accent-soft);
 }
 
 .toolbar__btn code {
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-family: var(--font-mono);
   font-size: 0.72rem;
 }
 
 .toolbar__sep {
   width: 1px;
   height: 20px;
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--line);
   margin: 0 0.25rem;
   flex-shrink: 0;
 }

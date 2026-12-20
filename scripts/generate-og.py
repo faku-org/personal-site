@@ -37,7 +37,9 @@ def font(name: str, size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(str(FONTS / name), size)
 
 
-def tracked(draw: ImageDraw.ImageDraw, xy: tuple[int, int], text: str, f, fill, spacing: int) -> None:
+def tracked(
+    draw: ImageDraw.ImageDraw, xy: tuple[int, int], text: str, f, fill, spacing: int
+) -> None:
     x, y = xy
     for ch in text:
         draw.text((x, y), ch, font=f, fill=fill)
@@ -51,7 +53,9 @@ def card() -> Image.Image:
     d.rectangle([W - BAND, 0, W, H], fill=ACCENT)
 
     # Top row: label over a hairline
-    tracked(d, (MARGIN, 56), "PORTFOLIO  /  URUGUAY", font("consola.ttf", 22), INK_MUTED, 3)
+    tracked(
+        d, (MARGIN, 56), "PORTFOLIO  /  URUGUAY", font("consola.ttf", 22), INK_MUTED, 3
+    )
     d.line([(MARGIN, 104), (W - BAND - MARGIN, 104)], fill=INK, width=2)
 
     # Name, set tight
@@ -61,14 +65,29 @@ def card() -> Image.Image:
 
     # The one accent square the site uses as ornament, scaled up
     presa_w = d.textlength("Presa", font=name)
-    d.rectangle([MARGIN - 6 + presa_w + 20, 288 + 137, MARGIN - 6 + presa_w + 20 + 30, 288 + 137 + 30], fill=ACCENT)
+    d.rectangle(
+        [
+            MARGIN - 6 + presa_w + 20,
+            288 + 137,
+            MARGIN - 6 + presa_w + 20 + 30,
+            288 + 137 + 30,
+        ],
+        fill=ACCENT,
+    )
 
     # Footer row: hairline, tagline, domain
     d.line([(MARGIN, 540), (W - BAND - MARGIN, 540)], fill=INK, width=2)
-    d.text((MARGIN, 562), "Entrepreneur  ·  Design  ·  Programming", font=font("arial.ttf", 30), fill=INK)
+    d.text(
+        (MARGIN, 562), "Developer  ·  Designer", font=font("arial.ttf", 30), fill=INK
+    )
     domain = "facupresa.com"
     f = font("consola.ttf", 30)
-    d.text((W - BAND - MARGIN - d.textlength(domain, font=f), 562), domain, font=f, fill=ACCENT_TEXT)
+    d.text(
+        (W - BAND - MARGIN - d.textlength(domain, font=f), 562),
+        domain,
+        font=f,
+        fill=ACCENT_TEXT,
+    )
 
     return img
 
@@ -88,7 +107,13 @@ def main() -> None:
     card().save(PUBLIC / "og.png", optimize=True)
     for name, img in icons().items():
         img.save(PUBLIC / name, optimize=True)
-    for name in ["og.png", "favicon-48.png", "icon-192.png", "icon-512.png", "apple-touch-icon.png"]:
+    for name in [
+        "og.png",
+        "favicon-48.png",
+        "icon-192.png",
+        "icon-512.png",
+        "apple-touch-icon.png",
+    ]:
         print(f"{name}: {(PUBLIC / name).stat().st_size / 1024:.1f} KB")
 
 

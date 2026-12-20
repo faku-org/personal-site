@@ -1,0 +1,94 @@
+/* ─── System map labels (placed by MapLabels from the controller layout, on resize only) ───
+   Body name over what the stop is; the current stop is ink, the hovered one too. Over the sky
+   they read through weight and a tight dark shadow, never a box. */
+
+.map-labels {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-content);
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-layout) var(--ease-out);
+}
+
+.map-labels[data-on='true'] {
+  opacity: 1;
+}
+
+.map-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  white-space: nowrap;
+  text-shadow:
+    0 0 2px color-mix(in srgb, var(--color-sky) 90%, transparent),
+    0 1px 6px color-mix(in srgb, var(--color-sky) 80%, transparent);
+  transition: opacity var(--dur-layout) var(--ease-out);
+}
+
+.map-label[data-on='false'] {
+  display: none;
+}
+
+/* Luna's label fades in with its disc when Earth or Luna is hovered, focused or current. */
+.map-label[data-far] {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--dur-layout) var(--ease-out),
+    visibility 0s var(--dur-layout);
+}
+
+.map-label__body {
+  font-size: var(--text-caption);
+  line-height: 16px;
+  font-weight: 600;
+  font-stretch: 108%;
+  color: var(--color-ink-2);
+  transition: color var(--dur-press) var(--ease-out);
+}
+
+.map-label__what {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--color-ink-3);
+  transition: color var(--dur-press) var(--ease-out);
+}
+
+.map-label:is([data-current], [data-hover]) .map-label__body {
+  color: var(--color-ink);
+}
+
+.map-label[data-current] .map-label__body {
+  font-weight: 700;
+}
+
+.map-label:is([data-current], [data-hover]) .map-label__what {
+  color: var(--color-ink-2);
+}
+
+/* ─── Fallback note ─── */
+
+.space-note {
+  position: absolute;
+  left: 50%;
+  bottom: 32px;
+  translate: -50% 0;
+  max-width: min(460px, calc(100vw - 32px));
+  text-align: center;
+  font-size: var(--text-caption);
+  color: var(--color-ink-2);
+  z-index: var(--z-scrim);
+}
+
+.space-note__link {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--color-line-strong);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}

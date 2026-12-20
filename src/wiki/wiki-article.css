@@ -1,0 +1,181 @@
+/* ─── Wiki article: header, lede, facts, entries and footer ─── */
+
+/* ─── Article ─── */
+
+.wiki__article {
+  min-width: 0;
+  width: min(760px, 100% - var(--aside-reserve) - var(--rail-reserve));
+  margin-left: max((100% - 760px) / 2, var(--aside-reserve));
+  animation: section-in var(--dur-section) var(--ease-out);
+}
+
+.wiki__head {
+  margin-bottom: 28px;
+}
+
+.wiki__eyebrow {
+  font-size: var(--text-caption);
+  font-weight: 580;
+  font-stretch: 112%;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-2);
+}
+
+.wiki__title {
+  margin-top: 8px;
+  font-size: clamp(38px, 5vw, 56px);
+  line-height: 1.04;
+  font-weight: 420;
+  font-stretch: 118%;
+  letter-spacing: -0.012em;
+  color: var(--color-ink);
+}
+
+.wiki__title:focus,
+.wiki__title:focus-visible {
+  outline: none;
+}
+
+.wiki__title-sub {
+  font-weight: 360;
+  color: var(--color-ink-2);
+}
+
+.wiki__lead {
+  margin-top: 14px;
+  max-width: 48ch;
+  font-size: var(--text-lead);
+  line-height: var(--text-lead--line-height);
+  font-weight: 420;
+  color: var(--color-ink);
+  text-wrap: pretty;
+}
+
+/* Photo at full column width (true 16:9, framed by a hairline), facts under it. */
+.wiki__lede {
+  display: grid;
+  gap: 24px;
+  margin-bottom: 32px;
+}
+
+.wiki__figure {
+  margin: 0;
+}
+
+.wiki__photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border: var(--stroke-hair) solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--photo-ground);
+}
+
+.wiki__figure figcaption {
+  margin-top: 8px;
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  color: var(--color-ink-3);
+}
+
+.wiki__section {
+  margin-top: 32px;
+}
+
+.wiki__lede .wiki__section {
+  margin-top: 0;
+}
+
+.wiki__h2 {
+  font-size: var(--text-caption);
+  font-weight: 620;
+  font-stretch: 114%;
+  letter-spacing: 0.02em;
+  color: var(--color-ink-2);
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: var(--stroke-hair) solid var(--color-line);
+}
+
+.wiki__h3 {
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+  font-weight: 460;
+  font-stretch: 112%;
+  letter-spacing: -0.005em;
+  color: var(--color-ink);
+}
+
+.wiki__h4 {
+  font-size: var(--text-caption);
+  font-weight: 620;
+  color: var(--color-ink-2);
+  margin-bottom: 8px;
+}
+
+.wiki__p {
+  font-size: var(--text-read);
+  line-height: var(--text-read--line-height);
+  color: var(--color-ink-2);
+  max-width: 68ch;
+  text-wrap: pretty;
+}
+
+.wiki__p + .wiki__p {
+  margin-top: 12px;
+}
+
+.wiki__p--lead {
+  color: var(--color-ink);
+}
+
+.wiki__orgs {
+  display: grid;
+  gap: 4px;
+}
+
+.wiki__link {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--color-line-strong);
+  text-underline-offset: 3px;
+}
+
+.wiki__link:hover {
+  text-decoration-color: var(--color-ink);
+}
+
+/* Facts: one joined row of cells under the photo (two columns on the phone), outer corners rounded. */
+.wiki__facts {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr));
+  margin: 0;
+  border-radius: var(--radius-control);
+  --glass: 0.32;
+}
+
+.wiki__facts > div {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 10px 12px;
+}
+
+.wiki__facts > div + div {
+  border-left: var(--stroke-hair) solid var(--color-line);
+}
+
+.wiki__facts dt {
+  font-size: var(--text-caption);
+  color: var(--color-ink-3);
+}
+
+.wiki__facts dd {
+  margin: 0;
+  font-size: var(--text-ui);
+  line-height: var(--text-ui--line-height);
+  color: var(--color-ink);
+  text-wrap: pretty;
+}

@@ -1,0 +1,214 @@
+/* ─── Blog: index and post, over the calm sky ─── */
+
+.blog,
+.post {
+  width: min(760px, calc(100vw - 48px));
+  margin: 0 auto;
+  padding: 112px 0 96px;
+}
+
+/* ─── Index ─── */
+
+.blog {
+  display: grid;
+  gap: 32px;
+}
+
+.blog__head {
+  display: grid;
+  gap: 10px;
+}
+
+.blog__title {
+  font-size: var(--text-hero);
+  line-height: var(--text-hero--line-height);
+  font-weight: 360;
+  font-stretch: 122%;
+  letter-spacing: -0.015em;
+}
+
+.blog__subtitle {
+  font-size: var(--text-lead);
+  line-height: var(--text-lead--line-height);
+  color: var(--color-ink-2);
+}
+
+.blog-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.blog-search {
+  --r: var(--radius-control);
+  --glass: 0.36;
+  flex: 1 1 260px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-control);
+  color: var(--color-ink-3);
+}
+
+.blog-search:focus-within {
+  --glass: 0.8;
+  color: var(--color-ink);
+}
+
+.blog-search__input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--text-body);
+}
+
+.blog-search__input::placeholder {
+  color: var(--color-ink-3);
+}
+
+.blog-search__input:focus-visible {
+  outline: none;
+}
+
+.blog-search:has(:focus-visible) {
+  outline: var(--stroke-focus) solid var(--color-ink);
+  outline-offset: 3px;
+}
+
+.blog-select {
+  --r: var(--radius-control);
+  --glass: 0.36;
+  min-height: 44px;
+  padding: 0 34px 0 14px;
+  border: var(--stroke-hair) solid var(--color-line-strong);
+  border-radius: var(--radius-control);
+  background: transparent
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23c8c5be' stroke-width='1.5' stroke-linecap='round' viewBox='0 0 12 12'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E")
+    no-repeat right 12px center;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--text-ui);
+  appearance: none;
+}
+
+.blog-select:hover {
+  border-color: var(--color-ink-2);
+}
+
+.blog-select option {
+  background: var(--color-sky);
+  color: var(--color-ink);
+}
+
+/* The select carries a real border (the mask recipe cannot paint around a native control). */
+.blog-select.glass::before,
+.blog-select.glass::after {
+  display: none;
+}
+
+.blog-filters__tags {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.blog-filters__count {
+  flex-basis: 100%;
+  padding-top: 8px;
+  font-size: var(--text-caption);
+  color: var(--color-ink-3);
+}
+
+.blog-empty {
+  padding: 24px;
+  border: var(--stroke-hair) dashed var(--color-line-strong);
+  border-radius: var(--radius-control);
+  color: var(--color-ink-2);
+}
+
+.blog-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  border-radius: var(--radius-control);
+  --glass: 0.32;
+}
+
+.blog-list > li + li {
+  border-top: var(--stroke-hair) solid var(--color-line);
+}
+
+.blog-row {
+  --r: var(--radius-control);
+  --glass: 0;
+  display: grid;
+  gap: 8px;
+  padding: 18px 20px;
+  border-radius: 0;
+  color: var(--color-ink);
+}
+
+.blog-list > li:first-child .blog-row {
+  border-radius: calc(var(--radius-control) - var(--stroke-hair))
+    calc(var(--radius-control) - var(--stroke-hair)) 0 0;
+}
+
+.blog-list > li:last-child .blog-row {
+  border-radius: 0 0 calc(var(--radius-control) - var(--stroke-hair))
+    calc(var(--radius-control) - var(--stroke-hair));
+}
+
+.blog-list > li:only-child .blog-row {
+  border-radius: calc(var(--radius-control) - var(--stroke-hair));
+}
+
+.blog-row:hover,
+.blog-row:focus-visible {
+  --glass: 0.5;
+}
+
+.blog-row__meta {
+  display: flex;
+  gap: 8px;
+  font-size: var(--text-caption);
+  color: var(--color-ink-3);
+}
+
+.blog-row__title {
+  font-size: 26px;
+  line-height: 32px;
+  font-weight: 460;
+  font-stretch: 112%;
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+}
+
+.blog-row__desc {
+  max-width: 60ch;
+  color: var(--color-ink-2);
+  text-wrap: pretty;
+}
+
+.blog-row__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.blog-row__cover {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  object-fit: cover;
+  border-radius: var(--radius-control);
+  margin: 0 0 20px 18px;
+}

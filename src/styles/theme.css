@@ -1,0 +1,346 @@
+/* ─── Night glass: the site's visual language ───────────────────────────
+   Tokens and shared recipes for every route. Spec: DESIGN.md (root).
+   The UI lives on the sky: type, spacing and hairline glass strokes. No
+   filled backgrounds on controls, panels or modals; no glow. Blur only frosts
+   what sits behind a button (--btn-blur) and the soft travel/route cards.
+   The controls (buttons, links, menu, status, tags) are in controls.css.
+   ───────────────────────────────────────────────────────────────────────── */
+
+@import 'tailwindcss';
+@import './controls.css';
+
+@font-face {
+  font-family: 'Archivo';
+  src: url('/fonts/Archivo-wdth.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Archivo';
+  src: url('/fonts/Archivo-wdth-italic.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('/fonts/JetBrainsMono-wght.woff2') format('woff2-variations');
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  /* Only the roles below exist: no stock palette. */
+  --color-*: initial;
+
+  /* Colour roles. Ratios are text over --color-sky (#03050b); over the scene they are measured, see DESIGN.md. */
+  --color-sky: #03050b; /* the canvas: night behind everything */
+  --color-ink: #f4f1ea; /* starlight. 18.1:1 */
+  --color-ink-2: #c8c5be; /* secondary text. 11.8:1 */
+  --color-ink-3: #9a978f; /* tertiary, meta and captions. 7.0:1 */
+  --color-line: rgb(244 241 234 / 0.2); /* hairline, decorative (non-text) */
+  --color-line-strong: rgb(
+    244 241 234 / 0.48
+  ); /* control outline, 4.5:1 against sky (non-text, ≥ 3:1) */
+  --color-glint: rgb(255 255 255 / 0.92); /* specular highlight on a glass stroke */
+  --color-shade: rgb(0 0 0 / 0.45); /* edge darkening just inside a glass stroke */
+  --color-live: #8fe0b4; /* status: live. 13.1:1 */
+  --color-building: #f0c97e; /* status: in progress. 13.0:1 */
+  --color-danger: #ff9d92; /* destructive and errors. 10.2:1 */
+
+  /* Type: one family (Archivo, width + weight axes), mono only for code. */
+  --font-sans: 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', monospace;
+
+  --text-caption: 13px;
+  --text-caption--line-height: 18px;
+  --text-ui: 14px;
+  --text-ui--line-height: 20px;
+  --text-body: 15px;
+  --text-body--line-height: 24px;
+  --text-read: 17px;
+  --text-read--line-height: 28px;
+  --text-lead: 19px;
+  --text-lead--line-height: 28px;
+  --text-title: 28px;
+  --text-title--line-height: 34px;
+  --text-display: 44px;
+  --text-display--line-height: 48px;
+  --text-hero: 64px;
+  --text-hero--line-height: 66px;
+
+  /* 4 px grid (Tailwind's spacing scale is 4 px). */
+  --spacing: 4px;
+
+  /* Radius ladder: concentric (panel 20 − padding 12 = control 8). */
+  --radius-control: 8px;
+  --radius-panel: 20px;
+  --radius-round: 999px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-glass: cubic-bezier(0.45, 0, 0.15, 1);
+}
+
+:root {
+  /* Strokes */
+  --stroke-hair: 1px;
+  --stroke-glass: 1.25px;
+  --btn-blur: 10px;
+  --stroke-focus: 2px;
+
+  /* Durations (house: 120 press, 180 panel, 240 layout, 200 section) */
+  --dur-press: 120ms;
+  --dur-panel: 180ms;
+  --dur-layout: 240ms;
+  --dur-section: 200ms;
+  --dur-halo-turn: 28s;
+  --press: 0.98;
+
+  /* The scene's light comes from the upper right on every framed body (Sun to the right of the camera). */
+  --light-angle: 50deg;
+
+  /* Named layers. Map: scene, scrims, halo, UI, panel, overlay, dialog. Reading pages: the
+     starfield is the scene, the article sits one step up, the top veil is a scrim and the
+     chrome (top bar, back-to-top, fixed indexes) sits above it. --z-under puts a decoration
+     behind its own element's content, inside an isolated stack. */
+  --z-under: -1;
+  --z-scene: 0;
+  --z-content: 1;
+  --z-scrim: 2;
+  --z-chrome: 3;
+  --z-halo: 5;
+  --z-ui: 10;
+  --z-panel: 20;
+  --z-overlay: 30;
+  --z-dialog: 40;
+
+  --hit: 36px;
+
+  /* Frost recipes: buttons blur the scene (DESIGN.md section 1); the reading veil steps its blur
+     toward the top. Kept as tokens so blur strength is named once. */
+  --btn-frost: blur(var(--btn-blur)) saturate(120%);
+  --veil-frost-1: blur(1.5px);
+  --veil-frost-2: blur(3px);
+  --veil-frost-3: blur(6px);
+  --veil-frost-4: blur(12px);
+
+  /* Solid mask layer and the horizontal fade used by the dock and the phone tab strip. */
+  --mask-solid: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%23000'/%3E%3C/svg%3E");
+  --fade-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23000' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+
+  /* Edge line fades (panel, dock) and the reading pages' veil, horizon and shade. */
+  --edge-line-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='0.14' stop-color='%23fff' stop-opacity='0.62'/%3E%3Cstop offset='0.46' stop-color='%23fff' stop-opacity='0.22'/%3E%3Cstop offset='0.8' stop-color='%23fff' stop-opacity='0.14'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --edge-line-dark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='0'/%3E%3Cstop offset='0.14' stop-color='%23000' stop-opacity='0.45'/%3E%3Cstop offset='0.8' stop-color='%23000' stop-opacity='0.2'/%3E%3Cstop offset='1' stop-color='%23000' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --veil-sky: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2303050b' stop-opacity='0.84'/%3E%3Cstop offset='0.45' stop-color='%2303050b' stop-opacity='0.6'/%3E%3Cstop offset='0.78' stop-color='%2303050b' stop-opacity='0.22'/%3E%3Cstop offset='1' stop-color='%2303050b' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --veil-sky-phone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2303050b' stop-opacity='0.92'/%3E%3Cstop offset='0.76' stop-color='%2303050b' stop-opacity='0.9'/%3E%3Cstop offset='0.9' stop-color='%2303050b' stop-opacity='0.4'/%3E%3Cstop offset='1' stop-color='%2303050b' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --veil-mask-1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.5' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23000' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --veil-mask-2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.34' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.72' stop-color='%23000' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --veil-mask-3: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.18' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.48' stop-color='%23000' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --veil-mask-4: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.26' stop-color='%23000' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --veil-mask-phone-1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.78' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='1' stop-color='%23000' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --veil-mask-phone-2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.64' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.9' stop-color='%23000' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --veil-mask-phone-3: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.5' stop-color='%23000' stop-opacity='1'/%3E%3Cstop offset='0.78' stop-color='%23000' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --wiki-ground: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='1' x2='0' y2='0'%3E%3Cstop offset='0' stop-color='%2303050b' stop-opacity='1'/%3E%3Cstop offset='0.12' stop-color='%2303050b' stop-opacity='1'/%3E%3Cstop offset='0.42' stop-color='%2303050b' stop-opacity='0.92'/%3E%3Cstop offset='0.74' stop-color='%2303050b' stop-opacity='0.55'/%3E%3Cstop offset='1' stop-color='%2303050b' stop-opacity='0'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --wiki-shade-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%2303050b' stop-opacity='0.94'/%3E%3Cstop offset='0.5' stop-color='%2303050b' stop-opacity='0.88'/%3E%3Cstop offset='0.76' stop-color='%2303050b' stop-opacity='0.62'/%3E%3Cstop offset='1' stop-color='%2303050b' stop-opacity='0.1'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --wiki-shade-y: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2303050b' stop-opacity='0.9'/%3E%3Cstop offset='0.2' stop-color='%2303050b' stop-opacity='0'/%3E%3Cstop offset='0.72' stop-color='%2303050b' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%2303050b' stop-opacity='0.86'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+  --wiki-shade-phone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 1 1'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2303050b' stop-opacity='0.92'/%3E%3Cstop offset='0.22' stop-color='%2303050b' stop-opacity='0.8'/%3E%3Cstop offset='1' stop-color='%2303050b' stop-opacity='0.78'/%3E%3C/linearGradient%3E%3Crect width='1' height='1' fill='url(%23g)'/%3E%3C/svg%3E");
+
+  /* Photo placeholder on the wiki while the poster loads. */
+  --photo-ground: #05070f;
+
+  /* The reading pages' still starfield (Starfield.tsx): a faint galaxy band and three star tints. */
+  --starfield-sky: var(--color-sky);
+  --starfield-band: #7884aa;
+  --starfield-star: var(--color-ink);
+  --starfield-warm: #ffe2c4;
+  --starfield-cool: #c8d6ff;
+
+  color-scheme: dark;
+  background: var(--color-sky);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  font-synthesis: none;
+  font-optical-sizing: auto;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --hit: 44px;
+  }
+}
+
+@layer base {
+  body {
+    min-height: 100dvh;
+    min-width: 320px;
+    background: var(--color-sky);
+    overflow-wrap: break-word;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  :focus-visible {
+    outline: var(--stroke-focus) solid var(--color-ink);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background: var(--color-ink);
+    color: var(--color-sky);
+  }
+
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* ─── Recipes ─────────────────────────────────────────────────────────── */
+
+@layer components {
+  /* Glass stroke: a hairline ring with a specular highlight toward the light and slight edge darkening.
+     Painted on ::before with a mask, so the element itself has no fill. Set --glass (0..1) for strength. */
+  .glass {
+    position: relative;
+    isolation: isolate;
+    --glass: 0.55;
+  }
+
+  .glass::before,
+  .glass::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  .glass::before {
+    padding: var(--stroke-hair);
+    background: conic-gradient(
+        from var(--light-angle),
+        rgb(255 255 255 / calc(var(--glass) * 1.5)) 0deg,
+        rgb(255 255 255 / calc(var(--glass) * 0.42)) 40deg,
+        rgb(255 255 255 / calc(var(--glass) * 0.3)) 140deg,
+        rgb(255 255 255 / calc(var(--glass) * 0.62)) 180deg,
+        rgb(255 255 255 / calc(var(--glass) * 0.3)) 220deg,
+        rgb(255 255 255 / calc(var(--glass) * 0.42)) 320deg,
+        rgb(255 255 255 / calc(var(--glass) * 1.5)) 360deg
+      )
+      border-box;
+    mask:
+      var(--mask-solid) center / 100% 100% no-repeat content-box exclude,
+      var(--mask-solid) center / 100% 100% no-repeat;
+    transition: opacity var(--dur-press) var(--ease-out);
+  }
+
+  /* Edge darkening: one dark hairline just inside the bright one (refraction at the glass edge). */
+  .glass::after {
+    inset: var(--stroke-hair);
+    border-radius: calc(var(--r, var(--radius-control)) - var(--stroke-hair));
+    box-shadow: inset 0 0 0 var(--stroke-hair) var(--color-shade);
+    opacity: min(1, calc(var(--glass) * 2));
+  }
+
+  /* A button's glass edge is one uniform hairline (no specular arc: on a small control the arc read
+     as an uneven border). --glass still sets its strength per state. The rest of .btn is in controls.css. */
+  .btn.glass::before {
+    background: rgb(255 255 255 / calc(var(--glass) * 0.8)) border-box;
+  }
+
+  /* Edge line: the one glass line that bounds a panel or dock on its open side. */
+  .edge-line::before,
+  .edge-line::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    pointer-events: none;
+  }
+  .edge-line::before {
+    left: 0;
+    width: var(--stroke-hair);
+    background: var(--edge-line-light) center / 100% 100% no-repeat;
+  }
+  .edge-line::after {
+    left: var(--stroke-hair);
+    width: var(--stroke-hair);
+    background: var(--edge-line-dark) center / 100% 100% no-repeat;
+  }
+
+  /* Section change: a fade, never an instant swap. */
+  .section-in {
+    animation: section-in var(--dur-section) var(--ease-out);
+  }
+}
+
+@keyframes section-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .section-in {
+    animation-name: fade-in;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --color-ink-2: #e2dfd8;
+    --color-ink-3: #c8c5be;
+    --color-line: rgb(244 241 234 / 0.45);
+  }
+}
+
+@media (forced-colors: active) {
+  .glass::before,
+  .glass::after {
+    display: none;
+  }
+  .glass {
+    border: 1px solid CanvasText;
+  }
+}
