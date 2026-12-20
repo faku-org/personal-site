@@ -1,11 +1,11 @@
 // Per-frame render orchestration: scene passes, blend, haze, bloom, composite and body silhouette.
 import type * as V from 'vgpu'
 import { CLEAR, FTL_EDGE_START } from './renderer-const'
-import { LOOK, blackbodyRGB, mapLook } from './renderer-look'
+import { LOOK, mapLook } from './renderer-look'
 import { drawMapScene } from './renderer-map'
 import { computeScene, drawScene, spanOf } from './renderer-scene'
 import type { RendererState } from './renderer-state'
-import { PULSAR_K, type RenderState, type SceneId } from './renderer-types'
+import type { RenderState, SceneId } from './renderer-types'
 import { updateScene } from './renderer-update'
 
 type Look = (typeof LOOK)[SceneId]
@@ -27,12 +27,6 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 /** The look a scene id has this frame: the map's already carries the focused body's (by its weight). */
 function lookOf(st: RenderState, id: SceneId): Look {
   return id === 'map' ? mapLook(st.map?.focus) : LOOK[id]
-}
-
-/** The scene whose light colours the veil: the focused body once the map is mostly its view. */
-function lightId(st: RenderState, id: SceneId): SceneId {
-  const f = id === 'map' ? st.map?.focus : undefined
-  return f && f.w > 0.5 && f.id in LOOK ? (f.id as SceneId) : id
 }
 
 function drawSceneInto(
@@ -105,13 +99,6 @@ function runBloom(c: FrameCtx) {
   return bloomMix
 }
 
-function lightTint(st: RenderState, domId: SceneId, dominant: Look) {
-  if (domId === 'pulsar') {
-    return blackbodyRGB(st.pulsar?.tempK ?? st.starK ?? PULSAR_K)
-  }
-  return dominant.tint
-}
-
 function glareState(c: FrameCtx) {
   const { s, st, la, lb, m, aspect } = c
   const ga = s.cameras.glareFor(st, st.a, aspect)
@@ -122,8 +109,7 @@ function glareState(c: FrameCtx) {
   const veil = (la.veil * wa + lb.veil * wb) * s.cfg.veilGain
   const burst = (la.burst * wa + lb.burst * wb) * s.cfg.veilGain
   const dominant = m < 0.5 ? la : lb
-  const domId = lightId(st, m < 0.5 ? st.a : (st.b ?? st.a))
-  const tint = lightTint(st, domId, dominant)
+  const tint = dominant.tint
   return {
     glare: [gpos[0], gpos[1], veil, burst],
     glareTint: [...tint, dominant.spike * s.cfg.veilGain],

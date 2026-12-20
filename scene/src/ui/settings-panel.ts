@@ -64,15 +64,6 @@ interface SceneControls {
   note: HTMLElement
 }
 
-interface PulsarControls {
-  temp: RangeControl
-  tiltX: RangeControl
-  tiltY: RangeControl
-  period: RangeControl
-  disk: ReturnType<typeof checkbox>
-  diskI: RangeControl
-}
-
 interface PanelRefs {
   store: SettingsStore
   resolved: () => Resolved
@@ -83,7 +74,6 @@ interface PanelRefs {
   motion: MotionControls
   sound: SoundControls
   scene: SceneControls
-  pulsar: PulsarControls
   exp?: RangeControl
   dialog: HTMLElement
   root: HTMLElement
@@ -157,69 +147,6 @@ function buildScene(store: SettingsStore) {
   return { el: group.el, inputs: group.inputs, note }
 }
 
-function presetButton(label: string, k: number, store: SettingsStore, temp: RangeControl) {
-  const b = h('button', { type: 'button', text: label })
-  b.addEventListener('click', () => {
-    store.update({ pulsar: { tempK: k } })
-    temp.set(k)
-  })
-  return b
-}
-
-function buildPulsar(store: SettingsStore) {
-  const pulsar = h(
-    'fieldset',
-    { class: 'group', id: 'pulsar-group' },
-    h('legend', { text: 'Púlsar' }),
-  )
-  const temp = range(
-    'Temperatura',
-    { min: 3000, max: 60000, step: 500 },
-    (v) => `${Math.round(v)} K`,
-    (v) => `${Math.round(v)} kelvin`,
-    (v) => store.update({ pulsar: { tempK: Math.round(v) } }),
-  )
-  const presets = h(
-    'div',
-    { class: 'choices' },
-    presetButton('Azul', 54000, store, temp),
-    presetButton('Blanco', 10000, store, temp),
-    presetButton('Dorado', 5800, store, temp),
-    presetButton('Rojo', 3200, store, temp),
-  )
-  const tiltX = range(
-    'Eje X',
-    { min: -90, max: 90, step: 1 },
-    (v) => `${Math.round(v)}°`,
-    (v) => `${Math.round(v)} grados`,
-    (v) => store.update({ pulsar: { axisTiltX: v } }),
-  )
-  const tiltY = range(
-    'Eje Y',
-    { min: -90, max: 90, step: 1 },
-    (v) => `${Math.round(v)}°`,
-    (v) => `${Math.round(v)} grados`,
-    (v) => store.update({ pulsar: { axisTiltY: v } }),
-  )
-  const period = range(
-    'Periodo de rotación',
-    { min: 0.2, max: 4, step: 0.05 },
-    (v) => `${v.toFixed(2)} s`,
-    (v) => `${v.toFixed(2)} segundos por vuelta`,
-    (v) => store.update({ pulsar: { spinPeriod: v } }),
-  )
-  const disk = checkbox('Disco de acreción', (v) => store.update({ pulsar: { disk: v } }))
-  const diskI = range(
-    'Intensidad del disco',
-    { min: 0, max: 100, step: 5 },
-    (v) => `${v} %`,
-    (v) => `${v} por ciento`,
-    (v) => store.update({ pulsar: { diskIntensity: v } }),
-  )
-  pulsar.append(temp.el, presets, tiltX.el, tiltY.el, period.el, disk.el, diskI.el)
-  return { el: pulsar, temp, tiltX, tiltY, period, disk, diskI }
-}
-
 function buildDebug(debug?: DebugControls) {
   if (!debug) return {}
   const exp = range(
@@ -243,7 +170,6 @@ function buildFrame(sections: {
   quality: HTMLElement
   effects: HTMLElement
   motion: HTMLElement
-  pulsar: HTMLElement
   sound: HTMLElement
   scene: HTMLElement
   debugEl?: HTMLElement
@@ -273,7 +199,6 @@ function buildFrame(sections: {
       sections.quality,
       sections.effects,
       sections.motion,
-      sections.pulsar,
       sections.sound,
       sections.scene,
       ...(sections.debugEl ? [sections.debugEl] : []),
@@ -327,16 +252,6 @@ function syncScene(refs: PanelRefs, r: Resolved) {
       : 'Se muestra una imagen fija de la escena actual y se detiene el dibujo.'
 }
 
-function syncPulsar(refs: PanelRefs, s: Settings) {
-  refs.pulsar.temp.set(s.pulsar.tempK)
-  refs.pulsar.tiltX.set(s.pulsar.axisTiltX)
-  refs.pulsar.tiltY.set(s.pulsar.axisTiltY)
-  refs.pulsar.period.set(s.pulsar.spinPeriod)
-  refs.pulsar.disk.input.checked = s.pulsar.disk
-  refs.pulsar.diskI.set(s.pulsar.diskIntensity)
-  refs.pulsar.diskI.input.disabled = !s.pulsar.disk
-}
-
 function refreshControls(refs: PanelRefs) {
   const s = refs.store.get()
   const r = refs.resolved()
@@ -345,7 +260,6 @@ function refreshControls(refs: PanelRefs) {
   syncMotion(refs, s, r)
   syncSound(refs, s)
   syncScene(refs, r)
-  syncPulsar(refs, s)
   if (refs.debug && refs.exp) refs.exp.set(refs.debug.getExposureEv())
 }
 
@@ -438,13 +352,11 @@ export function createSettingsPanel(opts: PanelOptions) {
   const motion = buildMotion(store)
   const sound = buildSound(store)
   const scene = buildScene(store)
-  const pulsar = buildPulsar(store)
   const dbg = buildDebug(debug)
   const frame = buildFrame({
     quality: quality.el,
     effects: effects.el,
     motion: motion.el,
-    pulsar: pulsar.el,
     sound: sound.el,
     scene: scene.el,
     debugEl: dbg.el,
@@ -461,14 +373,6 @@ export function createSettingsPanel(opts: PanelOptions) {
     motion: { inputs: motion.inputs, note: motion.note, skip: motion.skip },
     sound: { on: sound.on, volume: sound.volume },
     scene: { inputs: scene.inputs, note: scene.note },
-    pulsar: {
-      temp: pulsar.temp,
-      tiltX: pulsar.tiltX,
-      tiltY: pulsar.tiltY,
-      period: pulsar.period,
-      disk: pulsar.disk,
-      diskI: pulsar.diskI,
-    },
     exp: dbg.exp,
     dialog,
     root,

@@ -1,5 +1,5 @@
 // Per-frame cameras of each scene, lens glare projection and body silhouette.
-import { PLANET_BODY, PLANET_DIST, PULSAR, SUN } from './camera-scenes'
+import { PLANET_BODY, PLANET_DIST, SUN } from './camera-scenes'
 import { orbitCamera, sceneBaseFov } from './camera-orbit'
 import { tanOf, type OrbitPose } from './camera-types'
 import { cross, dot, norm, type V3 } from './renderer-math'
@@ -102,10 +102,6 @@ function sunCamFor(st: RenderState) {
   return orbitCamera(orbitFor(st, 'sol') ?? { az: 0, el: 0, dist: SUN.dist })
 }
 
-function pulsarCamFor(st: RenderState) {
-  return orbitCamera(orbitFor(st, 'pulsar') ?? { az: 0, el: 0, dist: PULSAR.dist })
-}
-
 function ftlCamFor(st: RenderState) {
   const orb = orbitFor(st, 'ftl') ?? { az: 0, el: 0, dist: 0 }
   return orbitCamera({ az: orb.az, el: orb.el, dist: 0 }, false)
@@ -140,13 +136,13 @@ function projectUv(
 }
 
 /**
- * Where the map frame's lens glare sits: the focused star on screen (the pulsar, else the Sun), seen
+ * Where the map frame's lens glare sits: the Sun on screen, seen
  * through the map camera. Its veil is weighted by the focus look, so it only shows in a star's view.
  */
 function mapGlare(st: RenderState): [number, number] | null {
   const m = st.map
   if (!m) return null
-  const star = m.bodies.find((b) => b.id === (m.focus?.id === 'pulsar' ? 'pulsar' : 'sol'))
+  const star = m.bodies.find((b) => b.id === 'sol')
   if (!star || !star.visible) return null
   return [star.x / m.w, star.y / m.h]
 }
@@ -160,7 +156,7 @@ function glareFor(
   const { lx, ly } = lensOf(st)
   if (id === 'map') return mapGlare(st)
   const th = sceneTanHalf(id, st)
-  if (id === 'sol' || id === 'pulsar') {
+  if (id === 'sol') {
     // The body sits at the principal point (the free-area centre).
     return [(lx + 1) * 0.5, (1 - ly) * 0.5]
   }
@@ -192,11 +188,6 @@ function computeBodyScreen(
     const c = sunCamFor(st)
     return sphereScreen(c.pos, c.fwd, c.right, c.up, 1, tanHalf, cssW, cssH, lx, ly)
   }
-  if (st.a === 'pulsar') {
-    const robs = 1 / Math.sqrt(1 - 0.42)
-    const c = pulsarCamFor(st)
-    return sphereScreen(c.pos, c.fwd, c.right, c.up, robs, tanHalf, cssW, cssH, lx, ly)
-  }
   if (st.a === 'tierra') {
     const c = ec(st)
     return sphereScreen(c.pos, c.fwd, c.right, c.up, 1, tanHalf, cssW, cssH, lx, ly)
@@ -211,7 +202,6 @@ function computeBodyScreen(
 
 export interface CamerasApi {
   sunCamFor: (st: RenderState) => SceneCam
-  pulsarCamFor: (st: RenderState) => SceneCam
   earthCamFor: (st: RenderState) => EarthCam
   planetCamFor: (st: RenderState, body: number, id: SceneId) => SceneCam
   ftlCamFor: (st: RenderState) => SceneCam
@@ -226,7 +216,6 @@ export function createCameras(): CamerasApi {
   const ec = (st: RenderState) => earthCamFor(st, sunsetCache)
   return {
     sunCamFor: (st) => sunCamFor(st),
-    pulsarCamFor: (st) => pulsarCamFor(st),
     earthCamFor: ec,
     planetCamFor: (st, body, id) => planetCamFor(st, body, id),
     ftlCamFor: (st) => ftlCamFor(st),

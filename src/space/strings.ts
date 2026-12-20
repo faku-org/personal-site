@@ -54,6 +54,14 @@ export const s = {
     en: 'Each planet is part of what I do.',
   },
   goToStart: { es: 'Ir a la Tierra', en: 'Go to Earth' },
+  // The Sun's panel: Home and Contact side by side (Contact used to be the Pulsar's stop, #39).
+  sunSections: { es: 'Secciones del Sol', en: 'Sun sections' },
+  tabHome: { es: 'Inicio', en: 'Home' },
+  tabContact: { es: 'Contacto', en: 'Contact' },
+  contactLead: {
+    es: 'Para hablar conmigo alcanza un mail.',
+    en: 'To reach me, one email is enough.',
+  },
 
   // Introduction (first visit, re-opened from the route) and the boot cover.
   introLabel: { es: 'Introducción', en: 'Introduction' },
@@ -160,8 +168,8 @@ export const s = {
   },
   lensing: { es: 'Distorsión', en: 'Distortion' },
   lensingHelp: {
-    es: 'La luz que se curva en el borde de las atmósferas y alrededor del púlsar.',
-    en: 'Light bending at the edge of atmospheres and around the pulsar.',
+    es: 'La luz que se curva en el borde de las atmósferas.',
+    en: 'Light bending at the edge of atmospheres.',
   },
   particles: { es: 'Partículas', en: 'Particles' },
   particlesHelp: {

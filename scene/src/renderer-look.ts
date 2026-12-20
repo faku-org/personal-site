@@ -2,34 +2,6 @@
 import type { SceneId } from './renderer-types'
 import { norm, type V3 } from './renderer-math'
 
-// Same blackbody fit as common.wgsl (Helland, sRGB -> linear, max channel 1),
-// white-balanced to 6500 K. Used to tint the lens veil like the star.
-export function blackbodyRGB(kelvin: number): [number, number, number] {
-  const f = (k: number): [number, number, number] => {
-    const t = Math.min(Math.max(k, 1000), 40000) / 100
-    let r = 1,
-      g: number,
-      b = 1
-    if (t <= 66) {
-      g = 0.39008157 * Math.log(t) - 0.63184144
-      b = t <= 19 ? 0 : 0.54320679 * Math.log(t - 10) - 1.19625409
-    } else {
-      r = 1.29293619 * Math.pow(t - 60, -0.1332047592)
-      g = 1.12989086 * Math.pow(t - 60, -0.0755148492)
-    }
-    const lin = (c: number) => {
-      c = Math.min(Math.max(c, 0), 1)
-      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-    }
-    return [lin(r), lin(g), lin(b)]
-  }
-  const c = f(kelvin)
-  const w = f(6500)
-  const v = c.map((x, i) => x / Math.max(w[i]!, 1e-3))
-  const m = Math.max(...v)
-  return [v[0]! / m, v[1]! / m, v[2]! / m]
-}
-
 // Per-scene look: exposure (linear), bloom mix (energy-conserving), lens.
 export interface Look {
   tonemap: number // 0 = AgX, 1 = ACES fitted
@@ -54,17 +26,6 @@ export const LOOK: Record<SceneId, Look> = {
     spike: 0.07,
     tint: [1.0, 0.72, 0.4],
     veilR: 0.3,
-  },
-  pulsar: {
-    tonemap: 0,
-    exposure: 0.6,
-    bloom: 0.14,
-    saturation: 1.3,
-    veil: 0.14,
-    burst: 0.2,
-    spike: 0.08,
-    tint: [0.75, 0.85, 1.0],
-    veilR: 0.16,
   },
   tierra: {
     tonemap: 0,

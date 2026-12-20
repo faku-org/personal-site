@@ -8,7 +8,7 @@ export * from './travel-stories'
 // One stop per body. Every project lives on exactly one stop (tests/space.test.ts checks it).
 // Mapping decided on feat/astro-base (src/data/stops.ts), kept as is.
 
-export type StopKind = 'home' | 'projects' | 'blog' | 'roadmap' | 'contact'
+export type StopKind = 'home' | 'projects' | 'blog' | 'roadmap'
 
 export interface Stop {
   id: BodyId
@@ -117,22 +117,6 @@ export const stops: readonly Stop[] = [
       en: ['What comes next does not have a planet yet.'],
     },
   },
-  {
-    id: 'pulsar',
-    body: { es: 'Púlsar', en: 'Pulsar' },
-    title: { es: 'Contacto', en: 'Contact' },
-    kind: 'contact',
-    orgs: [],
-    projects: [],
-    travel: {
-      es: [
-        'Un púlsar repite la misma señal cada 1,25 segundos. Para hablar conmigo alcanza un mail.',
-      ],
-      en: [
-        'A pulsar repeats the same signal every 1.25 seconds. To reach me, one email is enough.',
-      ],
-    },
-  },
 ]
 
 export const stopById: Readonly<Record<BodyId, Stop>> = Object.fromEntries(
@@ -143,6 +127,20 @@ export const stopById: Readonly<Record<BodyId, Stop>> = Object.fromEntries(
 export const START_STOP: BodyId = 'tierra'
 
 export const isStopId = (v: string): v is BodyId => stops.some((s) => s.id === v)
+
+/** Stops that no longer exist. The Pulsar was the Contact stop (#39): Contact now lives on the Sun. */
+export const REMOVED_STOPS: readonly string[] = ['pulsar']
+/** Anchors that meant "the contact": the removed stops' links, `/#contact`, `/#contacto`. */
+const CONTACT_ANCHORS: ReadonlySet<string> = new Set([...REMOVED_STOPS, 'contact', 'contacto'])
+
+/**
+ * The stop a URL hash or wiki segment names, and whether it asked for the contact. A removed stop or a
+ * contact anchor lands on the Sun with the contact visible.
+ */
+export function resolveStop(v: string): { body: BodyId; contact: boolean } | null {
+  if (isStopId(v)) return { body: v, contact: false }
+  return CONTACT_ANCHORS.has(v) ? { body: 'sol', contact: true } : null
+}
 
 export function stopIndex(id: BodyId): number {
   return stops.findIndex((s) => s.id === id)

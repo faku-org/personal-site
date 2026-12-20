@@ -75,14 +75,42 @@ describe('system map 3D world', () => {
     }
   })
 
-  test('turning yaw 90 degrees spreads bodies off the Sun-Pulsar line', () => {
+  test('the inner planets read in the overview (Pulsar gone, #39)', () => {
+    // Sun-Earth and Earth-Mars well apart so their labels never touch, on a laptop and on a phone.
+    for (const [w, h, sunEarth, earthMars] of [
+      [1280, 800, 220, 100],
+      [390, 844, 140, 120],
+    ] as const) {
+      const map = projectMap(overviewCamera(w, h), w, h)
+      const at = (id: string) => map.bodies.find((b) => b.id === id)!
+      const gap = (a: string, b: string) => Math.hypot(at(a).x - at(b).x, at(a).y - at(b).y)
+      expect(gap('sol', 'tierra')).toBeGreaterThan(sunEarth)
+      expect(gap('tierra', 'marte')).toBeGreaterThan(earthMars)
+    }
+  })
+
+  test('the overview keeps bodies and labels out of the route column on a wide screen', () => {
+    for (const [w, h] of [
+      [1280, 800],
+      [1920, 1080],
+      [768, 1024],
+    ] as const) {
+      const map = projectMap(overviewCamera(w, h), w, h)
+      for (const b of map.layout.bodies) {
+        const inColumn = b.x - 32 < 336 && b.y + b.r + 32 > h - 380
+        expect(inColumn).toBe(false)
+      }
+    }
+  })
+
+  test('turning yaw 90 degrees spreads bodies off the Sun-Salto line', () => {
     const base = overviewCamera(1280, 800)
     const cam = { ...base, yaw: Math.PI / 2 }
     const map = projectMap(cam, 1280, 800)
     const sun = map.bodies.find((b) => b.id === 'sol')!
-    const pulsar = map.bodies.find((b) => b.id === 'pulsar')!
-    const dx = pulsar.x - sun.x
-    const dy = pulsar.y - sun.y
+    const salto = map.bodies.find((b) => b.id === 'salto')!
+    const dx = salto.x - sun.x
+    const dy = salto.y - sun.y
     const len = Math.hypot(dx, dy)
     let maxDist = 0
     for (const b of map.bodies) {
@@ -209,14 +237,12 @@ describe('map camera moves', () => {
     near(flyCameraAt(plan, 1), to)
   })
 
-  test('the pull-back starts exactly on the parked camera (off-plane pulsar included)', () => {
-    for (const id of ['jupiter', 'pulsar'] as const) {
+  test('the pull-back starts exactly on the parked camera', () => {
+    for (const id of ['jupiter', 'salto'] as const) {
       const parked = parkCameraDefault(id, 12.5, W, H, {}, 0.7)
       const home = mapBodyView(id, overview)
       const plan: FlyPlan = { from: parked, to: home, dur: flyDuration(parked, home), v0: 0 }
       near(flyCameraAt(plan, 0), parked)
-      // The target slides from the body's height to the ecliptic as the camera opens up.
-      expect(flyCameraAt(plan, 0.5).target[1]).toBeLessThanOrEqual(parked.target[1] + 1e-9)
       near(flyCameraAt(plan, 1), home)
     }
   })

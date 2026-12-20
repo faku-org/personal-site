@@ -6,7 +6,6 @@ import { sceneBaseFov, sceneDefaultOrbit } from './camera-orbit'
 // Radial extent that must fit inside the free area, in body radii.
 const SCENE_FIT_R: Record<string, number> = {
   sol: 1.85, // corona margin
-  pulsar: 1.35,
   tierra: 1.06,
   luna: 1.06,
   marte: 1.06,
@@ -75,32 +74,10 @@ export function computeView(
   return { lensX, lensY, fit }
 }
 
-export function zoomBounds(
-  id: string,
-  cssW: number,
-  cssH: number,
-  inset: ViewInsets,
-): { min: number; max: number } {
-  const fov = sceneBaseFov(id)
-  if (fov <= 0) return { min: 0, max: 0 }
-  const D0 = sceneDefaultOrbit(id, 0).dist
-  const max = 2.5 * D0
+export function zoomBounds(id: string): { min: number; max: number } {
   const closeMin = SCENE_CLOSE_MIN[id]
-  if (closeMin !== undefined) return { min: closeMin, max }
-  // Pulsar keeps its inset-aware framing floor.
-  const view = computeView(id, cssW, cssH, inset)
-  const fitR = SCENE_FIT_R[id] ?? 1
-  const H = Math.max(cssH, 1)
-  const W = Math.max(cssW, 1)
-  const left = Math.max(0, inset.left ?? 0)
-  const right = Math.max(0, inset.right ?? 0)
-  const bottom = Math.max(0, inset.bottom ?? 0)
-  const freeW = Math.max(1, W - left - right)
-  const freeH = Math.max(1, H - bottom)
-  const allowed = FIT_MARGIN * Math.min(freeW, freeH) * 0.5
-  const f = H / 2 / (tanOf(fov) * view.fit)
-  const min = Math.max(1.5, Math.sqrt(1 + ((fitR * f) / Math.max(allowed, 1e-3)) ** 2))
-  return { min: Math.min(min, D0), max }
+  if (closeMin === undefined) return { min: 0, max: 0 }
+  return { min: closeMin, max: 2.5 * sceneDefaultOrbit(id, 0).dist }
 }
 
 /**

@@ -100,7 +100,6 @@ function StopLead({ stop }: { stop: Stop }) {
   if (stop.kind === 'home') return <p className="wiki__lead">{t(s.homeLead)}</p>
   if (stop.kind === 'blog') return <p className="wiki__lead">{t(s.blogLead)}</p>
   if (stop.kind === 'roadmap') return <p className="wiki__lead">{t(s.roadmapSoon)}</p>
-  if (stop.kind === 'contact') return <p className="wiki__lead">{t(siteConfig.tagline)}</p>
   const orgs = stopOrgs(stop)
   if (orgs[0]) return <p className="wiki__lead">{t(orgs[0].purpose)}</p>
   return null

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import type { BodyId } from '@site/scene/api'
 import { siteConfig, socialLinks, type Project } from '../config'
 import { statusLabels } from '../i18n/strings'
+import { getSunTab, setSunTab, type SunTab } from './entry'
 import { useLocale } from '../i18n/useLocale'
 import {
   ArrowLeftIcon,
@@ -14,6 +15,7 @@ import {
   MailIcon,
 } from './icons'
 import { neighbour, START_STOP, stopById, stopOrgs, stopProjects, type Stop } from './stops'
+import type { L } from '../i18n/types'
 import { s } from './strings'
 import { ICON_MD, ICON_SM } from './icon'
 
@@ -33,13 +35,19 @@ export default function PlanetPanel({ ref, stop, open, onClose, onTravel }: Plan
   const { t } = useLocale()
   // The open project belongs to its stop: changing stop shows that stop's list again.
   const [opened, setOpened] = useState<{ stop: BodyId; id: string } | null>(null)
+  const [tab, setTabState] = useState<SunTab>(getSunTab)
+  const setTab = (next: SunTab) => {
+    setSunTab(next)
+    setTabState(next)
+  }
   const projectId = opened?.stop === stop.id ? opened.id : null
   const setProjectId = (id: string | null) => setOpened(id ? { stop: stop.id, id } : null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const inContact = stop.kind === 'home' && tab === 'contact'
 
   useEffect(() => {
     if (open) heading.current?.focus({ preventScroll: true })
-  }, [open, stop.id, projectId])
+  }, [open, stop.id, projectId, inContact])
 
   const project = projectId ? stopProjects(stop).find((p) => p.id === projectId) : undefined
   const prev = stopById[neighbour(stop.id, -1)]
@@ -82,16 +90,22 @@ export default function PlanetPanel({ ref, stop, open, onClose, onTravel }: Plan
         </button>
       </header>
 
-      <div className="panel__body" key={`${stop.id}-${projectId ?? ''}`}>
+      <div className="panel__body" key={`${stop.id}-${projectId ?? ''}-${inContact}`}>
         {project ? (
           <ProjectView project={project} onBack={() => setProjectId(null)} headingRef={heading} />
         ) : (
           <>
             <p className="panel__body-name">{t(stop.body)}</p>
             <h2 id="panel-title" className="panel__title" ref={heading} tabIndex={-1}>
-              {t(stop.title)}
+              {inContact ? t(s.tabContact) : t(stop.title)}
             </h2>
-            <StopContent stop={stop} onOpen={setProjectId} onTravel={onTravel} />
+            {stop.kind === 'home' && <SunTabs tab={tab} onTab={setTab} />}
+            <StopContent
+              stop={stop}
+              contact={inContact}
+              onOpen={setProjectId}
+              onTravel={onTravel}
+            />
           </>
         )}
       </div>
@@ -139,9 +153,36 @@ function RoadmapStop() {
   )
 }
 
+/** The Sun's two sections (Home, Contact): one at a time, so the panel never grows into a scroll. */
+function SunTabs({ tab, onTab }: { tab: SunTab; onTab: (tab: SunTab) => void }) {
+  const { t } = useLocale()
+  const tabs: [SunTab, L][] = [
+    ['home', s.tabHome],
+    ['contact', s.tabContact],
+  ]
+  return (
+    <div className="tabs-row panel__tabs" role="tablist" aria-label={t(s.sunSections)}>
+      {tabs.map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          className="menu-item"
+          aria-selected={tab === id}
+          onClick={() => onTab(id)}
+        >
+          {t(label)}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function ContactStop() {
+  const { t } = useLocale()
   return (
     <>
+      <p className="panel__lead">{t(s.contactLead)}</p>
       <a className="btn btn--primary glass" href={`mailto:${siteConfig.email}`}>
         <MailIcon size={ICON_MD} />
         <span>{siteConfig.email}</span>
@@ -200,16 +241,17 @@ function ProjectsStop({ stop, onOpen }: { stop: Stop; onOpen: (id: string) => vo
   )
 }
 
-function StopContent({ stop, onOpen, onTravel }: StopContentProps) {
-  if (stop.kind === 'home') return <HomeStop onTravel={onTravel} />
+function StopContent({ stop, contact, onOpen, onTravel }: StopContentProps) {
+  if (stop.kind === 'home') return contact ? <ContactStop /> : <HomeStop onTravel={onTravel} />
   if (stop.kind === 'blog') return <BlogStop />
   if (stop.kind === 'roadmap') return <RoadmapStop />
-  if (stop.kind === 'contact') return <ContactStop />
   return <ProjectsStop stop={stop} onOpen={onOpen} />
 }
 
 interface StopContentProps {
   stop: Stop
+  /** The Sun's Contact section is the one shown. */
+  contact: boolean
   onOpen: (id: string) => void
   onTravel: (to: BodyId) => void
 }

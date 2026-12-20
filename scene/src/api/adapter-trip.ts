@@ -307,7 +307,6 @@ function curveTime(t: Trip, u: number) {
 
 function baseState(s: AdapterState, dt: number): RenderState {
   s.adaptEV *= Math.exp(-dt / ADAPT_TAU)
-  const pulsar = s.store.get().pulsar
   return {
     time: s.simTime,
     dt,
@@ -318,8 +317,6 @@ function baseState(s: AdapterState, dt: number): RenderState {
     fovDeg: 70,
     scroll: s.scroll,
     adaptEV: s.adaptEV,
-    starK: pulsar.tempK,
-    pulsar,
     css: [s.cssW, s.cssH],
   }
 }
@@ -407,7 +404,6 @@ function skipTravel(s: AdapterState) {
 function stillState(s: AdapterState): RenderState {
   const now = performance.now()
   const focus = s.mapApi.focusBody()
-  const pulsar = s.store.get().pulsar
   const st: RenderState = {
     time: STILL_TIME[focus ? SCENE_OF[focus] : 'map'],
     dt: 0,
@@ -417,8 +413,6 @@ function stillState(s: AdapterState): RenderState {
     velocity: 0,
     fovDeg: 70,
     scroll: 3,
-    starK: pulsar.tempK,
-    pulsar,
     css: [s.cssW, s.cssH],
   }
   return s.orbitApi.attachCamera(st, now)

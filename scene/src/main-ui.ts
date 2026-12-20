@@ -86,11 +86,6 @@ function spikeTransit(s: MainState, moonIndex: number | null) {
   if (s.scene !== 'jupiter') s.changeScene('jupiter')
 }
 
-function spikeStarK(s: MainState, k: number) {
-  s.starK = k
-  s.store.update({ pulsar: { tempK: k } })
-}
-
 function createSpike(s: MainState) {
   return {
     get ready() {
@@ -102,7 +97,6 @@ function createSpike(s: MainState) {
     setVelocity: (v: number) => {
       s.manualVel = v
     },
-    setStarK: (k: number) => spikeStarK(s, k),
     setTime: (t: number) => {
       s.simTime = t
     },

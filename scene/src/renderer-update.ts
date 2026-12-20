@@ -1,11 +1,10 @@
 // Per-frame uniform updates of every scene pipeline.
 import { BASE_CME } from './settings/schema'
 import { PLANET_BODY } from './camera-scenes'
-import { PULSAR_THETA_E } from './renderer-const'
 import { LOOK, PLANET_SPIN, PLANET_SPIN0, PLANET_TILT, SUN_DIR, mapLook } from './renderer-look'
 import type { V3 } from './renderer-math'
 import { SPIN_RATE, armFlare, eruptAt, refreshLoops } from './renderer-sun'
-import { PULSAR_DEFAULT_STATE, PULSAR_K, type RenderState, type SceneId } from './renderer-types'
+import type { RenderState, SceneId } from './renderer-types'
 import type { RendererState } from './renderer-state'
 
 export type Cam = {
@@ -25,18 +24,6 @@ interface SunCtx {
   ly: number
   tanHalf: number
   spin: number
-}
-
-interface PulsarCtx {
-  s: RendererState
-  st: RenderState
-  aspect: number
-  tanHalf: number
-  cam: Cam
-  lx: number
-  ly: number
-  omega: V3
-  phase: number
 }
 
 function setSunEffect(c: SunCtx) {
@@ -145,85 +132,6 @@ function updateSun(s: RendererState, st: RenderState, aspect: number) {
   prepareSunSim(s, st)
   setSunEffect({ s, st, aspect, cam, cme, lx, ly, tanHalf, spin })
   setSunPlasma(s, st, { aspect, tanHalf, cam, lx, ly, gain: 1 })
-}
-
-function setPulsarFx(c: PulsarCtx) {
-  const { s, st, aspect, tanHalf, cam, lx, ly, omega, phase } = c
-  const ps = st.pulsar ?? PULSAR_DEFAULT_STATE
-  s.pulsarFx.set({
-    params: {
-      time: st.time,
-      aspect,
-      tanHalf,
-      dist: 18,
-      phase,
-      incl: 0.9,
-      compactness: 0.42,
-      thetaE: PULSAR_THETA_E * Math.sqrt(s.cfg.hazeStrength),
-      beamCore: 0.035,
-      beamHalo: 0.16,
-      beamLen: 12,
-      radiance: 6,
-      omega: [omega[0], omega[1], omega[2], 0],
-      temp: st.pulsar ? ps.tempK : (st.starK ?? PULSAR_K),
-      diskI: (ps.diskIntensity / 100) * 1.5,
-      diskOn: ps.disk ? 1 : 0,
-      pad2: 0,
-      camPos: [...cam.pos, 0],
-      camRight: [...cam.right, 0],
-      camUp: [...cam.up, 0],
-      camFwd: [...cam.fwd, 0],
-      lens: [lx, ly, 0, 0],
-      layer: 0,
-    },
-  })
-}
-
-function setPulsarLines(c: PulsarCtx) {
-  const { s, st, aspect, tanHalf, cam, lx, ly, omega, phase } = c
-  s.pulsarLines.set({
-    params: {
-      time: st.time,
-      aspect,
-      tanHalf,
-      dist: Math.hypot(cam.pos[0], cam.pos[1], cam.pos[2]),
-      phase,
-      incl: 0.9,
-      thetaE: PULSAR_THETA_E * Math.sqrt(s.cfg.hazeStrength),
-      widthPx: 0.9,
-      resolution: [s.size[0], s.size[1]],
-      radiance: 6,
-      pad1: 0,
-      omega: [omega[0], omega[1], omega[2], 0],
-      camPos: [...cam.pos, 0],
-      camRight: [...cam.right, 0],
-      camUp: [...cam.up, 0],
-      camFwd: [...cam.fwd, 0],
-      lens: [lx, ly, 0, 0],
-    },
-  })
-}
-
-function updatePulsar(s: RendererState, st: RenderState, aspect: number) {
-  const { lx, ly } = s.cameras.lensOf(st)
-  const tanHalf = s.cameras.sceneTanHalf('pulsar', st)
-  const cam = s.cameras.pulsarCamFor(st)
-  const ps = st.pulsar ?? PULSAR_DEFAULT_STATE
-  // Spin axis from user tilts: tilt about camera X, then about world Y.
-  const txr = (ps.axisTiltX * Math.PI) / 180
-  const tyr = (ps.axisTiltY * Math.PI) / 180
-  const vAfterX: V3 = [0, Math.cos(txr), Math.sin(txr)]
-  const cy = Math.cos(tyr)
-  const sy = Math.sin(tyr)
-  const omega: V3 = [
-    cy * vAfterX[0] + sy * vAfterX[2],
-    vAfterX[1],
-    -sy * vAfterX[0] + cy * vAfterX[2],
-  ]
-  const phase = (st.time * Math.PI * 2) / Math.max(ps.spinPeriod, 0.05)
-  const ctx: PulsarCtx = { s, st, aspect, tanHalf, cam, lx, ly, omega, phase }
-  setPulsarFx(ctx)
-  setPulsarLines(ctx)
 }
 
 function updatePlanets(s: RendererState, st: RenderState, id: SceneId, aspect: number) {
@@ -377,10 +285,6 @@ export function updateScene(s: RendererState, id: SceneId, st: RenderState) {
   const aspect = s.size[0] / s.size[1]
   if (id === 'sol') {
     updateSun(s, st, aspect)
-    return
-  }
-  if (id === 'pulsar') {
-    updatePulsar(s, st, aspect)
     return
   }
   if (PLANET_BODY[id] !== undefined) {

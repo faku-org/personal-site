@@ -2,7 +2,6 @@
 // scene/render state shared by its helpers.
 import type { FrameLoopHandle, Gpu, Surface, Timer } from 'vgpu'
 import type { Renderer, RenderState, SceneId } from './renderer'
-import { PULSAR_K } from './renderer'
 import type { Resolved } from './settings/apply'
 import type { AutoState } from './settings/auto'
 import { TIER_TABLE, type Tier } from './settings/schema'
@@ -76,7 +75,6 @@ export interface MainState {
   transitOn: boolean
   transitTime: number
   transitCamTime: number
-  starK: number
   // helpers wired after creation
   sky: ReturnType<typeof createSky>
   tickAuto: (now: number) => void
@@ -110,7 +108,6 @@ export const POSTERS = import.meta.glob('../posters/*.webp', {
 
 export const POSTER_ALT: Record<SceneId, string> = {
   sol: 'Imagen fija del Sol con prominencias y corona',
-  pulsar: 'Imagen fija de un púlsar con su haz de radiación',
   tierra: 'Imagen fija de la Tierra iluminada desde un costado',
   luna: 'Imagen fija de la Luna con cráteres',
   marte: 'Imagen fija de Marte rojizo con casquetes polares',
@@ -195,7 +192,6 @@ export function createMainState(): MainState {
     transitOn: false,
     transitTime: 0,
     transitCamTime: 0,
-    starK: PULSAR_K,
   } as unknown as MainState
   state.panel = undefined
   state.sky = createSky({

@@ -45,10 +45,6 @@ export interface MapWorldBody {
 }
 
 const SALTO_KM = 7.375e9
-const PULSAR_AT: [number, number, number] = (() => {
-  const k = toD(SALTO_KM) / 105
-  return [-128 * k, 30 * k, -22 * k]
-})()
 
 interface WorldSpec {
   id: BodyId
@@ -57,11 +53,10 @@ interface WorldSpec {
   center?: 'tierra'
   orbitKm?: number
   phaseDeg?: number
-  fixed?: [number, number, number]
 }
 
 // Real radii (km, by MAP_SIZE_EXP) and orbit distances (km, by MAP_DIST_EXP). Luna's size is its real
-// ratio to Earth. Salto and Pulsar are symbols.
+// ratio to Earth. Salto is a symbol.
 const WORLD_SPECS: readonly WorldSpec[] = [
   { id: 'sol', radius: toR(696000), orbit: 0 },
   { id: 'tierra', radius: toR(6371), orbit: 1, orbitKm: 149.6e6, phaseDeg: 215 },
@@ -79,9 +74,6 @@ const WORLD_SPECS: readonly WorldSpec[] = [
   { id: 'neptuno', radius: toR(24622), orbit: 1, orbitKm: 4.4951e9, phaseDeg: 196 },
   // Salto: a probe at the Kuiper belt's outer edge (~49 AU), past Neptune.
   { id: 'salto', radius: 0.8, orbit: 1, orbitKm: SALTO_KM, phaseDeg: 218 },
-  // Pulsar: not in the system; a fixed point just past the probe and above the plane (the point of
-  // the v0.9 map, (-128, 30, -22) beside Salto at 105 u, scaled with Salto's distance).
-  { id: 'pulsar', radius: 1.2, orbit: 0, fixed: PULSAR_AT },
 ]
 
 function buildWorld(): MapWorldBody[] {
@@ -92,9 +84,7 @@ function buildWorld(): MapWorldBody[] {
     let orbitDist = 0
     let phase = 0
     let pos: [number, number, number] = [0, 0, 0]
-    if (s.fixed) {
-      pos = [s.fixed[0], s.fixed[1], s.fixed[2]]
-    } else if (s.orbitKm !== undefined && s.phaseDeg !== undefined) {
+    if (s.orbitKm !== undefined && s.phaseDeg !== undefined) {
       orbitDist = toD(s.orbitKm)
       phase = s.phaseDeg * DEG
       if (s.center === 'tierra') {
@@ -166,8 +156,7 @@ export interface MapProjectedBody {
 }
 
 /**
- * Orbit camera around a target (target.y is 0 on the ecliptic views; a parked camera next to an
- * off-plane body, the pulsar, targets that body's own height).
+ * Orbit camera around a target (target.y is 0: every body is on the ecliptic).
  */
 export interface MapCamera {
   yaw: number
@@ -324,7 +313,6 @@ const MIN_PX: Partial<Record<BodyId, number>> = {
   sol: 10,
   jupiter: 5.5,
   saturno: 5.5,
-  pulsar: 7,
   salto: 7,
 }
 
@@ -347,15 +335,31 @@ function displayRadius(id: BodyId, rPx: number): number {
 const LABEL_HALF_W = 32
 const LABEL_H = 32
 
-function fitsOverview(cam: MapCamera, w: number, h: number): boolean {
+interface Box {
+  left: number
+  right: number
+  top: number
+  bottom: number
+}
+
+// Over the canvas on a wide screen the route column stands bottom-left (space.css); the overview keeps
+// the bodies and their labels out of it. On a phone the route is a strip along the bottom, inside the
+// bottom margin.
+const PHONE_MAX_W = 760
+const ROUTE_COL_W = 336
+const ROUTE_COL_H = 380
+
+/** Extent of every body (disc + ring clearance + label) on screen, and whether they all sit in the safe area. */
+function overviewFit(cam: MapCamera, w: number, h: number): { ok: boolean; box: Box } {
   const view = mapView(cam, w, h)
-  const left = 0.06 * w
-  const right = 0.94 * w
-  const top = 0.14 * h
-  const bottom = 0.88 * h
+  const safe: Box = { left: 0.06 * w, right: 0.94 * w, top: 0.14 * h, bottom: 0.88 * h }
+  const route: Box | null =
+    w > PHONE_MAX_W ? { left: 0, right: ROUTE_COL_W, top: h - ROUTE_COL_H, bottom: h } : null
+  const box: Box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity }
+  let ok = true
   for (const b of MAP_WORLD) {
     const p = projectWithView(view, b.pos)
-    if (!(p.zv > b.radius * 1.2 + 0.05)) return false
+    if (!(p.zv > b.radius * 1.2 + 0.05)) return { ok: false, box }
     const r = displayRadius(b.id, (b.radius * view.focal) / p.zv)
     const gap = r + mapRingClearance(r) + 4
     const labelTop = b.id === 'luna' ? p.y - gap - LABEL_H : p.y + gap
@@ -364,18 +368,41 @@ function fitsOverview(cam: MapCamera, w: number, h: number): boolean {
     const maxX = Math.max(p.x + r, p.x + LABEL_HALF_W)
     const minY = Math.min(p.y - r, labelTop)
     const maxY = Math.max(p.y + r, labelBottom)
-    if (minX < left || maxX > right || minY < top || maxY > bottom) return false
+    box.left = Math.min(box.left, minX)
+    box.right = Math.max(box.right, maxX)
+    box.top = Math.min(box.top, minY)
+    box.bottom = Math.max(box.bottom, maxY)
+    if (minX < safe.left || maxX > safe.right || minY < safe.top || maxY > safe.bottom) ok = false
+    if (route && minX < route.right && maxX > route.left && minY < route.bottom && maxY > route.top)
+      ok = false
   }
-  return true
+  return { ok, box }
 }
 
-/** Default view for a canvas size: fit every body and its label by binary search on dist. */
-export function overviewCamera(w: number, h: number): MapCamera {
-  const W = Math.max(w, 1)
-  const H = Math.max(h, 1)
-  const portrait = W / H < 0.95
-  const yaw = portrait ? Math.PI / 2 : 0
-  const pitch = (portrait ? 48 : 30) * DEG
+/** Smallest dist at which the overview fits, looking at `target` from the given angles. */
+function overviewDist(
+  yaw: number,
+  pitch: number,
+  target: [number, number, number],
+  w: number,
+  h: number,
+): number {
+  let lo = 10
+  let hi = 60000
+  for (let i = 0; i < 50; i++) {
+    const mid = (lo + hi) * 0.5
+    if (overviewFit({ yaw, pitch, dist: mid, target }, w, h).ok) hi = mid
+    else lo = mid
+  }
+  return hi
+}
+
+/**
+ * The camera for one orientation: fit by binary search on dist, then slide the target so the bodies'
+ * screen extent is centred in the safe area (the ground box's centre is not the picture's centre under
+ * perspective), and fit again.
+ */
+function overviewFor(yaw: number, pitch: number, w: number, h: number): MapCamera {
   let minX = Infinity
   let maxX = -Infinity
   let minZ = Infinity
@@ -386,15 +413,49 @@ export function overviewCamera(w: number, h: number): MapCamera {
     minZ = Math.min(minZ, b.pos[2])
     maxZ = Math.max(maxZ, b.pos[2])
   }
-  const target: [number, number, number] = [(minX + maxX) * 0.5, 0, (minZ + maxZ) * 0.5]
-  let lo = 10
-  let hi = 60000
-  for (let i = 0; i < 50; i++) {
-    const mid = (lo + hi) * 0.5
-    if (fitsOverview({ yaw, pitch, dist: mid, target }, W, H)) hi = mid
-    else lo = mid
+  let target: [number, number, number] = [(minX + maxX) * 0.5, 0, (minZ + maxZ) * 0.5]
+  let dist = overviewDist(yaw, pitch, target, w, h)
+  for (let round = 0; round < 3; round++) {
+    const cam = { yaw, pitch, dist, target }
+    const { box } = overviewFit(cam, w, h)
+    const dx = w * 0.5 - (box.left + box.right) * 0.5
+    const dy = h * 0.5 + (0.14 - 0.12) * h * 0.5 - (box.top + box.bottom) * 0.5
+    const hit = mapEclipticHit(cam, w, h, w * 0.5 - dx, h * 0.5 - dy)
+    if (!hit) break
+    target = hit
+    dist = overviewDist(yaw, pitch, target, w, h)
   }
-  return { yaw, pitch, dist: hi, target }
+  return { yaw, pitch, dist, target }
+}
+
+// Pitches tried (deg): low enough to read as a plane seen at an angle, not a map pinned flat.
+const OVERVIEW_PITCHES = { landscape: [30, 36], portrait: [36, 42, 48] }
+const overviewCache = new Map<string, MapCamera>()
+
+/**
+ * Default view for a canvas size: every body and its label in the safe area, as large as it gets. The
+ * orientation is the best of a few (Sun at the bottom right on a landscape screen, at the bottom on a
+ * portrait one, the far probe at the opposite corner), so the inner planets get the most room.
+ */
+export function overviewCamera(w: number, h: number): MapCamera {
+  const W = Math.max(w, 1)
+  const H = Math.max(h, 1)
+  const key = `${Math.round(W)}x${Math.round(H)}`
+  const hit = overviewCache.get(key)
+  if (hit) return { ...hit, target: [...hit.target] }
+  const portrait = W / H < 0.95
+  const lo = portrait ? 30 : -60
+  const hi = portrait ? 150 : 60
+  let best: MapCamera | null = null
+  for (let yawDeg = lo; yawDeg <= hi; yawDeg += 6) {
+    for (const pitchDeg of OVERVIEW_PITCHES[portrait ? 'portrait' : 'landscape']) {
+      const cam = overviewFor(yawDeg * DEG, pitchDeg * DEG, W, H)
+      if (!best || cam.dist < best.dist) best = cam
+    }
+  }
+  if (overviewCache.size > 48) overviewCache.clear()
+  overviewCache.set(key, best!)
+  return { ...best!, target: [...best!.target] }
 }
 
 function buildOrbitBuffer(): Float32Array<ArrayBuffer> {

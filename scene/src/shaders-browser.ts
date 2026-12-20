@@ -3,8 +3,6 @@ import sun from './shaders/sun.wgsl'
 import sunSim from './shaders/sunsim.wgsl'
 import sunParticles from './shaders/sunparticles.wgsl'
 import sunLoops from './shaders/sunloops.wgsl'
-import pulsar from './shaders/pulsar.wgsl'
-import pulsarLines from './shaders/pulsarlines.wgsl'
 import earth from './shaders/earth.wgsl'
 import planets from './shaders/planets.wgsl'
 import ftlSim from './shaders/ftlsim.wgsl'
@@ -25,8 +23,6 @@ export const shaders: Shaders = {
   sunSim,
   sunParticles,
   sunLoops,
-  pulsar,
-  pulsarLines,
   earth,
   planets,
   ftlSim,

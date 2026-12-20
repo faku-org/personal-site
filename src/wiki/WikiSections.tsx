@@ -63,7 +63,7 @@ function RoadmapBody() {
 function ContactBody() {
   const { t } = useLocale()
   return (
-    <section className="wiki__section">
+    <section className="wiki__section" id="contact">
       <h2 className="wiki__h2">{t(w.contactTitle)}</h2>
       <p className="wiki__p">
         <a className="wiki__link" href={`mailto:${siteConfig.email}`}>
@@ -138,10 +138,16 @@ function PlanetBody({ stop }: { stop: Stop }) {
 }
 
 export function StopBody({ stop }: { stop: Stop }) {
-  if (stop.kind === 'home') return <HomeBody />
+  if (stop.kind === 'home') {
+    return (
+      <>
+        <HomeBody />
+        <ContactBody />
+      </>
+    )
+  }
   if (stop.kind === 'blog') return <BlogBody />
   if (stop.kind === 'roadmap') return <RoadmapBody />
-  if (stop.kind === 'contact') return <ContactBody />
   return <PlanetBody stop={stop} />
 }
 

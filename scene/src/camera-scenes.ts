@@ -2,7 +2,6 @@
 import type { OrbitPose, V3 } from './camera-types'
 
 export const SUN = { fov: 40, dist: 5.0 }
-export const PULSAR = { fov: 34, dist: 18 }
 export const EARTH = { fov: 34 }
 export const PLANET_BODY: Partial<Record<string, number>> = {
   luna: 0,

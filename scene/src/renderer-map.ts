@@ -1,30 +1,24 @@
 // System map rendering: procedural galaxy background + orbit arcs (mapFx/mapOrbits),
 // then the real scene objects as viewport-clipped transparent layer tiles
-// (sun/earth/planets/pulsar shaders with layer >= 1), sorted back to front. The body the camera is
+// (sun/earth/planets shaders with layer >= 1), sorted back to front. The body the camera is
 // parked at, leaving or entering is the focus tile: drawn at scene quality (with the Sun's loops and
-// plasma, the pulsar's field lines) and, when the camera is close, over the whole viewport.
+// plasma) and, when the camera is close, over the whole viewport.
 import type * as V from 'vgpu'
 import { PLANET_BODY } from './camera-scenes'
 import { clamp } from './camera'
-import { CLEAR, PULSAR_THETA_E } from './renderer-const'
+import { CLEAR } from './renderer-const'
 import { LOOK, PLANET_SPIN, PLANET_SPIN0, PLANET_TILT, mapLook } from './renderer-look'
 import { parkCameraDefault } from './map-park'
 import type { RendererState } from './renderer-state'
 import { SPIN_RATE, eruptAt } from './renderer-sun'
 import { setSunPlasma } from './renderer-update'
-import {
-  PULSAR_DEFAULT_STATE,
-  PULSAR_K,
-  type MapRenderBody,
-  type RenderState,
-  type SceneId,
-} from './renderer-types'
+import type { MapRenderBody, RenderState, SceneId } from './renderer-types'
 import { spanOf } from './renderer-scene'
 
 /** Tile half-size in radii, past the farthest thing the shader draws: Saturn's rings, Jupiter's moons. */
 const PLANET_PAD: Partial<Record<string, number>> = { saturno: 2.7, jupiter: 4.0 }
 
-type TileKind = 'sun' | 'earth' | 'planet' | 'pulsar'
+type TileKind = 'sun' | 'earth' | 'planet'
 
 interface MapTile {
   id: string
@@ -77,8 +71,6 @@ function tileSpec(b: MapRenderBody): { kind: TileKind; pad: number; body: number
       if (body === undefined) return null
       return { kind: 'planet', pad: PLANET_PAD[b.id] ?? 1.6, body }
     }
-    case 'pulsar':
-      return { kind: 'pulsar', pad: 9, body: -1 }
     // Salto (probe) is drawn as a symbol by map.wgsl.
     default:
       return null
@@ -184,23 +176,6 @@ function earthSpinAtPark(): number {
   return earthSpin0
 }
 
-/** Spin axis and phase of the pulsar from its state: shared by the tile and its field lines. */
-function pulsarSpin(st: RenderState) {
-  const ps = st.pulsar ?? PULSAR_DEFAULT_STATE
-  const txr = (ps.axisTiltX * Math.PI) / 180
-  const tyr = (ps.axisTiltY * Math.PI) / 180
-  const vAfterX: [number, number, number] = [0, Math.cos(txr), Math.sin(txr)]
-  const cy = Math.cos(tyr)
-  const sy = Math.sin(tyr)
-  const omega: [number, number, number] = [
-    cy * vAfterX[0] + sy * vAfterX[2],
-    vAfterX[1],
-    -sy * vAfterX[0] + cy * vAfterX[2],
-  ]
-  const phase = (st.time * Math.PI * 2) / Math.max(ps.spinPeriod, 0.05)
-  return { ps, omega, phase }
-}
-
 function setTileUniform(s: RendererState, st: RenderState, tile: MapTile) {
   const m = st.map
   if (!m) return
@@ -274,84 +249,30 @@ function setTileUniform(s: RendererState, st: RenderState, tile: MapTile) {
     })
     return
   }
-  if (tile.kind === 'planet') {
-    const body = tile.body
-    s.planetsMapFx.set({
-      params: {
-        time: t,
-        aspect: tile.aspect,
-        tanHalf: tile.tanHalf,
-        body,
-        radiance: 2.0 * ratio,
-        spin: t * PLANET_SPIN[body]! + (PLANET_SPIN0[body] ?? 0),
-        tilt: PLANET_TILT[body]!,
-        refr: 0,
-        sunDir,
-        camPos: [...camPos, 0],
-        camRight,
-        camUp,
-        camFwd,
-        quality: focus ? [s.cfg.atmoViewSteps, s.cfg.atmoLightSteps, 0, 0] : [3, 1, 0, 0],
-        lens,
-        layer,
-      },
-    })
-    return
-  }
-  // Pulsar: same state mapping as the focused scene.
-  const { ps, omega, phase } = pulsarSpin(st)
-  s.pulsarMapFx.set({
+  const body = tile.body
+  s.planetsMapFx.set({
     params: {
       time: t,
       aspect: tile.aspect,
       tanHalf: tile.tanHalf,
-      dist: D,
-      phase,
-      incl: 0.9,
-      compactness: 0.42,
-      thetaE: PULSAR_THETA_E * Math.sqrt(s.cfg.hazeStrength),
-      beamCore: 0.035,
-      beamHalo: 0.16,
-      beamLen: focus ? 12 : 7,
-      radiance: 6 * ratio,
-      omega: [omega[0], omega[1], omega[2], 0],
-      temp: st.pulsar ? ps.tempK : (st.starK ?? PULSAR_K),
-      diskI: (ps.diskIntensity / 100) * 1.5,
-      diskOn: ps.disk ? 1 : 0,
-      pad2: 0,
+      body,
+      radiance: 2.0 * ratio,
+      spin: t * PLANET_SPIN[body]! + (PLANET_SPIN0[body] ?? 0),
+      tilt: PLANET_TILT[body]!,
+      refr: 0,
+      sunDir,
       camPos: [...camPos, 0],
       camRight,
       camUp,
       camFwd,
+      quality: focus ? [s.cfg.atmoViewSteps, s.cfg.atmoLightSteps, 0, 0] : [3, 1, 0, 0],
       lens,
       layer,
     },
   })
-  if (!focus) return
-  s.pulsarLines.set({
-    params: {
-      time: t,
-      aspect: tile.aspect,
-      tanHalf: tile.tanHalf,
-      dist: D,
-      phase,
-      incl: 0.9,
-      thetaE: PULSAR_THETA_E * Math.sqrt(s.cfg.hazeStrength),
-      widthPx: 0.9,
-      resolution: [tile.vw, tile.vh],
-      radiance: 6 * ratio,
-      pad1: 0,
-      omega: [omega[0], omega[1], omega[2], 0],
-      camPos: [...camPos, 0],
-      camRight: [right[0], right[1], right[2], 0],
-      camUp: [up[0], up[1], up[2], 0],
-      camFwd: [fwd[0], fwd[1], fwd[2], 0],
-      lens: [tile.lensX, tile.lensY, 0, 0],
-    },
-  })
 }
 
-/** What else the focus tile draws in its pass: the Sun's loops and plasma, the pulsar's field lines. */
+/** What else the focus tile draws in its pass: the Sun's loops and plasma. */
 function drawFocusExtras(s: RendererState, st: RenderState, tile: MapTile, p: V.FramePass) {
   if (tile.focus <= 0) return
   if (tile.kind === 'sun' && s.cfg.particles) {
@@ -371,16 +292,13 @@ function drawFocusExtras(s: RendererState, st: RenderState, tile: MapTile, p: V.
     })
     p.draw(s.sunLoops)
     p.draw(s.sunParticles, { instances: s.cfg.cmeCount })
-  } else if (tile.kind === 'pulsar') {
-    p.draw(s.pulsarLines)
   }
 }
 
 function effectFor(s: RendererState, kind: TileKind): V.Effect {
   if (kind === 'sun') return s.sunMapFx
   if (kind === 'earth') return s.earthMapFx
-  if (kind === 'planet') return s.planetsMapFx
-  return s.pulsarMapFx
+  return s.planetsMapFx
 }
 
 /** Draw the whole system map into `out`: galaxy + rings + probe, orbit arcs, and real body layer tiles. */

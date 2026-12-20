@@ -26,7 +26,6 @@ const planet = (k: PlanetTexKey): TexKey => `planet:${k}`
 // Lazy textures: every scene only loads the maps it actually draws. `map` skips the Galilean moons.
 const SCENE_TEXTURES: Record<SceneId, readonly TexKey[]> = {
   sol: [],
-  pulsar: [],
   ftl: [],
   tierra: ['earth', 'clouds'],
   luna: ['earth', 'clouds', planet('lunaTex'), planet('lunaHeight')],
@@ -251,7 +250,7 @@ function setupGpuTimer(s: AdapterState, g: AdapterState['gpu'], canTime: boolean
 }
 
 // The view the page opens on first: the map (every body view is the map camera parked at a body) and
-// the body's own pipelines (the Sun's plasma, the pulsar's field lines); the FTL tunnel too when the
+// the body's own pipelines (the Sun's plasma); the FTL tunnel too when the
 // first-load arrival is waiting. The other scenes compile in the background.
 function firstScenes(s: AdapterState): SceneId[] {
   const first: SceneId[] = ['map', SCENE_OF[s.pendingArrival?.body ?? s.body]]
@@ -264,7 +263,7 @@ function finishStartup(s: AdapterState) {
   if (s.phase === 'booting') s.phase = s.trip ? 'traveling' : 'idle'
   s.emit({ type: 'ready', capabilities: capabilities(s) })
   s.tripApi.flushArrival()
-  // Lazy textures: only the initial scene's maps, on demand (none for Sol/Pulsar/FTL).
+  // Lazy textures: only the initial scene's maps, on demand (none for Sol/FTL).
   if (!s.disposed) {
     void ensureTextures(s, SCENE_OF[s.body]).catch((e) => console.error('[scene] textures', e))
   }

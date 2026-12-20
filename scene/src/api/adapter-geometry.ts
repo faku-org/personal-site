@@ -11,8 +11,6 @@ export interface GeometryApi {
 
 /** Map labels (and pick circles) show only while the body view is this far from being the frame. */
 const LABEL_FOCUS_MAX = 0.35
-/** Apparent radius of the pulsar's star over its tile's unit sphere: 1 / sqrt(1 - compactness). */
-const PULSAR_APPARENT = 1 / Math.sqrt(1 - 0.42)
 
 function bodyScreenCircle(s: AdapterState, b: BodyId): ScreenCircle | null {
   const box = s.mapApi.canvasBox()
@@ -26,11 +24,7 @@ function bodyScreenCircle(s: AdapterState, b: BodyId): ScreenCircle | null {
     return { x: box.left + body.x, y: box.top + body.y, r: body.r }
   }
   if (b !== s.body) return null
-  return {
-    x: box.left + body.x,
-    y: box.top + body.y,
-    r: body.r * (b === 'pulsar' ? PULSAR_APPARENT : 1),
-  }
+  return { x: box.left + body.x, y: box.top + body.y, r: body.r }
 }
 
 export function createGeometryApi(s: AdapterState): GeometryApi {

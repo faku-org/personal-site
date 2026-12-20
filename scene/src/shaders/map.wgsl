@@ -31,7 +31,7 @@ struct Params {
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var<storage, read> bodies: array<vec4f>;
 
-const N: i32 = 9;
+const N: i32 = 8;
 const PROBE: i32 = 7;
 
 // Selection ring (double, the halo's language) or hover ring (single, softer) around a disc. The
@@ -59,8 +59,8 @@ fn probeCol(q: vec2f, t: f32) -> vec3f {
 }
 
 // Finder glow of a body too small to read as a disc (a starmap marker): a soft halo in the body's own
-// colour around its projected disc, gone once the disc is big enough to find itself. The Sun, the probe
-// and the pulsar carry their own light.
+// colour around its projected disc, gone once the disc is big enough to find itself. The Sun and the
+// probe carry their own light.
 fn markerTint(i: i32) -> vec3f {
   switch (i) {
     case 1: { return vec3f(0.55, 0.74, 1.0); }  // Tierra
@@ -103,7 +103,7 @@ fn markerTint(i: i32) -> vec3f {
 
   // Finder glows.
   for (var i = 1; i < N; i = i + 1) {
-    if (i == PROBE || i == N - 1 || (i == 2 && params.moon <= 0.5)) {
+    if (i == PROBE || (i == 2 && params.moon <= 0.5)) {
       continue;
     }
     let B = bodies[i * 2];

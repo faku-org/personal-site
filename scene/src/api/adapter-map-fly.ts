@@ -86,7 +86,7 @@ export function startFlyTo(s: AdapterState, id: BodyId): number | null {
   const now = performance.now()
   s.mapVelYaw = 0
   s.mapVelPitch = 0
-  // The Sun, the pulsar and the probe are seen from the yaw the move arrives with.
+  // The Sun and the probe are seen from the yaw the move arrives with.
   const leaving = s.cameraMode === 'focus' && !s.trip ? s.body : null
   const from = leaving ? parkedCamera(s, leaving, now) : clampMapCamera(s.mapCam, overview.dist)
   const bridge = leaving ? mapBridgeCamera(leaving, id, overview) : null

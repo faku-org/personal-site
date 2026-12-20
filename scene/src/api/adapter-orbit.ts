@@ -174,14 +174,14 @@ function orbitInertia(s: AdapterState, dt: number, base: OrbitPose) {
   if (Math.abs(o.velEl) < 1e-4) o.velEl = 0
 }
 
-function orbitZoom(s: AdapterState, dt: number, now: number, id: SceneId) {
+function orbitZoom(s: AdapterState, dt: number, id: SceneId) {
   const o = s.orbitInput
   if (id === 'ftl') {
     o.dist = 0
     o.distTarget = 0
     return
   }
-  const bounds = zoomBounds(id, s.cssW, s.cssH, insetAt(s, now))
+  const bounds = zoomBounds(id)
   o.distTarget = clamp(o.distTarget, bounds.min, bounds.max)
   o.dist = clamp(o.dist, bounds.min, bounds.max)
   if (isReduced(s)) {
@@ -239,7 +239,7 @@ function updateOrbit(s: AdapterState, dt: number, now: number) {
   // Inertia after release.
   orbitInertia(s, dt, base)
   // Zoom + clamp.
-  orbitZoom(s, dt, now, id)
+  orbitZoom(s, dt, id)
   // Idle: ease the orbit angles back into the slow idle drift (cut under reduced motion).
   // The zoom distance persists on the current body.
   orbitIdle(s, dt, now)

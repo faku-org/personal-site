@@ -68,8 +68,6 @@ function stateAtRaw(s: MainState, dt: number): RenderState {
     fovDeg: 70 + 25 * (s.scene === 'ftl' ? s.manualVel : 0),
     scroll: s.scroll,
     adaptEV: s.adaptEV,
-    starK: s.starK,
-    pulsar: s.store.get().pulsar,
     sunset: s.sunsetOn,
     sunsetOffDeg: s.sunsetOffDeg,
   }
@@ -99,8 +97,6 @@ function stillState(s: MainState): RenderState {
     velocity: 0,
     fovDeg: 70,
     scroll: 3,
-    starK: s.starK,
-    pulsar: s.store.get().pulsar,
     sunset: s.sunsetOn,
     sunsetOffDeg: s.sunsetOffDeg,
     ...(s.transitOn ? { camTime: s.transitCamTime } : {}),
@@ -154,7 +150,7 @@ function changeScene(s: MainState, to: SceneId) {
 
 function startJump(s: MainState) {
   if (s.tl) return
-  const to: SceneId = s.scene === 'ftl' ? 'ftl' : s.scene === 'sol' ? 'pulsar' : 'sol'
+  const to: SceneId = s.scene === 'ftl' ? 'ftl' : s.scene === 'sol' ? 'tierra' : 'sol'
   // "Saltar los viajes" (and reduced motion): no FTL, plain crossfade.
   if (!s.R.sceneEnabled || s.R.skipTravel) {
     s.changeScene(s.scene === 'ftl' ? 'sol' : to)

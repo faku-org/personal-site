@@ -3,7 +3,6 @@
 // MODE=before skips the sunset hook (it does not exist before the per-ray lensing change).
 // Shots:
 //   <scene>-t30 / saturno-t116 / <planet>-sunbehind     full frame, DSF 1
-//   pulsar-t30, pulsar-crop2x                            full frame + 2x crop next to the star
 //   tierra-t30, tierra-limb-crop2x, tierra-seq-N         Earth limb crop + 3 s sequence (0.5 s apart)
 //   sunset-<body> (+ -crop2x)                            Sun right behind the limb (after only)
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -73,7 +72,6 @@ const SUN_BEHIND_T = 74.5
 // --- DSF 1: full frames + GPU ms ---------------------------------------------
 const p1 = await open(1, false)
 await shot(p1, 'sol', 30, 'sol-t30', { gpu: true })
-await shot(p1, 'pulsar', 30, 'pulsar-t30', { gpu: true })
 await shot(p1, 'tierra', 30, 'tierra-t30', { gpu: true })
 await shot(p1, 'luna', 30, 'luna-t30', { gpu: true })
 await shot(p1, 'marte', 30, 'marte-t30', { gpu: true })
@@ -88,10 +86,6 @@ await p1.context().close()
 
 // --- DSF 2: crops, Earth sequence, sunsets -------------------------------------
 const p2 = await open(2, true)
-// Pulsar: 2x crop next to the star (field lines + starfield near the limb).
-await shot(p2, 'pulsar', 30, 'pulsar-crop2x', {
-  clip: { x: 440, y: 190, width: 400, height: 340 },
-})
 // Earth limb: crop + a 3 s sequence (frames 0.5 s apart, same crop).
 const earthClip: Clip = { x: 640, y: 120, width: 240, height: 300 }
 await setup(p2, 'tierra', 30)

@@ -1,11 +1,9 @@
 // Screen-space pass between the scene and the bloom pyramid. It no longer
 // does any atmospheric or gravitational lensing: resampling the finished frame
-// bends the foreground too (the pulsar's magnetic field lines kinked next to
-// the star) and doubles per-ray lensing. All background lensing/refraction is
+// bends the foreground too and doubles per-ray lensing. All background lensing/refraction is
 // now per ray in the scene shaders, by deflecting the ray before it samples
 // the background (starfield, Sun disc, glare):
-//   - pulsar.wgsl / pulsarlines.wgsl: point-mass deflection thetaE^2/theta,
-//   - planets.wgsl / earth.wgsl: limbRefract() in common.wgsl.
+// planets.wgsl / earth.wgsl: limbRefract() in common.wgsl.
 // cfg.hazeStrength is the global multiplier of those (0 = none).
 //
 // What stays here:

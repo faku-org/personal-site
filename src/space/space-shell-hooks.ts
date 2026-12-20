@@ -16,9 +16,10 @@ import type {
 } from '@site/scene/api'
 import type { L } from '../i18n/types'
 import { attachSpaceAudio, uiTick } from './audio'
+import { entryFor, setSunTab } from './entry'
 import { loadScene, useScene, useSceneEvents } from './scene'
 import { useSceneView, type SceneView } from './scene-view'
-import { isStopId, neighbour, stopById } from './stops'
+import { neighbour, resolveStop, stopById } from './stops'
 import { s } from './strings'
 
 const ARRIVED_KEY = 'space:arrived'
@@ -26,10 +27,19 @@ const ARRIVED_KEY = 'space:arrived'
 const INTRO_KEY = 'space:intro'
 const NARROW = '(max-width: 760px)'
 
-function bodyFromHash(): BodyId | null {
+// The space page unmounts when the visitor reads the timeline, the blog or the wiki, but the scene
+// (module singleton, paused meanwhile) keeps its camera. These two outlive the page so it can come
+// back as it was: `entered` once the scene has had its first entry, `panelMemory` the panel's state.
+let entered = false
+let panelMemory = false
+
+function stopFromHash(): ReturnType<typeof resolveStop> {
   if (typeof window === 'undefined') return null
-  const h = window.location.hash.replace(/^#/, '')
-  return isStopId(h) ? h : null
+  return resolveStop(window.location.hash.replace(/^#/, ''))
+}
+
+function bodyFromHash(): BodyId | null {
+  return stopFromHash()?.body ?? null
 }
 
 function arrivedThisSession(): boolean {
@@ -80,9 +90,31 @@ export function useNarrow(): boolean {
 }
 
 export function useInitialPanelState() {
-  const [panelOpen, setPanelOpen] = useState(() => bodyFromHash() !== null)
-  const [startHint, setStartHint] = useState(() => bodyFromHash() === null)
+  const [panelOpen, setPanelOpen] = useState(() => {
+    if (entered) return panelMemory
+    // An old contact link (/#pulsar, /#contact): the Sun's panel opens on its Contact section.
+    if (stopFromHash()?.contact) setSunTab('contact')
+    return bodyFromHash() !== null
+  })
+  const [startHint, setStartHint] = useState(() => !entered && bodyFromHash() === null)
   return { panelOpen, setPanelOpen, startHint, setStartHint }
+}
+
+/**
+ * Keep the panel's state for the next mount. A trip under way when the page is left ends at its stop
+ * while nobody listens, so it counts as an open panel (the arrival would have opened it).
+ */
+export function useRememberPanel(panelOpen: boolean, view: SceneView) {
+  const last = useRef({ panelOpen, tripFocus: false })
+  useEffect(() => {
+    last.current = { panelOpen, tripFocus: view.trip !== null && view.camera === 'focus' }
+  }, [panelOpen, view.trip, view.camera])
+  useEffect(
+    () => () => {
+      panelMemory = last.current.panelOpen || last.current.tripFocus
+    },
+    [],
+  )
 }
 
 export function useLoadSceneOnMount() {
@@ -102,16 +134,28 @@ export function useAudioAttachment(scene: SceneController | null) {
 /**
  * First load: deep link -> that stop; otherwise the Sun in focus mode (the FTL exit into the Sun
  * once per session, as the arrival presentation). The welcome intro stays over the Sun.
+ * Coming back from another page (#57): nothing is set, the scene is where the visitor left it (the
+ * body they were parked on, or the map); a stop link that points elsewhere is one camera move.
  */
 export function useInitialRoute(scene: SceneController | null) {
   const booted = useRef(false)
   useEffect(() => {
     if (!scene || booted.current) return
     booted.current = true
-    const deep = bodyFromHash()
-    if (deep) {
+    const entry = entryFor({
+      hash: bodyFromHash(),
+      entered,
+      scene: { body: scene.body, camera: scene.cameraMode },
+    })
+    entered = true
+    if (entry.kind === 'restore') return
+    if (entry.kind === 'travel') {
+      void scene.travelTo(entry.body)
+      return
+    }
+    if (entry.kind === 'deep') {
       scene.setCameraMode('focus')
-      applySceneBody(scene, deep)
+      applySceneBody(scene, entry.body)
       return
     }
     scene.setCameraMode('focus')
@@ -142,7 +186,7 @@ function useIntroState(
   // The introduction on a first visit (a shared deep link goes straight to its stop); otherwise the
   // boot cover until the scene's first frame is on screen (null once it is).
   const [intro, setIntro] = useState<'welcome' | 'boot' | null>(() =>
-    bodyFromHash() === null && !introSeen() ? 'welcome' : 'boot',
+    !entered && bodyFromHash() === null && !introSeen() ? 'welcome' : 'boot',
   )
   const enter = useCallback(() => {
     markIntroSeen()
@@ -374,6 +418,7 @@ export function useSpaceShell() {
   const view = useSceneView()
   const narrow = useNarrow()
   const { panelOpen, setPanelOpen, startHint, setStartHint } = useInitialPanelState()
+  useRememberPanel(panelOpen, view)
   const [settingsOpen, setSettingsOpen] = useState(false)
   // Map highlight: the body under the pointer on the canvas, else the route stop hovered / focused.
   const [hoverMap, setHoverMap] = useState<BodyId | null>(null)

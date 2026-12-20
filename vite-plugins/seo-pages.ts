@@ -265,6 +265,12 @@ export function wikiPage(stop: Stop, index = false): Page {
         `<li><a href="${esc(p.url)}">${esc(p.title)}</a> (${esc(p.started.slice(0, 4))}, ${esc(STATUS_LABELS.en[p.status])}) — ${esc(pick(p.description, 'en'))}</li>`,
     )
     .join('\n')
+  const contact =
+    stop.kind === 'home'
+      ? `<h2 id="contact">${esc(pick(WIKI.contactTitle, 'en'))}</h2>
+        <p><a href="mailto:${esc(siteConfig.email)}">${esc(siteConfig.email)}</a></p>
+        <p>${socialLinks.map((l) => `<a href="${esc(l.url)}">${esc(l.label)}</a>`).join(' · ')}</p>`
+      : ''
   const toc = stops
     .map(
       (st) =>
@@ -306,6 +312,7 @@ export function wikiPage(stop: Stop, index = false): Page {
         <h2>${esc(pick(WIKI.factsTitle, 'en'))}</h2>
         <dl>${facts}</dl>
         ${items ? `<h2>${esc(pick(WIKI.projectsTitle, 'en'))}</h2>\n        <ul>${items}</ul>` : ''}
+        ${contact}
         <nav aria-label='${esc(pick(WIKI.navLabel, 'en'))}'><ul>${toc}</ul></nav>
         <p><a href="/">Home</a> · <a href="/blog/">Blog</a></p>
       </main>

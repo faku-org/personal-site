@@ -189,7 +189,7 @@ export interface AdapterState {
   visited: boolean
   /** The body the map camera is centred on after a pull-back (null = the fitted overview). */
   mapHome: BodyId | null
-  /** Yaw the Sun, the pulsar and the probe are seen from in their body view (null = the overview's). */
+  /** Yaw the Sun and the probe are seen from in their body view (null = the overview's). */
   parkYaw: number | null
   /** When a deep zoom last asked to enter a body (ms). */
   mapEnterAt: number

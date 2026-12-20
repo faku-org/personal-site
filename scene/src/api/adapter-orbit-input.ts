@@ -3,7 +3,7 @@ import { clamp, sceneDefaultOrbit, zoomBounds } from '../camera'
 import { MAP_PITCH_MAX, MAP_PITCH_MIN } from '../map'
 import { framed, type AdapterState } from './adapter-state'
 import { cancelIdleCut, isReduced, noteInput, scheduleIdleCut } from './adapter-orbit-idle'
-import { MAX_EL, insetAt, measureCss } from './adapter-orbit-view'
+import { MAX_EL, measureCss } from './adapter-orbit-view'
 
 const ZOOM_OUT_TO_MAP = 0.45
 const ZOOM_OUT_RESET_MS = 700
@@ -129,7 +129,7 @@ function applyZoom(s: AdapterState, factor: number, now: number) {
     return
   }
   measureCss(s)
-  const bounds = zoomBounds(id, s.cssW, s.cssH, insetAt(s, now))
+  const bounds = zoomBounds(id)
   const o = s.orbitInput
   const atLimit = o.distTarget >= bounds.max * 0.999 && o.dist >= bounds.max * 0.96
   o.distTarget = clamp(o.distTarget * factor, bounds.min, bounds.max)

@@ -17,7 +17,6 @@ export const WIKI_PHOTO_FILES = [
   'saturno',
   'neptuno',
   'ftl',
-  'pulsar',
 ] as const
 
 const TIERS = [

@@ -1,6 +1,7 @@
 // Effect, draw and compute pipelines of the renderer.
 import { BASE_ARC_PER_LOOP, BASE_CME, MAX_BLOOM_MIPS, MAX_PARTICLE_SCALE } from './settings/schema'
 import { SUN } from './camera-scenes'
+import { MAP_BODIES } from './map'
 import { FTL_EDGE_START, FTL_STARS } from './renderer-const'
 import type { RendererState } from './renderer-state'
 
@@ -95,19 +96,6 @@ function initSunPipelines(s: RendererState) {
 function initBodyPipelines(s: RendererState) {
   const { gpu, sh } = s
   const { effect, draw, storage } = s.api
-  s.pulsarFx = effect(gpu, sh.pulsar, {
-    label: 'pulsar',
-    set: { skyTex: s.skyTex, skySamp: s.skySamp },
-  })
-  const SEGMENTS = 128
-  const LINES = 2 * 7
-  s.pulsarLines = draw(gpu, {
-    shader: sh.pulsarLines,
-    vertices: SEGMENTS * 6,
-    instances: LINES,
-    blend: PREMUL,
-    label: 'pulsar-lines',
-  })
   s.earthFx = effect(gpu, sh.earth, {
     label: 'earth',
     set: {
@@ -131,7 +119,7 @@ function initBodyPipelines(s: RendererState) {
       cloudsTex: s.cloudsTex,
     },
   })
-  s.mapBuf = storage(gpu, 9 * 2 * 16, 'read')
+  s.mapBuf = storage(gpu, MAP_BODIES.length * 2 * 16, 'read')
   // The layout buffer only changes when the camera or size changes (the adapter caches it):
   // upload when the object changes.
   s.mapData = null
@@ -139,12 +127,12 @@ function initBodyPipelines(s: RendererState) {
     label: 'map',
     set: { bodies: s.mapBuf },
   })
-  s.mapOrbitBuf = storage(gpu, 9 * 8 * 4, 'read')
+  s.mapOrbitBuf = storage(gpu, MAP_BODIES.length * 8 * 4, 'read')
   s.mapOrbitData = null
   s.mapOrbits = draw(gpu, {
     shader: sh.orbits,
     vertices: ORBIT_SEGMENTS * 6,
-    instances: 9,
+    instances: MAP_BODIES.length,
     blend: PREMUL,
     label: 'map-orbits',
     set: {
@@ -176,11 +164,6 @@ function initBodyPipelines(s: RendererState) {
     label: 'sun-map',
     blend: PREMUL_OVER,
     set: { spotsBuf: s.sun.spotBuf, skyTex: s.skyTex, skySamp: s.skySamp },
-  })
-  s.pulsarMapFx = effect(gpu, sh.pulsar, {
-    label: 'pulsar-map',
-    blend: PREMUL_OVER,
-    set: { skyTex: s.skyTex, skySamp: s.skySamp },
   })
   s.earthMapFx = effect(gpu, sh.earth, {
     label: 'earth-map',

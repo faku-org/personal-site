@@ -14,22 +14,13 @@ export function launchBrowser() {
   return chromium.launch({ channel: 'msedge', headless: false, args: BROWSER_ARGS })
 }
 
-export function makePreset(opts: { haze?: boolean | null; pulsar?: Record<string, unknown> } = {}) {
+export function makePreset(opts: { haze?: boolean | null } = {}) {
   const haze = opts.haze === undefined ? null : opts.haze
   return {
     v: 1,
     quality: 'alta',
     effects: { glow: null, haze, particles: null },
     motion: { mode: 'system', skipTravel: false },
-    pulsar: {
-      tempK: 54000,
-      axisTiltX: 20,
-      axisTiltY: 18,
-      spinPeriod: 1.25,
-      disk: true,
-      diskIntensity: 40,
-      ...(opts.pulsar ?? {}),
-    },
     sound: { enabled: false, volume: 60 },
     scene3d: true,
   }

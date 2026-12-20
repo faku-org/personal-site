@@ -1,6 +1,6 @@
 // Per-scene framing and camera bases built from an orbit pose.
 import type { Camera, OrbitPose, V3 } from './camera-types'
-import { EARTH, EARTH_DEFAULT_POSE, PLANET_BODY, PLANET_DIST, PULSAR, SUN } from './camera-scenes'
+import { EARTH, EARTH_DEFAULT_POSE, PLANET_BODY, PLANET_DIST, SUN } from './camera-scenes'
 
 const norm = (v: number[]): V3 => {
   const l = Math.hypot(v[0]!, v[1]!, v[2]!) || 1
@@ -14,7 +14,6 @@ const cross = (a: number[], b: number[]): V3 => [
 
 export function sceneBaseFov(id: string): number {
   if (id === 'sol') return SUN.fov
-  if (id === 'pulsar') return PULSAR.fov
   if (id === 'tierra') return EARTH.fov
   if (PLANET_BODY[id] !== undefined) return 34
   return 0 // ftl uses fovDeg from RenderState
@@ -23,7 +22,6 @@ export function sceneBaseFov(id: string): number {
 /** The slow idle drift (planets) or fixed default framing for each scene. */
 export function sceneDefaultOrbit(id: string, t: number): OrbitPose {
   if (id === 'sol') return { az: 0, el: 0, dist: SUN.dist }
-  if (id === 'pulsar') return { az: 0, el: 0, dist: PULSAR.dist }
   if (id === 'tierra') return { ...EARTH_DEFAULT_POSE }
   if (id === 'ftl') return { az: 0, el: 0, dist: 0 }
   const body = PLANET_BODY[id]
