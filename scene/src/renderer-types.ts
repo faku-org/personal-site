@@ -85,8 +85,9 @@ export interface MapRenderBody {
   visible: boolean
   /** Near-camera fade, 0..1 (bodies between the camera and the target fade out). */
   fade: number
-  /** World position in map units. */
+  /** World position and radius in map units. */
   world: [number, number, number]
+  radius: number
 }
 
 export interface MapRenderState {
@@ -102,11 +103,11 @@ export interface MapRenderState {
   /** World orbits: 2 vec4f per body (centre + d, orbit type + phase) (scene/src/map.ts). */
   orbits: Float32Array<ArrayBuffer>
   /**
-   * The body the map camera is leaving or entering: its tile is lit and viewed like its focus scene
-   * (the scene's orbit pose `az`/`el`, its fixed Sun) by `w` (0..1), so the crossfade between the
-   * two draws one body, not two.
+   * The body the camera is parked at, leaving or entering, and how close the camera is to its parked
+   * view (`w`, 0..1). Its tile is drawn at scene quality over the whole viewport, and the look
+   * (exposure, bloom, tonemap, veil) mixes from the map's to the body's by `w`.
    */
-  focus?: { id: string; az: number; el: number; w: number }
+  focus?: { id: string; w: number }
   /** Map camera: world position, rotation rows of world->view, distance and focal length. */
   cam: {
     pos: [number, number, number]

@@ -1,7 +1,8 @@
-// Camera moves of the system map: the pull-back from a body, the move-in to one, and the deep-zoom
-// entry. Pure math (no DOM, no vgpu); the adapter owns the clock and the state.
+// Camera moves of the system map: the pull-back from a body, the move-in to one, the body-to-body
+// bridge and the deep-zoom entry. Every move is one camera through one world (see map-park.ts for
+// the body view at its ends). Pure math (no DOM, no vgpu); the adapter owns the clock and the state.
 import type { BodyId } from './api/contract'
-import { MAP_WORLD, mapFocal, mapView, mapWorldOf, projectMapPoint, type MapCamera } from './map'
+import { MAP_WORLD, mapFocal, mapWorldOf, projectMapPoint, type MapCamera } from './map'
 
 function clamp(v: number, lo: number, hi: number) {
   return Math.max(lo, Math.min(hi, v))
@@ -10,55 +11,6 @@ function clamp(v: number, lo: number, hi: number) {
 function smoothstep(a: number, b: number, v: number) {
   const t = clamp((v - a) / (b - a), 0, 1)
   return t * t * (3 - 2 * t)
-}
-
-/** A body's disc on the canvas (CSS px, canvas-relative, y down). */
-export interface ScreenDisc {
-  x: number
-  y: number
-  r: number
-}
-
-// The close end of a move (the body) looks at it from a little lower and to the side; the far end
-// is the overview orientation. The move turns between the two, so the camera arcs as it pulls away.
-export const FLY_YAW_OFFSET = 0.45
-export const FLY_PITCH_OFFSET = -0.2
-
-/** Orientation of the close end of a move whose far end has `yaw`, `pitch`. */
-export function flyCloseOrientation(yaw: number, pitch: number): { yaw: number; pitch: number } {
-  return { yaw: yaw + FLY_YAW_OFFSET, pitch: pitch + FLY_PITCH_OFFSET }
-}
-
-/**
- * The camera with a given orientation that shows `id` as `disc`: same apparent radius, same screen
- * position. Solves target (on y = 0) and distance from the body's depth and screen offset.
- */
-export function mapFramingCamera(
-  yaw: number,
-  pitch: number,
-  id: BodyId,
-  disc: ScreenDisc,
-  w: number,
-  h: number,
-): MapCamera {
-  const body = mapWorldOf(id)
-  const view = mapView({ yaw, pitch, dist: 1, target: [0, 0, 0] }, w, h)
-  const focal = mapFocal(w, h)
-  const zv = (body.radius * focal) / Math.max(disc.r, 1)
-  const xv = ((disc.x - w * 0.5) * zv) / focal
-  const yv = ((h * 0.5 - disc.y) * zv) / focal
-  const [rx, , rz] = view.right
-  const [ux, uy, uz] = view.up
-  const by = yv - uy * body.pos[1]
-  const det = rx * uz - rz * ux
-  let dx = 0
-  let dz = 0
-  if (Math.abs(det) > 1e-3) {
-    dx = (xv * uz - rz * by) / det
-    dz = (rx * by - ux * xv) / det
-  }
-  const dist = zv - (dx * view.fwd[0] + body.pos[1] * view.fwd[1] + dz * view.fwd[2])
-  return { yaw, pitch, dist: Math.max(dist, 0.5), target: [body.pos[0] - dx, 0, body.pos[2] - dz] }
 }
 
 // How far out the map settles around the body it leaves: its second-nearest neighbour sits about a
@@ -109,24 +61,13 @@ export function flyDuration(from: MapCamera, to: MapCamera): number {
   return clamp(FLY_MIN_S + dl * FLY_PER_LOG_S, FLY_MIN_S, FLY_MAX_S)
 }
 
-// The body of a move is drawn like its focus scene (view against the light and the spin axis) while
-// the camera is within FOCUS_HOLD of the distance the scene frames it from, and like the map from
-// FOCUS_RELEASE on; in between it turns smoothly from one to the other.
-export const FOCUS_HOLD = 1.25
-export const FOCUS_RELEASE = 3.2
-
-/** 1 at the close end of a move (`distRatio` = camera distance / close distance), 0 once it is clear of it. */
-export function flyFocusWeight(distRatio: number): number {
-  return 1 - smoothstep(FOCUS_HOLD, FOCUS_RELEASE, distRatio)
-}
-
 /**
  * The camera `u` (0..1) of the way along a plan.
  * - Distance: a cubic Hermite on log-distance, so it grows exponentially (constant apparent speed),
  *   starts at the speed `v0` the user's scroll had and eases out to a stop (no spike in between).
  * - Target: follows the distance, not the clock (zoom-to-point), so the body holds its place on
  *   screen while the camera is close and only slides to its end place as the move opens up.
- * - Yaw / pitch: blended in the middle of the move, not at its ends.
+ * - Yaw (by the shortest arc) / pitch: blended in the middle of the move, not at its ends.
  */
 export function flyCameraAt(plan: FlyPlan, u: number): MapCamera {
   const t = clamp(u, 0, 1)
@@ -140,13 +81,14 @@ export function flyCameraAt(plan: FlyPlan, u: number): MapCamera {
   const span = to.dist - from.dist
   const k = Math.abs(span) > 1e-6 ? clamp((dist - from.dist) / span, 0, 1) : h01
   const turn = smoothstep(0.05, 0.95, t)
+  const dYaw = Math.atan2(Math.sin(to.yaw - from.yaw), Math.cos(to.yaw - from.yaw))
   return {
-    yaw: from.yaw + (to.yaw - from.yaw) * turn,
+    yaw: t >= 1 ? to.yaw : from.yaw + dYaw * turn,
     pitch: from.pitch + (to.pitch - from.pitch) * turn,
     dist,
     target: [
       from.target[0] + (to.target[0] - from.target[0]) * k,
-      0,
+      from.target[1] + (to.target[1] - from.target[1]) * k,
       from.target[2] + (to.target[2] - from.target[2]) * k,
     ],
   }

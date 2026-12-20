@@ -9,7 +9,7 @@ import {
   type ViewProjection,
 } from '../camera'
 import type { RenderState, SceneId } from '../renderer'
-import type { ViewInset } from './contract'
+import type { BodyId, ViewInset } from './contract'
 import { framed, type AdapterState, type Approach, type Trip } from './adapter-state'
 import { SCENE_OF } from './body-scene'
 import { cancelIdleCut, isReduced } from './adapter-orbit-idle'
@@ -35,6 +35,7 @@ export interface OrbitApi {
   finishApproach: () => void
   failApproach: () => void
   attachCamera: (st: RenderState, now: number) => RenderState
+  parkPoseOf: (body: BodyId, now: number) => OrbitPose
   updateOrbit: (dt: number, now: number) => void
   onPointerDown: (e: PointerEvent) => void
   onPointerMove: (e: PointerEvent) => void
@@ -109,37 +110,53 @@ function failApproach(s: AdapterState) {
   s.emit({ type: 'approach', active: false })
 }
 
-function poseDuringTrip(s: AdapterState, id: SceneId, st: RenderState): OrbitPose {
-  if (st.a === 'ftl' && st.b === id && s.trip && willApproach(s, s.trip)) {
-    return approachPose(approachKind(id) ?? 'orbit', sceneDefaultOrbit(id, s.simTime), 0)
-  }
-  return id === s.scene ? orbitPoseFor(s, id) : sceneDefaultOrbit(id, s.simTime)
+function poseForScene(s: AdapterState, id: SceneId): OrbitPose {
+  // Only the FTL tunnel keeps a scene camera; every body is seen through the map camera.
+  if (id === 'ftl') return s.trip ? sceneDefaultOrbit('ftl', s.simTime) : orbitPoseFor(s, 'ftl')
+  return sceneDefaultOrbit(id, s.simTime)
 }
 
-function poseForScene(s: AdapterState, id: SceneId, st: RenderState, now: number): OrbitPose {
-  // The view being faded out keeps the pose it had (zoom included) while it fades.
-  if (s.camFade && !s.trip && id === s.camFade.from && id !== framed(s)) return s.camFade.pose
-  if (id === 'ftl') {
-    return s.trip ? sceneDefaultOrbit('ftl', s.simTime) : orbitPoseFor(s, 'ftl')
+/**
+ * The orbit pose of a body's view: its old scene's pose, which the parked map camera is built from.
+ * The user's orbit and zoom, or the arrival approach, on the body in focus; the default framing (the
+ * slow idle drift) otherwise.
+ */
+function parkPoseOf(s: AdapterState, body: BodyId, now: number): OrbitPose {
+  const id = SCENE_OF[body]
+  const base = sceneDefaultOrbit(id, s.simTime)
+  const t = s.trip
+  if (t) {
+    // The FTL arrival starts its approach from far out.
+    if (t.kind === 'ftl' && t.toBody === body && willApproach(s, t)) {
+      return approachPose(approachKind(id) ?? 'orbit', base, 0)
+    }
+    return base
   }
-  if (s.trip) return poseDuringTrip(s, id, st)
   if (s.approach && id === s.scene) {
     const a = s.approach
-    const u = clamp((now - a.t0) / a.durationMs, 0, 1)
-    return approachPose(a.kind, sceneDefaultOrbit(id, s.simTime), u)
+    return approachPose(a.kind, base, clamp((now - a.t0) / a.durationMs, 0, 1))
   }
-  return id === s.scene ? orbitPoseFor(s, id) : sceneDefaultOrbit(id, s.simTime)
+  return id === s.scene && body === s.body ? orbitPoseFor(s, id) : base
+}
+
+/** The camera the map frame is drawn from: the live one, or the one an FTL trip leaves or lands on. */
+function mapSource(s: AdapterState, st: RenderState, now: number) {
+  const t = s.trip
+  if (t && t.kind === 'ftl' && st.a === 'map' && t.fromMap) return t.fromMap
+  return { cam: s.mapApi.liveCamera(now), focus: s.mapApi.focusBody() }
 }
 
 function attachCamera(s: AdapterState, st: RenderState, now: number): RenderState {
   const ids: SceneId[] = st.b && st.mix > 0 ? [st.a, st.b] : [st.a]
-  const map: Partial<Record<SceneId, OrbitPose>> = {}
-  for (const id of ids) map[id] = poseForScene(s, id, st, now)
-  st.orbit = map
-  if (s.cameraMode === 'map' || st.a === 'map' || st.b === 'map') st.map = s.mapApi.current()
+  const orbit: Partial<Record<SceneId, OrbitPose>> = {}
+  for (const id of ids) if (id !== 'map') orbit[id] = poseForScene(s, id)
+  st.orbit = orbit
+  if (ids.includes('map')) {
+    const src = mapSource(s, st, now)
+    st.map = s.mapApi.stateFor(src.cam, src.focus, now)
+  }
   const dominant: SceneId = st.b && st.mix > 0 ? st.b : st.a
-  const held = s.camFade?.view
-  st.view = held && !s.trip && st.a === s.camFade?.from ? held : viewAt(s, now, dominant)
+  st.view = viewAt(s, now, dominant)
   return st
 }
 
@@ -245,6 +262,7 @@ export function createOrbitApi(s: AdapterState): OrbitApi {
     finishApproach: () => finishApproach(s),
     failApproach: () => failApproach(s),
     attachCamera: (st, now) => attachCamera(s, st, now),
+    parkPoseOf: (body, now) => parkPoseOf(s, body, now),
     updateOrbit: (dt, now) => updateOrbit(s, dt, now),
     onPointerDown: input.onPointerDown,
     onPointerMove: input.onPointerMove,

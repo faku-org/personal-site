@@ -2,13 +2,13 @@
 import { BASE_CME } from './settings/schema'
 import { PLANET_BODY } from './camera-scenes'
 import { PULSAR_THETA_E } from './renderer-const'
-import { PLANET_SPIN, PLANET_SPIN0, PLANET_TILT, SUN_DIR } from './renderer-look'
+import { LOOK, PLANET_SPIN, PLANET_SPIN0, PLANET_TILT, SUN_DIR, mapLook } from './renderer-look'
 import type { V3 } from './renderer-math'
 import { SPIN_RATE, armFlare, eruptAt, refreshLoops } from './renderer-sun'
 import { PULSAR_DEFAULT_STATE, PULSAR_K, type RenderState, type SceneId } from './renderer-types'
 import type { RendererState } from './renderer-state'
 
-type Cam = {
+export type Cam = {
   pos: V3
   fwd: V3
   right: V3
@@ -61,13 +61,31 @@ function setSunEffect(c: SunCtx) {
       layer: 0,
     },
   })
+}
+
+/** Where the Sun's magnetic loops and plasma are drawn from: the scene camera or a map tile's. */
+export interface SunPlasmaView {
+  aspect: number
+  tanHalf: number
+  cam: Cam
+  lx: number
+  ly: number
+  /** Radiance gain against the scene's (the tile's look ratio). */
+  gain: number
+}
+
+/** Loops and plasma sprites of the Sun for one camera (the Sun scene, or the focused map tile). */
+export function setSunPlasma(s: RendererState, st: RenderState, v: SunPlasmaView) {
+  const { aspect, tanHalf, cam, lx, ly, gain } = v
+  const cme = eruptAt(st.time)
+  const spin = st.time * SPIN_RATE
   s.sunLoops.set({
     params: {
       time: st.time,
       spin,
       aspect,
       tanHalf,
-      radiance: 9,
+      radiance: 9 * gain,
       white: 6500,
       pad0: 0,
       pad1: 0,
@@ -79,16 +97,33 @@ function setSunEffect(c: SunCtx) {
       lens: [lx, ly, 0, 0],
     },
   })
+  s.sunParticles.set({
+    view: {
+      aspect,
+      tanHalf,
+      gain,
+      camPos: [...cam.pos, 0],
+      camRight: [...cam.right, 0],
+      camUp: [...cam.up, 0],
+      camFwd: [...cam.fwd, 0],
+      lens: [lx, ly, 0, 0],
+    },
+  })
 }
 
-function setSunParticles(c: SunCtx) {
-  const { s, st, aspect, cam, cme, lx, ly, tanHalf, spin } = c
+/** The plasma simulation step and the loops it grows from: camera-independent. */
+export function prepareSunSim(s: RendererState, st: RenderState) {
+  const cme = eruptAt(st.time)
+  refreshLoops(s.sun, st.time)
+  // Arm the flare loops at the next eruption site a few seconds ahead so
+  // the eruption is visibly caused by a mature loop rooted there.
+  armFlare(s.sun, st.time)
   // Fewer particles keep the same energy: each one is brighter and a bit larger.
   const cmeGain = BASE_CME / s.cfg.cmeCount
   s.sunSim.set({
     params: {
       time: st.time,
-      spin,
+      spin: st.time * SPIN_RATE,
       cmeStart: cme.eject ? cme.start + 1.1 : -1000,
       cmeDur: 11,
       loopParticles: 0,
@@ -99,17 +134,6 @@ function setSunParticles(c: SunCtx) {
       erupt: [cme.start, cme.eject ? 1 : 0, cme.seed, 1],
     },
   })
-  s.sunParticles.set({
-    view: {
-      aspect,
-      tanHalf,
-      camPos: [...cam.pos, 0],
-      camRight: [...cam.right, 0],
-      camUp: [...cam.up, 0],
-      camFwd: [...cam.fwd, 0],
-      lens: [lx, ly, 0, 0],
-    },
-  })
 }
 
 function updateSun(s: RendererState, st: RenderState, aspect: number) {
@@ -118,13 +142,9 @@ function updateSun(s: RendererState, st: RenderState, aspect: number) {
   const cam = s.cameras.sunCamFor(st)
   const cme = eruptAt(st.time)
   const spin = st.time * SPIN_RATE
-  refreshLoops(s.sun, st.time)
-  // Arm the flare loops at the next eruption site a few seconds ahead so
-  // the eruption is visibly caused by a mature loop rooted there.
-  armFlare(s.sun, st.time)
-  const ctx: SunCtx = { s, st, aspect, cam, cme, lx, ly, tanHalf, spin }
-  setSunEffect(ctx)
-  setSunParticles(ctx)
+  prepareSunSim(s, st)
+  setSunEffect({ s, st, aspect, cam, cme, lx, ly, tanHalf, spin })
+  setSunPlasma(s, st, { aspect, tanHalf, cam, lx, ly, gain: 1 })
 }
 
 function setPulsarFx(c: PulsarCtx) {
@@ -238,10 +258,14 @@ function updateMap(s: RendererState, st: RenderState, aspect: number) {
   const cam = m?.cam
   const w = m?.w ?? s.size[0]
   const h = m?.h ?? s.size[1]
+  // The sky and the orbits keep the map's brightness while the composite's exposure follows the
+  // body in view.
+  const gain = LOOK.map.exposure / mapLook(m?.focus).exposure
   // Galaxy lens: a little wider than the body scenes' field (53 degrees vertical in landscape,
   // they use 34-40), so the band reads at a distance behind the system; on a portrait screen the
   // width keeps a field like that, so the stars do not swell on a phone.
   const skyTan = Math.min(Math.max(0.5, 0.42 / aspect), 1)
+  const iso = 2 / Math.max(h, 1)
   s.mapFx.set({
     params: {
       time: st.time,
@@ -249,13 +273,18 @@ function updateMap(s: RendererState, st: RenderState, aspect: number) {
       selected: m?.selected ?? 0,
       highlight: m?.highlight ?? -1,
       moon: m?.moon ?? 1,
-      px: 2 / Math.max(h, 1),
+      px: iso,
       skyTan,
       panSky: 0,
       camRight: [...(cam?.rowX ?? [1, 0, 0]), 0],
       camUp: [...(cam?.rowY ?? [0, 1, 0]), 0],
       camFwd: [...(cam?.rowZ ?? [0, 0, -1]), 0],
-      pad: [0, 0, 0, 0],
+      pc: [
+        cam ? (cam.cx - w / 2) * iso : 0,
+        cam ? (h / 2 - cam.cy) * iso : 0,
+        gain,
+        1 - (m?.focus?.w ?? 0),
+      ],
     },
   })
   if (m && m.data !== s.mapData) {
@@ -276,12 +305,18 @@ function updateMap(s: RendererState, st: RenderState, aspect: number) {
       w,
       h,
       dist: cam?.dist ?? 1,
+      cx: cam?.cx ?? w / 2,
+      cy: cam?.cy ?? h / 2,
+      // A body's own orbit does not cross it in a close view.
+      fade: 1 - (m?.focus?.w ?? 0),
+      gain,
       camPos: [...(cam?.pos ?? [0, 0, 0]), 0],
       right: [...(cam?.rowX ?? [1, 0, 0]), 0],
       up: [...(cam?.rowY ?? [0, 1, 0]), 0],
       fwd: [...(cam?.rowZ ?? [0, 0, -1]), 0],
     },
   })
+  if (m?.focus?.id === 'sol') prepareSunSim(s, st)
 }
 
 function updateEarth(s: RendererState, st: RenderState, aspect: number) {

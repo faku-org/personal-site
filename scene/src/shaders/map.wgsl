@@ -22,7 +22,11 @@ struct Params {
   camRight: vec4f, // world -> view right row
   camUp: vec4f,
   camFwd: vec4f,
-  pad: vec4f,
+  // xy = principal point of the map camera (iso units from the canvas centre, y up): the panel's
+  // free-area centre in a body view, the canvas centre in the map. z = radiance gain of everything
+  // drawn here (the map's exposure over the composite's, so the sky keeps its brightness in a body
+  // view). w = opacity of the selection ring (the body view has the page's own halo instead).
+  pc: vec4f,
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var<storage, read> bodies: array<vec4f>;
@@ -62,8 +66,8 @@ fn probeCol(q: vec2f, t: f32) -> vec3f {
   let hov = i32(round(params.highlight));
 
   // Background: procedural galaxy, sampled through the map camera's orientation so it turns with the
-  // map, with a little parallax from the portrait pan (the stars are far behind).
-  let skyP = p - vec2f(0.0, params.panSky);
+  // map, around the camera's principal point (the stars are infinitely far behind).
+  let skyP = p - params.pc.xy - vec2f(0.0, params.panSky);
   let rd = normalize(
     params.camFwd.xyz +
     params.camRight.xyz * (skyP.x * params.skyTan) +
@@ -78,7 +82,9 @@ fn probeCol(q: vec2f, t: f32) -> vec3f {
   let reach = r * 3.4;
   if (d < reach) {
     let q = (p - C) / r;
-    col = col + probeCol(q, t) * (1.0 - smoothstep(r * 2.4, reach, d));
+    // A map marker, not a body: it leaves with the map chrome in another body's view (pc.w).
+    let probeOn = select(params.pc.w, 1.0, sel == PROBE);
+    col = col + probeCol(q, t) * (1.0 - smoothstep(r * 2.4, reach, d)) * probeOn;
   }
 
   // Selected (current stop) and hover rings, around every projected body.
@@ -91,8 +97,8 @@ fn probeCol(q: vec2f, t: f32) -> vec3f {
     }
     let B = bodies[i * 2];
     let di = length(p - B.xy);
-    col = mix(col, vec3f(1.0, 0.98, 0.94), ringCover(di, B.z, px, i == sel));
+    col = mix(col, vec3f(1.0, 0.98, 0.94), ringCover(di, B.z, px, i == sel) * params.pc.w);
   }
 
-  return vec4f(col, 0.0);
+  return vec4f(col * params.pc.z, 0.0);
 }

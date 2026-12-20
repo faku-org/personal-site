@@ -5,7 +5,7 @@
 struct View {
   aspect: f32,
   tanHalf: f32,
-  dist: f32,
+  gain: f32, // radiance gain (1 in the Sun scene; the tile's look ratio on the map)
   pad: f32,
   camPos: vec4f,
   camRight: vec4f,
@@ -36,7 +36,7 @@ struct VOut {
 
   var out: VOut;
   out.local = corner;
-  out.color = pb;
+  out.color = vec4f(pb.rgb * view.gain, pb.a);
   out.position = vec4f(2.0, 2.0, 0.0, 1.0);
   if (depth <= 0.05 || pb.a <= 0.0) {
     return out;
@@ -54,7 +54,7 @@ struct VOut {
     }
     // In front of the disc: plasma seen against the photosphere is mostly
     // absorption (dark filaments), so its emission barely registers.
-    out.color = vec4f(pb.rgb * 0.12, pb.a);
+    out.color = vec4f(pb.rgb * 0.12 * view.gain, pb.a);
   }
 
   let f = 1.0 / (depth * view.tanHalf);

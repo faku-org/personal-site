@@ -19,6 +19,10 @@ struct Params {
   w: f32, // canvas width (CSS px)
   h: f32, // canvas height (CSS px)
   dist: f32, // camera distance to its target: orbit segments much nearer than it fade out
+  cx: f32, // principal point (CSS px)
+  cy: f32,
+  fade: f32, // 1 - focus weight: a body's own orbit does not cross it in a close view
+  gain: f32, // radiance gain (the map's exposure over the composite's)
   camPos: vec4f, // camera position (world units)
   right: vec4f, // camera right
   up: vec4f, // camera up
@@ -47,8 +51,8 @@ fn project(world: vec3f) -> vec3f {
   let yv = dot(v, params.up.xyz);
   let zv = dot(v, params.fwd.xyz);
   let inv = 1.0 / max(zv, 0.001);
-  let sx = params.w * 0.5 + xv * params.focal * inv;
-  let sy = params.h * 0.5 - yv * params.focal * inv;
+  let sx = params.cx + xv * params.focal * inv;
+  let sy = params.cy - yv * params.focal * inv;
   return vec3f(sx, sy, zv);
 }
 
@@ -123,6 +127,6 @@ fn project(world: vec3f) -> vec3f {
   var a = 0.022 + 0.3 * exp(-behind * 4.0) * (1.0 - exp(-ahead * 160.0));
   a = a + boost;
   let moonFade = select(1.0, clamp(params.moon, 0.0, 1.0), orbit > 1.5);
-  let col = vec3f(0.78, 0.82, 0.9) * (a * cov * moonFade * in.near);
+  let col = vec3f(0.78, 0.82, 0.9) * (a * cov * moonFade * in.near * params.fade * params.gain);
   return vec4f(col, 0.0);
 }

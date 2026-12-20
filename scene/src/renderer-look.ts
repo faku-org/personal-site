@@ -31,7 +31,7 @@ export function blackbodyRGB(kelvin: number): [number, number, number] {
 }
 
 // Per-scene look: exposure (linear), bloom mix (energy-conserving), lens.
-interface Look {
+export interface Look {
   tonemap: number // 0 = AgX, 1 = ACES fitted
   exposure: number
   bloom: number
@@ -162,3 +162,31 @@ export const PLANET_TILT: Record<number, number> = { 0: 0.12, 1: 0.44, 2: 0.05, 
 // Initial spin phase (rad): puts Jupiter's Great Red Spot in view at the still time.
 export const PLANET_SPIN0: Record<number, number> = { 2: 4.2 }
 export const SUN_DIR: V3 = norm([0.75, 0.38, 0.42])
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+
+/**
+ * The look of a map frame: the map's, mixed toward the focused body's by `w` (exposure in log space,
+ * like the scene crossfade). The renderer measures every tile's and the sky's radiance against it.
+ */
+export function mapLook(focus?: { id: string; w: number }): Look {
+  const a = LOOK.map
+  const b = focus ? LOOK[focus.id as SceneId] : undefined
+  if (!b || focus!.w <= 0) return a
+  const w = Math.min(focus!.w, 1)
+  return {
+    tonemap: lerp(a.tonemap, b.tonemap, w),
+    exposure: Math.exp(lerp(Math.log(a.exposure), Math.log(b.exposure), w)),
+    bloom: lerp(a.bloom, b.bloom, w),
+    saturation: lerp(a.saturation, b.saturation, w),
+    veil: lerp(a.veil, b.veil, w),
+    burst: lerp(a.burst, b.burst, w),
+    spike: lerp(a.spike, b.spike, w),
+    tint: [
+      lerp(a.tint[0], b.tint[0], w),
+      lerp(a.tint[1], b.tint[1], w),
+      lerp(a.tint[2], b.tint[2], w),
+    ],
+    veilR: lerp(a.veilR, b.veilR, w),
+  }
+}

@@ -25,7 +25,10 @@ struct Params {
   camUp: vec4f,
   camFwd: vec4f,
   lens: vec4f, // xy = principal-point offset (NDC)
-  layer: f32, // 1 = system-map layer tile (transparent over black, premultiplied output)
+  // 0 = scene; >= 1 = system-map layer tile (transparent over black, premultiplied output). Past 1 it
+  // is the focused body's tile: 1 + focus weight, the corona fades from the map's soft halo into the
+  // scene's.
+  layer: f32,
 }
 @group(0) @binding(0) var<uniform> params: Params;
 
@@ -261,8 +264,9 @@ fn chromosphere(rho: f32, a: f32, t: f32) -> vec3f {
     } else {
       // Map tile: the corona fades out well before the tile border so the layer
       // reads as a soft halo around the disc, not a glowing rectangle.
-      let glowFade = 1.0 - smoothstep(1.18, 2.45, rho);
-      outside = (co * params.radiance * 0.4 + chrom * 1.6) * glowFade * 0.5;
+      let fw = clamp(params.layer - 1.0, 0.0, 1.0);
+      let glowFade = mix(1.0 - smoothstep(1.18, 2.45, rho), 1.0, fw);
+      outside = (co * params.radiance * 0.4 + chrom * 1.6) * glowFade * mix(0.5, 1.0, fw);
     }
   }
 
@@ -283,12 +287,11 @@ fn chromosphere(rho: f32, a: f32, t: f32) -> vec3f {
   let hazeDisc = 0.58 + 0.42 * smoothstep(0.40, 1.0, rho);
   let haze = select(hazeDisc, hazeOut, rho >= 1.0);
   if (layer) {
+    // lens.z: outer radius of the tile's radial fade; 0 = none (the tile covers the viewport).
     var fade = 1.0;
     if (params.lens.z > 0.0) {
       let d = length(ndc);
       fade = 1.0 - smoothstep(0.72 * params.lens.z, params.lens.z, d);
-    } else {
-      fade = smoothstep(0.0, 0.06, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
     }
     // lens.w: near-camera opacity of the map tile (0 = unset, fully opaque).
     fade = fade * select(1.0, params.lens.w, params.lens.w > 0.0);

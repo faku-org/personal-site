@@ -139,6 +139,18 @@ function projectUv(
   return [(nx + 1) * 0.5, (1 - ny) * 0.5]
 }
 
+/**
+ * Where the map frame's lens glare sits: the focused star on screen (the pulsar, else the Sun), seen
+ * through the map camera. Its veil is weighted by the focus look, so it only shows in a star's view.
+ */
+function mapGlare(st: RenderState): [number, number] | null {
+  const m = st.map
+  if (!m) return null
+  const star = m.bodies.find((b) => b.id === (m.focus?.id === 'pulsar' ? 'pulsar' : 'sol'))
+  if (!star || !star.visible) return null
+  return [star.x / m.w, star.y / m.h]
+}
+
 function glareFor(
   st: RenderState,
   id: SceneId,
@@ -146,6 +158,7 @@ function glareFor(
   ec: (st: RenderState) => EarthCam,
 ): [number, number] | null {
   const { lx, ly } = lensOf(st)
+  if (id === 'map') return mapGlare(st)
   const th = sceneTanHalf(id, st)
   if (id === 'sol' || id === 'pulsar') {
     // The body sits at the principal point (the free-area centre).

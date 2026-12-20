@@ -1,8 +1,7 @@
 // Shared state of the scene controller: settings store, GPU handles, trip/orbit/camera state and
 // the API groups wired around it (map, orbit, trip, render, geometry, controller).
 import type { FrameLoopHandle, Gpu, Surface, Timer } from 'vgpu'
-import type { OrbitPose, ViewProjection } from '../camera'
-import type { MapCamera, MapLayout, ProjectedMap } from '../map'
+import type { MapCamera, MapLayout, MapPrincipal, ProjectedMap } from '../map'
 import type { FlyPlan } from '../map-fly'
 import type { Renderer, SceneId, SkyImage } from '../renderer'
 import { resolveSettings, type Resolved } from '../settings/apply'
@@ -65,14 +64,25 @@ export interface Trip {
   adapted: boolean
   skipped: boolean
   done: Array<() => void>
+  /** FTL trips: the camera the map frame holds while it crossfades into the warp bubble. */
+  fromMap: { cam: MapCamera; focus: BodyId | null } | null
 }
 
-/** A camera move on the map: pull-back from a body, or (reverse) the move-in to one. */
-export interface MapFly {
+/** One leg of a camera move: the plan and the body whose view it leaves or enters. */
+export interface FlyLeg {
   plan: FlyPlan
+  focus: BodyId
+}
+
+/**
+ * A camera move on the map: the pull-back from a body, the move-in to one (one leg), or a body-to-body
+ * move through the bridge (two legs).
+ */
+export interface MapFly {
+  legs: FlyLeg[]
+  /** Index of the running leg and when it started (ms). */
+  leg: number
   t0: number
-  /** Played backwards: the plan runs body -> far view, the move goes far view -> body. */
-  reverse: boolean
 }
 
 export interface MapCache {
@@ -82,6 +92,10 @@ export interface MapCache {
   cam: MapCamera
   /** Default overview camera for this canvas size. */
   overview: MapCamera
+  /** Principal point and focus weight the projection was built with. */
+  pc: MapPrincipal
+  focusId: BodyId | null
+  focusW: number
   /** Projected 3D view of the world. */
   projected: ProjectedMap
   /** Projected layout: screen-space body circles for labels and hit-testing. */
@@ -130,16 +144,6 @@ export interface AdapterState {
   cssW: number
   cssH: number
   approach: Approach | undefined
-  camFade:
-    | {
-        from: SceneId
-        t0: number
-        pose: OrbitPose
-        durS: number
-        /** The view the fading scene was drawn with: held while it fades into the map. */
-        view: ViewProjection | null
-      }
-    | undefined
   orbitInput: OrbitInput
   pointers: Map<number, { x: number; y: number }>
   dragLast: { x: number; y: number; t: number } | null
@@ -185,11 +189,8 @@ export interface AdapterState {
   visited: boolean
   /** The body the map camera is centred on after a pull-back (null = the fitted overview). */
   mapHome: BodyId | null
-  /**
-   * The body a map move leaves or enters, the focus-scene pose its tile is drawn with (null = the
-   * scene's live default pose) and the camera distance that frames it.
-   */
-  mapFocus: { id: BodyId; pose: OrbitPose | null; dist: number } | null
+  /** Yaw the Sun, the pulsar and the probe are seen from in their body view (null = the overview's). */
+  parkYaw: number | null
   /** When a deep zoom last asked to enter a body (ms). */
   mapEnterAt: number
   tickAuto: (now: number) => void
@@ -300,7 +301,6 @@ function createState(
     cssW: 1,
     cssH: 1,
     approach: undefined,
-    camFade: undefined,
     orbitInput: initialOrbitInput(),
     pointers: new Map<number, { x: number; y: number }>(),
     dragLast: null,
@@ -337,7 +337,7 @@ function createState(
     visited: false,
     mapHome: null,
     mapEnterAt: -1e9,
-    mapFocus: null,
+    parkYaw: null,
   } as unknown as AdapterState
 }
 

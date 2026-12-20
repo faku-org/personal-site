@@ -1,9 +1,8 @@
 // Public SceneController methods over the adapter state.
-import type { SceneId } from '../renderer'
 import { posterUrl } from './assets'
 import { disposeTextureWorker } from './textures'
 import { SCENE_OF } from './body-scene'
-import { capabilities, framed, type AdapterState } from './adapter-state'
+import { capabilities, type AdapterState } from './adapter-state'
 import type {
   BodyId,
   CameraMode,
@@ -68,43 +67,28 @@ function ctlArrive(s: AdapterState, b: BodyId, o?: TravelOptions) {
   return s.tripApi.startTrip(b, o, true)
 }
 
-// The focus view fades into the map faster than into another view: the map pulls away from the body
-// at once, so a slow fade would show the focus scene's body next to a smaller map one.
-const CAM_FADE_S = 0.6
-const MAP_FADE_S = 0.3
-
-function cameraFadeFor(s: AdapterState, from: SceneId, to: CameraMode) {
-  const on = s.ready && s.R.sceneEnabled && s.loop && !s.trip && !isReduced(s)
-  if (!on) return undefined
-  const durS = to === 'map' ? MAP_FADE_S : CAM_FADE_S
-  const now = performance.now()
-  // Into the map the scene keeps its framing (panel inset included) while it fades: the map's first
-  // frames are built to match it, and the inset glide would move and grow the body under them.
-  const view = to === 'map' ? s.orbitApi.viewAt(now, from) : null
-  return { from, t0: now, pose: s.orbitApi.orbitPoseFor(from), durS, view }
-}
-
 function ctlSetCameraMode(s: AdapterState, m: CameraMode) {
   if (m === s.cameraMode) return
-  const from = framed(s)
-  // Where the focus view drew the body, measured before the switch: the pull-back starts there.
-  const disc = m === 'map' && !s.trip ? s.geometryApi.canvasDisc() : null
-  s.camFade = cameraFadeFor(s, from, m)
   s.overZoom = 0
-  s.cameraMode = m
-  // An arrival heading into the map now heads into the body (or back), whichever is framed.
-  if (s.trip && s.trip.arrival) s.trip.to = m === 'map' ? 'map' : SCENE_OF[s.trip.toBody]
-  if (m !== 'map') {
-    s.mapHighlight = null
-    s.mapFly = null
-    s.mapFocus = null
-    s.mapVelYaw = 0
-    s.mapVelPitch = 0
-  }
   s.mapDrag = null
   if (m === 'map') {
+    // A move toward a body ends where it is headed; an arrival heading into the body turns to the map.
+    if (s.trip && !s.trip.arrival) s.tripApi.finishTrip(true)
+    const body = s.trip ? s.trip.toBody : s.body
+    // The body view's camera exactly as drawn this frame: the pull-back starts from it, at once.
+    const from = s.mapApi.liveCamera()
+    s.cameraMode = 'map'
+    if (s.trip?.arrival) s.trip.to = 'map'
     void s.ensureTextures('map')
-    s.mapApi.startFly(s.trip ? s.trip.toBody : s.body, disc)
+    s.mapApi.startFly(body, from)
+  } else {
+    // The body view takes over the camera where the body is (no move: the view is a parked camera).
+    s.mapHighlight = null
+    s.mapFly = null
+    s.mapVelYaw = 0
+    s.mapVelPitch = 0
+    s.cameraMode = 'focus'
+    if (s.trip?.arrival) s.trip.to = SCENE_OF[s.trip.toBody]
   }
   s.emit({ type: 'camera', mode: m })
   if (isReduced(s)) s.tripApi.renderStillOnce()
