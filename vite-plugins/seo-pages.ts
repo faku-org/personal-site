@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Marked } from 'marked'
-import { background, orgs, siteConfig, socialLinks } from '../src/config'
+import { background, eras, orgs, projects, siteConfig, socialLinks } from '../src/config'
 import { pick } from '../src/i18n/types'
 import {
   BLOG_DESCRIPTION,
@@ -308,6 +308,68 @@ export function wikiPage(stop: Stop, index = false): Page {
         ${items ? `<h2>${esc(pick(WIKI.projectsTitle, 'en'))}</h2>\n        <ul>${items}</ul>` : ''}
         <nav aria-label='${esc(pick(WIKI.navLabel, 'en'))}'><ul>${toc}</ul></nav>
         <p><a href="/">Home</a> · <a href="/blog/">Blog</a></p>
+      </main>
+    `,
+  }
+}
+
+/**
+ * The timeline (`/timeline/`): the client page is a SPA route, so without this file Nginx answers
+ * 404. Own head plus an English body with the background, each era and its projects.
+ */
+export function timelinePage(): Page {
+  const path = '/timeline'
+  const title = `Timeline — ${SITE_NAME}`
+  const description = `${siteConfig.name}'s path from the first game servers to WeFaber: eras, projects and milestones.`
+  const eraSections = eras
+    .map((era) => {
+      const items = projects
+        .filter((p) => p.era === era.id)
+        .map(
+          (p) =>
+            `<li><a href="${esc(p.url)}">${esc(p.title)}</a> (${esc(p.started.slice(0, 4))}, ${esc(STATUS_LABELS.en[p.status])}) — ${esc(pick(p.description, 'en'))}</li>`,
+        )
+        .join('\n')
+      return `<h2>${esc(pick(era.label, 'en'))} (${esc(era.range)})</h2>
+        <p>${esc(pick(era.blurb, 'en'))}</p>
+        ${items ? `<ul>${items}</ul>` : ''}`
+    })
+    .join('\n        ')
+
+  return {
+    path,
+    title,
+    description,
+    type: 'website',
+    image: absoluteUrl(OG_IMAGE.path),
+    graph: [
+      website,
+      person,
+      {
+        '@type': 'WebPage',
+        '@id': `${pageUrl(path)}#webpage`,
+        url: pageUrl(path),
+        name: title,
+        description,
+        inLanguage: 'en',
+        isPartOf: { '@id': WEBSITE_ID },
+        author: { '@id': PERSON_ID },
+      },
+      breadcrumbs([
+        { name: 'Home', path: '/' },
+        { name: 'Timeline', path },
+      ]),
+    ],
+    body: `
+      <main data-prerender>
+        <h1>Timeline</h1>
+        <p>${esc(description)}</p>
+        <h2>${esc(pick(background.heading, 'en'))}</h2>
+        ${pick(background.paragraphs, 'en')
+          .map((p) => `<p>${esc(p)}</p>`)
+          .join('\n        ')}
+        ${eraSections}
+        <p><a href="/">Home</a> · <a href="/wiki/">Wiki</a> · <a href="/blog/">Blog</a></p>
       </main>
     `,
   }
