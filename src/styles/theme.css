@@ -154,7 +154,6 @@
   --photo-ground: #05070f;
 
   /* The reading pages' still starfield (Starfield.tsx): a faint galaxy band and three star tints. */
-  --starfield-sky: var(--color-sky);
   --starfield-band: #7884aa;
   --starfield-star: var(--color-ink);
   --starfield-warm: #ffe2c4;
